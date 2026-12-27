@@ -68,7 +68,7 @@ const CWAgence = (() => {
   };
 
   const CONFIG = {
-    jours: 7, creneaux: ['Matin', 'Après-midi', 'Soir'],
+    jours: 6, creneaux: ['Matin', 'Après-midi', 'Soir'],
     energieBase: 60, energiePartEndurance: 0.2,
     repos: 20, reposJourneeBonus: 15, seuilFatigue: 30,
     maxMetiersParJour: [[0, 2], [150, 3], [300, 4]],      // [endurance min, métiers/jour]
