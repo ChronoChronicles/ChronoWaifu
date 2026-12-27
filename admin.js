@@ -1969,6 +1969,7 @@ const CWAdminPanel = (() => {
   // ─── TAGS TAB ────────────────────────────────────────────────────────────────
 
   function _renderTagsTab() {
+    _prefillTagStats();
     const state = CWGameState.get();
     const cats  = (state.tagCategories || []);
     const tags  = (state.tags || []);
@@ -2016,7 +2017,7 @@ const CWAdminPanel = (() => {
             : catTags.map(t => `
                 <span class="tag-chip" style="background:${t.color || cat.color}">
                   ${t.name}
-                  <span style="font-size:.62rem;opacity:.7;margin-left:2px;">·</span>
+                  ${_tagEffetHtml(t)}
                   <button class="admin-btn admin-btn-primary admin-btn-sm" style="padding:1px 5px;font-size:.6rem;"
                     onclick="CWAdminPanel._editTag('${t.id}')">✏️</button>
                   <button class="admin-btn admin-btn-danger admin-btn-sm" style="padding:1px 5px;font-size:.6rem;"
@@ -2067,7 +2068,16 @@ const CWAdminPanel = (() => {
             <label>Couleur</label>
             <input type="color" id="tag-color" value="#4a9eff" />
           </div>
+          <div class="admin-field">
+            <label>Stat bonus (+5 %)</label>
+            <select id="tag-stat-plus">${_statOptions('— Aucune —')}</select>
+          </div>
+          <div class="admin-field">
+            <label>Stat malus (−5 %)</label>
+            <select id="tag-stat-moins">${_statOptions('— Aucune —')}</select>
+          </div>
         </div>
+        <p style="font-size:.74rem;color:#888;margin:8px 0 0;">Chaque personnage portant ce tag reçoit +5 % sur la stat bonus et −5 % sur la stat malus (visible dans l'éditeur de personnage).</p>
         <div class="admin-actions">
           <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveTag()">💾 Enregistrer tag</button>
           <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._clearTagForm()">🗑️ Vider</button>
@@ -2242,11 +2252,14 @@ const CWAdminPanel = (() => {
     if (!id || !name) { _notify('❌ ID et Nom sont obligatoires.', 'error'); return; }
     if (!categoryId)  { _notify('❌ Veuillez choisir une catégorie.', 'error'); return; }
     const state = CWGameState.get();
+    const statPlus  = document.getElementById('tag-stat-plus')?.value || '';
+    const statMoins = document.getElementById('tag-stat-moins')?.value || '';
+    if (statPlus && statPlus === statMoins) { _notify('❌ Le bonus et le malus doivent porter sur deux stats différentes.', 'error'); return; }
     if (state.tags.find(t => t.id === id)) {
-      CWGameState.updateTag(id, { name, color, categoryId });
+      CWGameState.updateTag(id, { name, color, categoryId, statPlus, statMoins });
       _notify(`✅ Tag "${name}" mis à jour.`);
     } else {
-      CWGameState.addTag({ id, name, color, categoryId });
+      CWGameState.addTag({ id, name, color, categoryId, statPlus, statMoins });
       _notify(`✅ Tag "${name}" créé.`);
     }
     _clearTagForm();
@@ -2262,6 +2275,9 @@ const CWAdminPanel = (() => {
       _setVal('tag-id', t.id);
       _setVal('tag-name', t.name);
       _setVal('tag-color', t.color || '#4a9eff');
+      const fx = window.CWCaracteres ? CWCaracteres.tagEffet(t) : null;
+      _setVal('tag-stat-plus', fx?.plus || '');
+      _setVal('tag-stat-moins', fx?.moins || '');
       const sel = document.getElementById('tag-category-id');
       if (sel) sel.value = t.categoryId || '';
       document.getElementById('tag-id')?.focus();
@@ -2278,8 +2294,30 @@ const CWAdminPanel = (() => {
   function _clearTagForm() {
     ['tag-id', 'tag-name'].forEach(id => _setVal(id, ''));
     _setVal('tag-color', '#4a9eff');
+    _setVal('tag-stat-plus', '');
+    _setVal('tag-stat-moins', '');
     const sel = document.getElementById('tag-category-id');
     if (sel) sel.value = '';
+  }
+
+  function _statOptions(emptyLabel) {
+    const C = window.CWCaracteres; if (!C) return '';
+    return `<option value="">${emptyLabel}</option>` + C.STATS.map(s => `<option value="${s}">${C.STAT_ICON[s]} ${C.STAT_LABEL[s]}</option>`).join('');
+  }
+  function _tagEffetHtml(t) {
+    const C = window.CWCaracteres; if (!C) return '';
+    const fx = C.tagEffet(t);
+    if (!fx) return `<span title="Aucun bonus/malus de stat : à renseigner" style="font-size:.62rem;background:#0006;color:#EBB174;border-radius:6px;padding:0 5px;margin-left:3px;">⚠️ sans effet</span>`;
+    return `<span style="font-size:.62rem;background:#0007;border-radius:6px;padding:0 5px;margin-left:3px;">${fx.plus ? `<span style="color:#8FD0B0">+${C.STAT_LABEL[fx.plus]}</span>` : ''} ${fx.moins ? `<span style="color:#F08A84">−${C.STAT_LABEL[fx.moins]}</span>` : ''}</span>`;
+  }
+  /** Remplit une seule fois les champs bonus/malus des tags existants avec les valeurs par défaut du doc. */
+  function _prefillTagStats() {
+    const C = window.CWCaracteres; if (!C) return;
+    (CWGameState.get().tags || []).forEach(t => {
+      if (t.statPlus !== undefined || t.statMoins !== undefined) return;
+      const fx = C.tagEffetDefaut(t);
+      if (fx) CWGameState.updateTag(t.id, { statPlus: fx.plus, statMoins: fx.moins });
+    });
   }
 
   // ─── ONGLET ÉQUIPEMENTS ───────────────────────────────────────────────────────

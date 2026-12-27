@@ -45,7 +45,22 @@ const CWCaracteres = (() => {
     ['Afrique','endurance','charme'],['Amerique','charme','malice'],['Europe','sensualite','endurance'],['Oceanie','candeur','sensualite'],['Asie','malice','audace'],
   ];
   const TAG_STATS = Object.fromEntries(TAG_RAW.map(([n, plus, moins]) => [_norm(n), { plus, moins }]));
-  const tagEffet = (tag) => (tag && (TAG_STATS[_norm(tag.name || tag.id)] || TAG_STATS[_norm(tag.id)])) || null;
+  const TAG_ALIAS = { ameriquedunord: 'amerique', ameriquedusud: 'amerique', amerique: 'amerique' };
+  /** Effet par défaut d'un tag (d'après son nom), utilisé tant que l'admin n'a pas rempli les champs. */
+  const tagEffetDefaut = (tag) => {
+    if (!tag) return null;
+    const keys = [_norm(tag.name), _norm(tag.id)].filter(Boolean);
+    for (const k of keys) { const f = TAG_STATS[k] || TAG_STATS[TAG_ALIAS[k]]; if (f) return f; }
+    return null;
+  };
+  /** Effet réel : champs statPlus / statMoins du tag (modifiables dans l'admin), sinon valeur par défaut. */
+  const tagEffet = (tag) => {
+    if (!tag) return null;
+    if (tag.statPlus !== undefined || tag.statMoins !== undefined) {
+      return (tag.statPlus || tag.statMoins) ? { plus: tag.statPlus || null, moins: tag.statMoins || null } : null;
+    }
+    return tagEffetDefaut(tag);
+  };
 
 
   // Raretés : coefficient et cap de niveau (+10 niveaux par rapport au doc initial)
@@ -118,6 +133,6 @@ const CWCaracteres = (() => {
 </svg>`;
   }
 
-  return { RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, TAG_STATS, emblem };
+  return { RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();
 if (typeof window !== 'undefined') window.CWCaracteres = CWCaracteres;
