@@ -26,7 +26,8 @@ const CWAdminPanel = (() => {
   const TABS = [
     // ── Contenu ──────────────────────────────────────────────────────────────
     { id: 'characters', label: '👤 Personnages', group: 'Contenu'    },
-    { id: 'types',      label: '🔮 Types',       group: 'Contenu'    },
+    { id: 'caracteres', label: '🎭 Caractères',  group: 'Contenu'    },
+    { id: 'types',      label: '🔮 Types (ancien combat)', group: 'Contenu'    },
     { id: 'tags',       label: '🏷️ Tags',        group: 'Contenu'    },
     { id: 'evolutions', label: '🌀 Évolutions',  group: 'Contenu'    },
     { id: 'awakening',  label: '⭐ Awakening',   group: 'Contenu'    },
@@ -700,6 +701,7 @@ const CWAdminPanel = (() => {
       try {
         switch (tabId) {
           case 'characters': content.innerHTML = _renderCharactersTab(); break;
+          case 'caracteres': content.innerHTML = _renderCaracteresTab(); break;
           case 'types':      content.innerHTML = _renderTypesTab();      break;
           case 'tags':       content.innerHTML = _renderTagsTab();       break;
           case 'equipment':  content.innerHTML = _renderEquipmentTab();  break;
@@ -773,6 +775,10 @@ const CWAdminPanel = (() => {
             <div class="admin-field">
               <label>Rareté *</label>
               <select id="char-rarity">${rarityOptions}</select>
+            </div>
+            <div class="admin-field">
+              <label>Caractère</label>
+              <select id="char-caractere"><option value="">— Auto (selon le type) —</option>${(window.CWCaracteres?CWCaracteres.LIST:[]).map(k => `<option value="${k.id}">${k.name} (+${CWCaracteres.STAT_LABEL[k.aimee]} / −${CWCaracteres.STAT_LABEL[k.detestee]})</option>`).join('')}</select>
             </div>
             <div class="admin-field">
               <label>Type principal *</label>
@@ -944,6 +950,67 @@ const CWAdminPanel = (() => {
     });
   }
 
+
+  /** Pastilles des tags d'un personnage, avec leur effet de stats (+5 % / −5 %) */
+  function _renderCharTagChips(c, state) {
+    const ids = c.tags || [];
+    if (!ids.length) return `<div class="char-tags" style="margin:4px 0;font-size:.68rem;color:#6b7a85;">🏷️ Aucun tag</div>`;
+    const all = state.tags || [];
+    const cats = state.tagCategories || [];
+    const chips = ids.map(id => {
+      const t = all.find(x => x.id === id) || { id, name: id };
+      const cat = cats.find(k => k.id === t.categoryId);
+      const col = t.color || cat?.color || '#6b7280';
+      const fx = window.CWCaracteres ? CWCaracteres.tagEffet(t) : null;
+      const L = window.CWCaracteres ? CWCaracteres.STAT_LABEL : {};
+      const eff = fx ? ` <span style="opacity:.9;font-weight:600"><span style="color:#8FD0B0">+${L[fx.plus]}</span> <span style="color:#F08A84">−${L[fx.moins]}</span></span>` : '';
+      return `<span class="tag-chip" title="${fx ? `+5 % ${L[fx.plus]} / −5 % ${L[fx.moins]}` : 'Aucun effet de stat'}" style="background:${col}33;color:${col};border:1px solid ${col}66;border-radius:10px;padding:1px 8px;font-size:.68rem;display:inline-flex;gap:4px;align-items:center;">${t.icon || cat?.icon || '🏷️'} ${t.name}${eff}</span>`;
+    }).join(' ');
+    return `<div class="char-tags" style="margin:4px 0;display:flex;flex-wrap:wrap;gap:4px;">${chips}</div>`;
+  }
+
+  // ─── ONGLET CARACTÈRES ───────────────────────────────────────────────────────
+
+  function _renderCaracteresTab() {
+    if (!window.CWCaracteres) return '<p>caracteres.js non chargé.</p>';
+    const C = CWCaracteres, state = CWGameState.get();
+    const count = {};
+    state.characters.forEach(ch => { const k = C.of(ch); if (k) count[k.id] = (count[k.id] || 0) + 1; });
+    const rows = C.STATS.map(s => {
+      const p = C.PASSIFS[s];
+      const cards = C.LIST.filter(k => k.aimee === s).map(k => `
+        <div style="flex:1 1 170px;min-width:170px;max-width:230px;background:linear-gradient(160deg,${k.color}26,#14293A 70%);border:1px solid ${k.color}66;border-radius:14px;padding:10px;display:flex;gap:10px;align-items:center;transition:transform .18s, box-shadow .18s;"
+             onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 18px #0008'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+          ${C.emblem(k.id, 56)}
+          <div style="min-width:0">
+            <div style="font-weight:800;color:#F4ECDD;font-size:.95rem">${k.name}</div>
+            <div style="font-size:.7rem;color:#8FD0B0">+20 % ${C.STAT_LABEL[k.aimee]}</div>
+            <div style="font-size:.7rem;color:#F08A84">−10 % ${C.STAT_LABEL[k.detestee]}</div>
+            <div style="font-size:.66rem;color:#8aa0ad;margin-top:2px">${count[k.id] || 0} personnage${(count[k.id] || 0) > 1 ? 's' : ''}</div>
+          </div>
+        </div>`).join('');
+      return `
+        <div style="margin-bottom:18px">
+          <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px;border-bottom:1px solid ${C.STAT_COLOR[s]}55;padding-bottom:4px">
+            <span style="font-size:1.1rem">${C.STAT_ICON[s]}</span>
+            <strong style="color:${C.STAT_COLOR[s]}">${C.STAT_LABEL[s]}</strong>
+            <span style="font-size:.74rem;color:#a9bcc6">Passif <strong>${p.nom}</strong> — ${p.desc}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">${cards}</div>
+        </div>`;
+    }).join('');
+    const tagRows = Object.entries(C.TAG_STATS).length;
+    return `
+      <div class="admin-section">
+        <div class="admin-section-title">🎭 Caractères (30)</div>
+        <p style="font-size:.8rem;color:#888;margin-bottom:14px;">
+          Chaque caractère aime une stat (+20 %) et en déteste une autre (−10 %) : 6 × 5 = 30 combinaisons. La couleur de l'emblème est celle de la stat aimée, le petit médaillon rappelle la stat détestée.
+          Le caractère se choisit dans la fiche du personnage ; sans choix, il est déduit de l'ancien type. Les ${tagRows} tags d'origine apportent en plus +5 % / −5 % sur une stat (visibles sur chaque fiche).
+        </p>
+        ${rows}
+      </div>`;
+  }
+
   function _renderCharListItem(c) {
     const state = CWGameState.get();
     const types = state.types;
@@ -951,6 +1018,9 @@ const CWAdminPanel = (() => {
     const t2 = types.find(t => t.id === c.type2);
     const rarityLabel = RARITY_LABELS[c.rarity] || c.rarity;
     const isEditing = c.id === _editingId;
+    const car = window.CWCaracteres ? CWCaracteres.of(c) : null;
+    const carHtml = car ? `<span title="Caractère : aime ${CWCaracteres.STAT_LABEL[car.aimee]} (+20 %), déteste ${CWCaracteres.STAT_LABEL[car.detestee]} (−10 %)" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;background:${car.color}22;color:${car.color};padding:1px 8px 1px 2px;border-radius:12px;">${CWCaracteres.emblem(car.id, 18)} ${car.name}</span>` : '';
+    const tagsHtml = _renderCharTagChips(c, state);
 
     return `
       <div class="admin-list-item ${isEditing ? 'is-editing' : ''}" draggable="true" data-drag-id="${c.id}"
@@ -967,6 +1037,7 @@ const CWAdminPanel = (() => {
           <div class="admin-list-item-name">
             ${isEditing ? '✏️ ' : ''}${c.name}
             <span class="badge badge-${c.rarity}">${rarityLabel}</span>
+            ${carHtml}
             ${t1 ? `<span style="font-size:.72rem;background:${t1.color}20;color:${t1.color};padding:1px 6px;border-radius:5px;">${t1.icon} ${t1.name}</span>` : ''}
             ${t2 ? `<span style="font-size:.72rem;background:${t2.color}20;color:${t2.color};padding:1px 6px;border-radius:5px;">${t2.icon} ${t2.name}</span>` : ''}
           </div>
@@ -976,6 +1047,7 @@ const CWAdminPanel = (() => {
             ${c.evolvesTo ? ` · <span style="color:#443">→</span> ${c.evolvesTo} <span style="color:#443">niv.</span>${c.evolutionCondition?.value || '?'}` : ''}
             ${c.sprite ? ` · <span title="Sprite pixel art" style="color:${c.sprite.validated ? '#4ade80' : '#fbbf24'}">🧍 ${c.sprite.validated ? 'sprite ✓' : 'sprite à valider'}</span>` : ''}
           </div>
+          ${tagsHtml}
           <div class="stat-pills">
             <span class="stat-pill">♥ ${c.baseStats.hp}</span>
             <span class="stat-pill">× ${c.baseStats.atk}</span>
@@ -1013,6 +1085,7 @@ const CWAdminPanel = (() => {
     const rarity   = document.getElementById('char-rarity')?.value;
     const type1    = document.getElementById('char-type1')?.value;
     const type2    = document.getElementById('char-type2')?.value || null;
+    const caractere = document.getElementById('char-caractere')?.value || null;
     const portrait = document.getElementById('char-portrait')?.value.trim() || null;
     const evoLine  = document.getElementById('char-evo-line')?.value.trim() || `line_${id}`;
     const evoStage = parseInt(document.getElementById('char-evo-stage')?.value || '0');
@@ -1032,6 +1105,7 @@ const CWAdminPanel = (() => {
       evolutionStage: evoStage,
       type1,
       type2,
+      caractere,
       baseStats: {
         hp:  Math.min(99999, parseInt(document.getElementById('char-hp')?.value  || '350')),
         atk: Math.min(9999,  parseInt(document.getElementById('char-atk')?.value || '50')),
@@ -1224,6 +1298,7 @@ const CWAdminPanel = (() => {
     _setVal('char-rarity', c.rarity);
     _setVal('char-type1', c.type1);
     _setVal('char-type2', c.type2 || '');
+    _setVal('char-caractere', c.caractere || '');
     _setVal('char-portrait', c.portrait || '');
     _setVal('char-evo-line', c.evolutionLine || '');
     _setVal('char-evo-stage', c.evolutionStage ?? 0);
@@ -1276,6 +1351,7 @@ const CWAdminPanel = (() => {
     _setVal('char-rarity', 'common');
     _setVal('char-type1', '');
     _setVal('char-type2', '');
+    _setVal('char-caractere', '');
     _setVal('char-evo-stage', '0');
     _setVal('char-hp', '350');
     _setVal('char-atk', '50');
