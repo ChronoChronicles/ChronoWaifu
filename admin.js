@@ -863,6 +863,7 @@ const CWAdminPanel = (() => {
             <div class="admin-form-block-title">🧍 Sprite pixel art</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._spriteGenerate()">✨ Générer depuis le portrait</button>
+              <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._spriteFromFile()">📁 Depuis un fichier</button>
               <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._spriteCreateManual()">🛠 Créer à la main</button>
               <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._spriteRemove()">🗑 Retirer le sprite</button>
             </div>
@@ -1142,13 +1143,46 @@ const CWAdminPanel = (() => {
     });
   }
   /** Détecte les couleurs du portrait et crée/actualise la fiche (garde les réglages de corps déjà choisis). */
+  async function _spriteDetectFromUrl(url) {
+    // Plusieurs tentatives : (1) CORS direct, (2) avec anti-cache (le <img> de l'aperçu a pu mettre en cache
+    // une version sans en-têtes CORS), (3) téléchargement fetch() puis lecture locale.
+    const bust = url + (url.includes('?') ? '&' : '?') + '_cw=' + Date.now();
+    const attempts = [
+      () => _spriteLoadImage(url),
+      () => _spriteLoadImage(bust),
+      async () => { const r = await fetch(url, { mode: 'cors', cache: 'reload' }); const bl = await r.blob(); return _spriteLoadImage(URL.createObjectURL(bl)); },
+      // (4) dernier recours : relais d'images public (images.weserv.nl) qui ajoute l'en-tête CORS.
+      //     Seule l'adresse du portrait lui est envoyée ; image réduite à 200 px de large.
+      () => _spriteLoadImage('https://images.weserv.nl/?w=200&url=' + encodeURIComponent(url.replace(/^https?:\/\//, ''))),
+    ];
+    let lastErr;
+    for (const f of attempts) {
+      try { const img = await f(); return CWSprites.detectFromImage(img); } catch (e) { lastErr = e; }
+    }
+    throw lastErr;
+  }
   async function _spriteFromUrl(url, previous) {
-    const img = await _spriteLoadImage(url);
-    const det = CWSprites.detectFromImage(img);
+    const det = await _spriteDetectFromUrl(url);
+    return _spriteApplyDetection(det, previous);
+  }
+  function _spriteApplyDetection(det, previous) {
     const sheet = CWSprites.sheetFromDetection(det, previous?.ethnie);
     if (previous) for (const k of ['ethnie', 'morpho', 'poitrine', 'fessier', 'taille', 'coupe', 'longueurRobe', 'longueurCheveux', 'ondulation', 'talons', 'boucles', 'ongles']) if (previous[k] !== undefined) sheet[k] = previous[k];
     if (!det.hadLegs && !previous) sheet.bas = sheet.haut;      // portrait en buste : on imagine le bas dans la couleur du haut
     return sheet;
+  }
+  /** Repli quand le portrait est protégé par CORS : lire l'image depuis un fichier de l'ordinateur. */
+  function _spriteFromFile() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      try {
+        const img = await _spriteLoadImage(URL.createObjectURL(f));
+        _spriteLoad(_spriteApplyDetection(CWSprites.detectFromImage(img), _spriteSheet));
+        _notify('✨ Sprite généré depuis le fichier — vérifie les réglages.');
+      } catch (e) { _notify('❌ Impossible de lire ce fichier.', 'error'); }
+    };
+    inp.click();
   }
   async function _spriteGenerate() {
     if (!window.CWSprites) { _notify('❌ sprites.js non chargé.', 'error'); return; }
@@ -1160,7 +1194,7 @@ const CWAdminPanel = (() => {
     } catch (e) {
       console.warn('[Sprite] lecture du portrait impossible', e);
       if (!_spriteSheet) _spriteLoad(CWSprites.defaultSheet());
-      _notify('⚠️ Couleurs non lisibles (image protégée par CORS ?). Sprite créé avec des couleurs par défaut : règle-les à la main.', 'error');
+      _notify('⚠️ Couleurs non lisibles : l\'hébergeur du portrait bloque la lecture (CORS). Utilise « 📁 Depuis un fichier » avec la même image, ou règle les couleurs à la main.', 'error');
     }
   }
   /** Génère (à valider) un sprite pour chaque personnage qui n'en a pas encore. */
@@ -8273,7 +8307,7 @@ const CWAdminPanel = (() => {
     _previewPortrait,
     _openCropEditor, _cropZoom, _cropReset, _cropConfirm,
     _saveCharacter, _editCharacter, _deleteCharacter, _clearCharForm, _upgradeCharacter,
-    _spriteGenerate, _spriteGenerateAll, _spriteCreateManual, _spriteRemove, _spriteValidate, _spriteSet, _spriteFillForm,
+    _spriteGenerate, _spriteGenerateAll, _spriteFromFile, _spriteCreateManual, _spriteRemove, _spriteValidate, _spriteSet, _spriteFillForm,
     _saveType, _editType, _deleteType, _clearTypeForm,
     _saveTagCategory, _editTagCategory, _deleteTagCategory, _clearTagCategoryForm,
     _saveTag, _editTag, _deleteTag, _clearTagForm, _addTagToLine, _addTagToLineFromCategory, _removeTagFromLine,
