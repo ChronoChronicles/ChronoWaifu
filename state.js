@@ -47,28 +47,36 @@ const CWGameState = (() => {
     player.equipInventory = player.equipInventory || [];
     player.equipInventory.forEach(ei => { if (ei.equippedBy === undefined) ei.equippedBy = null; });
 
+    /** Résout une référence (ancien ID de définition OU ID d'exemplaire déjà valide) vers un vrai ID d'exemplaire d'inventaire */
+    const resolveToInstanceId = (refId, ownerInstanceId) => {
+      if (!refId) return null;
+      const asInstance = player.equipInventory.find(ei => ei.instanceId === refId);
+      if (asInstance) {
+        if (!asInstance.equippedBy) asInstance.equippedBy = ownerInstanceId;
+        return refId;
+      }
+      const free = player.equipInventory.find(ei => ei.equipId === refId && !ei.equippedBy);
+      if (free) { free.equippedBy = ownerInstanceId; return free.instanceId; }
+      return null; // impossible à résoudre proprement : slot vidé plutôt que référence invalide
+    };
+
     (player.collection || []).forEach(inst => {
-      if (!Array.isArray(inst.equipment)) return;
-      inst.equipment = inst.equipment.map(slotVal => {
-        if (!slotVal) return null;
+      if (!Array.isArray(inst.equipment)) return; // déjà migré (nouvel objet à clés nommées)
 
-        // Déjà un ID d'exemplaire d'inventaire valide ?
-        const asInstance = player.equipInventory.find(ei => ei.instanceId === slotVal);
-        if (asInstance) {
-          if (!asInstance.equippedBy) asInstance.equippedBy = inst.instanceId;
-          return slotVal;
-        }
-
-        // Ancien format (ID de définition) : chercher un exemplaire libre correspondant
-        const free = player.equipInventory.find(ei => ei.equipId === slotVal && !ei.equippedBy);
-        if (free) {
-          free.equippedBy = inst.instanceId;
-          return free.instanceId;
-        }
-
-        // Impossible à résoudre proprement : on vide le slot plutôt que de garder une référence invalide
-        return null;
+      // Ancien format : tableau à 3 index (0=weapon, 1=armor, 2=accessory). Le
+      // nouveau système a 6 emplacements nommés, verrouillés par type pour
+      // les 4 premiers. Seul l'ancien accessoire (jamais verrouillé par type)
+      // a un équivalent direct : il est repris dans accessory1. L'arme et
+      // l'armure n'ont pas d'équivalent (les 4 nouveaux slots exigent un type
+      // que ces anciens objets n'ont jamais eu) — elles sont déséquipées,
+      // leur exemplaire d'inventaire redevient libre.
+      [inst.equipment[0], inst.equipment[1]].forEach(refId => {
+        if (!refId) return;
+        const entry = player.equipInventory.find(ei => ei.instanceId === refId || ei.equipId === refId);
+        if (entry && entry.equippedBy === inst.instanceId) entry.equippedBy = null;
       });
+      const migratedAccessory = resolveToInstanceId(inst.equipment[2], inst.instanceId);
+      inst.equipment = { atk: null, def: null, spd: null, hp: null, accessory1: migratedAccessory, accessory2: null };
     });
   }
 
@@ -80,6 +88,7 @@ const CWGameState = (() => {
       typeMatrix:   JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TYPE_MATRIX)),
       tagCategories: JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TAG_CATEGORIES)),
       tags:         JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TAGS)),
+      tenues:       JSON.parse(JSON.stringify((typeof CWCaracteres !== 'undefined' && CWCaracteres.TENUES_DEFAUT) || [])),
       passives:     JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_PASSIVES)),
       characters:   JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_CHARACTERS)),
       equipment:    JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_EQUIPMENT)),
@@ -135,6 +144,7 @@ const CWGameState = (() => {
       typeMatrix:   saved.typeMatrix   || defaults.typeMatrix,
       tagCategories: saved.tagCategories || defaults.tagCategories,
       tags:         saved.tags         || defaults.tags,
+      tenues:       (saved.tenues && saved.tenues.length) ? saved.tenues : defaults.tenues,
       passives:     saved.passives     || defaults.passives,
       characters:   saved.characters   || defaults.characters,
       equipment:    saved.equipment    || defaults.equipment,
@@ -164,6 +174,19 @@ const CWGameState = (() => {
    * pour que les nouveaux champs ajoutés par une mise à jour du jeu
    * apparaissent même sur une ancienne sauvegarde.
    */
+  /**
+   * Un scénario de Dialogue sauvegardé est-il au format ACTUEL (chaque choix
+   * est un Pari avec succès/échec) ? Le simple nombre de scénarios ne suffit
+   * pas à le savoir — une sauvegarde d'avant la refonte peut avoir exactement
+   * le même nombre de scénarios, mais avec des issues à l'ancien format
+   * (un seul résultat, sans contrepartie). Si UN SEUL choix n'est pas un
+   * Pari, toute la sauvegarde est considérée obsolète et remplacée.
+   */
+  function _fwIsDialogueFormatCurrent(scenarios) {
+    if (!Array.isArray(scenarios) || !scenarios.length) return false;
+    return scenarios.every(s => Array.isArray(s.options) && s.options.length > 0 && s.options.every(opt => opt.outcome?.type === 'gamble'));
+  }
+
   function _mergeConfig(defaults, saved) {
     if (!saved) return defaults;
     return {
@@ -198,7 +221,14 @@ const CWGameState = (() => {
         activities:   (saved.fashionWeek?.activities?.length   > 0) ? saved.fashionWeek.activities   : (defaults.fashionWeek?.activities   || []),
         dailyBonuses: (saved.fashionWeek?.dailyBonuses?.length > 0) ? saved.fashionWeek.dailyBonuses : (defaults.fashionWeek?.dailyBonuses || []),
         crisisEvents: (saved.fashionWeek?.crisisEvents?.length > 0) ? saved.fashionWeek.crisisEvents : (defaults.fashionWeek?.crisisEvents || []),
-        shopItems:    (saved.fashionWeek?.shopItems?.length    > 0) ? saved.fashionWeek.shopItems    : (defaults.fashionWeek?.shopItems    || []),
+        shopItems: undefined, // Objets de Boutique retirés définitivement — au cas où une ancienne sauvegarde en aurait encore
+        // Ces 3 listes ont été fortement enrichies récemment (9 -> 33 buffs,
+        // dialogues réécrits en Paris) — si la sauvegarde a MOINS d'entrées que
+        // les nouveaux défauts, c'est qu'elle date d'avant et doit être
+        // remplacée par les défauts à jour, pas conservée telle quelle.
+        bossBuffChoices:  ((saved.fashionWeek?.bossBuffChoices?.length  || 0) >= (defaults.fashionWeek?.bossBuffChoices?.length  || 0)) ? saved.fashionWeek.bossBuffChoices  : (defaults.fashionWeek?.bossBuffChoices  || []),
+        shopRunBuffChoices: ((saved.fashionWeek?.shopRunBuffChoices?.length || 0) >= (defaults.fashionWeek?.shopRunBuffChoices?.length || 0)) ? saved.fashionWeek.shopRunBuffChoices : (defaults.fashionWeek?.shopRunBuffChoices || []),
+        dialogueScenarios: _fwIsDialogueFormatCurrent(saved.fashionWeek?.dialogueScenarios) ? saved.fashionWeek.dialogueScenarios : (defaults.fashionWeek?.dialogueScenarios || []),
       },
       event:       { ...(defaults.event       || {}), ...(saved.event       || {}) },
       backgrounds: { ...(defaults.backgrounds || {}), ...(saved.backgrounds || {}) },
@@ -371,7 +401,7 @@ const CWGameState = (() => {
       level:      1,
       xp:         0,
       awakening:  0,
-      equipment:  [null, null, null],  // 3 slots
+      equipment:  { atk: null, def: null, spd: null, hp: null, accessory1: null, accessory2: null },
       nickname:   null,
       obtainedAt: Date.now(),
     };
@@ -495,7 +525,7 @@ const CWGameState = (() => {
    */
   function equipItem(instanceId, slot, invInstanceId) {
     const inst = getPlayerChar(instanceId);
-    if (!inst || slot < 0 || slot > 2) return { success: false, reason: 'invalid' };
+    if (!inst || !CWGameDatabase.EQUIP_SLOTS.includes(slot)) return { success: false, reason: 'invalid' };
 
     const inv = _state.player.equipInventory || [];
     const prevInvId = inst.equipment[slot];
@@ -518,6 +548,20 @@ const CWGameState = (() => {
           if (prevEntry) prevEntry.equippedBy = instanceId;
         }
         return { success: false, reason: 'already_equipped', equippedBy: entry.equippedBy };
+      }
+
+      // Verrouillage par type : un équipement de stat (atk/def/spd/hp) ne peut
+      // être équipé QUE par une personnage possédant (type1 ou type2) le
+      // même type que l'objet. Les 2 accessoires restent universels.
+      if (CWGameDatabase.EQUIP_STAT_SLOTS.includes(slot) && entry.typeId) {
+        const def = getCharDef(inst.charId);
+        if (!def || (def.type1 !== entry.typeId && def.type2 !== entry.typeId)) {
+          if (prevInvId) {
+            const prevEntry = inv.find(ei => ei.instanceId === prevInvId);
+            if (prevEntry) prevEntry.equippedBy = instanceId;
+          }
+          return { success: false, reason: 'wrong_type', requiredType: entry.typeId };
+        }
       }
 
       entry.equippedBy = instanceId;
@@ -806,9 +850,12 @@ const CWGameState = (() => {
       const inst = _state.player.collection.find(c => c.instanceId === targetInstanceId);
       if (!inst) return { success: false, reason: 'target_not_found' };
       inst.itemStatBonus = inst.itemStatBonus || { hp: 0, atk: 0, def: 0, spd: 0 };
-      inst.itemStatBonus[effect.stat] = (inst.itemStatBonus[effect.stat] || 0) + effect.amount;
+      // Élixirs de Maison : plusieurs stats à la fois (effect.stats), au lieu d'une seule
+      // (effect.stat/effect.amount) — les deux formes cohabitent pour la rétrocompatibilité.
+      const stats = effect.stats || [{ stat: effect.stat, amount: effect.amount }];
+      stats.forEach(({ stat, amount }) => { inst.itemStatBonus[stat] = (inst.itemStatBonus[stat] || 0) + amount; });
       _consumeItem(itemId);
-      return { success: true, stat: effect.stat, amount: effect.amount };
+      return { success: true, stats };
     }
 
     // Objet de boutique : boost d'Affinité sur une lignée NON possédée (typeId
@@ -1362,7 +1409,7 @@ const CWGameState = (() => {
       def, inst.level, inst.awakening || 0, _state.config.awakening, def.rarity, _state.config.level
     );
     const eqBonus = CWGameDatabase.computeEquipBonus(
-      inst.equipment, _state.player.equipInventory, _state.equipment
+      inst.equipment, _state.player.equipInventory, _state.equipment, _state.config
     );
     const playerBonus = getPlayerStatBonus(['scoreTotal', 'scoreTeam']).bonus;
     // Bonus d'HISTORIQUE (Défilés gagnés, Tournages Remportés, Popularité) :
@@ -1377,6 +1424,15 @@ const CWGameState = (() => {
       atk: computed.atk + eqBonus.atk + playerBonus + charBonusFull + affectionPerStat + itemBonus.atk,
       def: computed.def + eqBonus.def + playerBonus + charBonusFull + affectionPerStat + itemBonus.def,
       spd: computed.spd + eqBonus.spd + playerBonus + charBonusFull + affectionPerStat + itemBonus.spd,
+      // Base RESTREINTE pour le calcul des passifs d'équipement "+X% stat" :
+      // stat de base + croissance de niveau + Sublimation + Objets de Boutique
+      // uniquement — jamais l'équipement lui-même, ni les bonus joueur/personnage/affection.
+      passiveBase: {
+        hp:  computed.hp  + itemBonus.hp,
+        atk: computed.atk + itemBonus.atk,
+        def: computed.def + itemBonus.def,
+        spd: computed.spd + itemBonus.spd,
+      },
     };
   }
 
@@ -1458,7 +1514,6 @@ const CWGameState = (() => {
     const categories = Object.keys(cfg.categoryWeights);
     const totalWeight = categories.reduce((s, c) => s + cfg.categoryWeights[c], 0);
     const pickCategory = () => {
-      if (Math.random() < cfg.encounterChance) return 'encounter';
       let r = Math.random() * totalWeight;
       for (const c of categories) { r -= cfg.categoryWeights[c]; if (r <= 0) return c; }
       return categories[0];
@@ -1545,8 +1600,13 @@ const CWGameState = (() => {
 
   /** Multiplicateur de difficulté/récompense du jour courant (0-based) */
   function _fwDayMultiplier(cfg, day, kind) {
-    const rate = kind === 'reward' ? cfg.rewardScalingPerDay : cfg.difficultyScalingPerDay;
-    return 1 + rate * day;
+    if (kind === 'reward') return 1 + cfg.rewardScalingPerDay * day;
+    // Difficulté ennemie : interpolation linéaire entre un repli au Jour 1 (équipe la plus
+    // faible de toute la run) et une difficulté supérieure à la parité au dernier jour.
+    const start = cfg.difficultyScalingStart ?? 0.85;
+    const end = cfg.difficultyScalingEnd ?? 1.30;
+    const span = Math.max(1, (cfg.daysPerWeek || 5) - 1);
+    return start + (end - start) * (Math.min(day, span) / span);
   }
 
   /** Démarre officiellement la run roguelike avec le roster choisi */
@@ -1625,7 +1685,7 @@ const CWGameState = (() => {
       _fwApplyFormDelta(run, cfg, formMax * 0.5); // Repos = 50% de la Forme MAXIMUM, pas un soin complet
       outcomeResult = { type: 'heal', formGained: run.teamForm - before };
     } else if (node.category === 'treasure') {
-      const gain = Math.round(cfg.scoreRewards.treasureBonus * _fwDayMultiplier(cfg, run.day, 'reward'));
+      const gain = Math.round(cfg.ticketRewards.treasureBonus * _fwDayMultiplier(cfg, run.day, 'reward'));
       run.currencyThisRun += gain;
       outcomeResult = { type: 'treasure', currencyGained: gain };
     } else if (node.category === 'encounter') {
@@ -1746,29 +1806,6 @@ const CWGameState = (() => {
     _fwAdvanceLayerIfComplete(run);
     _autoSave();
     return { recruitedCharId: recruited };
-  }
-
-  /** Achète un objet du Shop (pendant la run, avec les Jetons de la run) */
-  function buyFashionWeekRunItem(itemId, targetMemberId = null) {
-    const run = _state.player.fashionWeekRun;
-    if (!run || !run.active) return { error: 'no_run' };
-    const cfg = _fwCfg();
-    const item = cfg.shopItems.find(i => i.id === itemId);
-    if (!item) return { error: 'not_found' };
-    if (run.currencyThisRun < item.cost) return { error: 'insufficient' };
-    run.currencyThisRun -= item.cost;
-
-    if (item.effect === 'form_restore') {
-      _fwApplyFormDelta(run, cfg, item.amount);
-    } else if (item.effect === 'stat_boost_random_member' || item.effect === 'level_up_random_member') {
-      const member = targetMemberId ? run.roster.find(m => m.originalInstanceId === targetMemberId) : run.roster[Math.floor(Math.random() * run.roster.length)];
-      if (member) {
-        if (item.effect === 'level_up_random_member') member.level += item.amount;
-        else { member.runStatBonus.atk += item.amount; member.runStatBonus.def += item.amount; member.runStatBonus.spd += item.amount; }
-      }
-    }
-    _autoSave();
-    return { success: true, item };
   }
 
   /** Boutique — recrute une personnage au hasard (lignée non déjà possédée), contre des Jetons */
@@ -1934,7 +1971,7 @@ const CWGameState = (() => {
       };
     });
     const finalScore = duelLog.reduce((s, e) => s + (e.playerScore || 0), 0);
-    const ticketsGained = won ? Math.round((isBoss ? cfg.scoreRewards.bossWin : cfg.scoreRewards.defileWin) * _fwDayMultiplier(cfg, run.day, 'reward') / 10 * (1 + (run.runMods.ticketMultiplierPct || 0) / 100)) : 0;
+    const ticketsGained = won ? Math.round((isBoss ? cfg.ticketRewards.bossWin : cfg.ticketRewards.defileWin) * _fwDayMultiplier(cfg, run.day, 'reward') * (1 + (run.runMods.ticketMultiplierPct || 0) / 100)) : 0;
 
     // Consomme de la Forme d'équipe dans TOUS les cas (gagné ou perdu), pour
     // empêcher d'enchaîner les Défilés sans limite — la défaite coûte plus cher.
@@ -2041,7 +2078,7 @@ const CWGameState = (() => {
     if (run.runMods.formRegenPerDay) _fwApplyFormDelta(run, cfg, run.runMods.formRegenPerDay);
     run.day++;
     if (run.day >= cfg.daysPerWeek) {
-      return endFashionWeekRun();
+      return endFashionWeekRun(true); // semaine allée à son terme : Boss du dernier jour battu
     }
     run.map = _fwGenerateDayMap(cfg, run.day);
     _autoSave();
@@ -2049,15 +2086,35 @@ const CWGameState = (() => {
   }
 
   /** Termine la run (réussie ou en game over) : convertit le score en monnaie finale */
-  function endFashionWeekRun() {
+  /**
+   * Termine la run (arrêt volontaire, victoire de Boss, défaite — traités à l'identique) et
+   * convertit le score total en Étoiles de Scène. Le score final ajoute, une seule fois ici,
+   * deux bonus reflétant l'ÉTAT de l'équipe au moment de l'arrêt (jamais pris en compte par les
+   * gains "événementiels" accumulés en cours de route) : le niveau total et l'évolution totale
+   * du roster. `weekCompleted` (uniquement vrai depuis advanceFashionWeekDay, après le Boss du
+   * dernier jour) ajoute en plus un bonus forfaitaire — aucun malus n'est appliqué en cas de
+   * défaite, le score reflète simplement ce qui a été accompli avant l'arrêt.
+   */
+  function endFashionWeekRun(weekCompleted = false) {
     const run = _state.player.fashionWeekRun;
     if (!run) return null;
     const cfg = _fwCfg();
-    const currencyFromScore = Math.round(run.totalScore / cfg.scoreToCurrencyRate);
+
+    const levelSum = run.roster.reduce((s, m) => s + (m.level || 1), 0);
+    const evolutionSum = run.roster.reduce((s, m) => s + (m.evolutionStage || 0), 0);
+    const levelBonus = levelSum * (cfg.scoreRunLevelPoints ?? 8);
+    const evolutionBonus = evolutionSum * (cfg.scoreRunEvolutionPoints ?? 54);
+    const weekClearedBonus = weekCompleted ? (cfg.scoreWeekClearedBonus ?? 400) : 0;
+    const finalScore = run.totalScore + levelBonus + evolutionBonus + weekClearedBonus;
+
+    const currencyFromScore = Math.round(finalScore / cfg.scoreToCurrencyRate);
     const totalCurrency = currencyFromScore + (run.currencyThisRun || 0);
 
     _state.player.fashionWeekCurrency = (_state.player.fashionWeekCurrency || 0) + totalCurrency;
-    const summary = { totalScore: run.totalScore, currencyGained: totalCurrency, failed: run.failed, dayReached: run.day + 1 };
+    const summary = {
+      totalScore: finalScore, eventScore: run.totalScore, levelBonus, evolutionBonus, weekClearedBonus,
+      currencyGained: totalCurrency, failed: run.failed, dayReached: run.day + 1, weekCompleted,
+    };
     run.active = false;
     run.finished = true;
     _state.player.fashionWeekRun = null;
@@ -2226,45 +2283,56 @@ const CWGameState = (() => {
    * @returns {{gain:number, current:number, unlocked:object|null}|null}
    */
   function registerAffinityGain(evolutionLine, rarity, evolutionStage) {
-    if (!evolutionLine || _isLineageOwned(evolutionLine)) return null;
+    if (!evolutionLine) return null;
 
     const cfg = _state.config.combat;
     const baseIncrement = cfg.affinityRarityIncrement?.[rarity] ?? 1;
     const stageMult     = cfg.affinityStageMultiplier?.[evolutionStage] ?? 1;
     const globalMult    = cfg.affinityGainMultiplier ?? 1;
-    const gain = baseIncrement * stageMult * globalMult;
+    const baseGain = baseIncrement * stageMult * globalMult;
+
+    // Part d'aléatoire (uniquement vers le haut) + "coup de cœur" occasionnel — casse le côté
+    // 100% mécanique de la formule de base, sans changer la formule elle-même.
+    const varMin = cfg.affinityVarianceMin ?? 0.75, varMax = cfg.affinityVarianceMax ?? 1.35;
+    const variance = varMin + Math.random() * (varMax - varMin);
+    const crit = Math.random() < (cfg.affinityCritChance ?? 0.10);
+    const gain = Math.round(baseGain * variance * (crit ? (cfg.affinityCritMultiplier ?? 3) : 1));
 
     const current = getAffinityPercent(evolutionLine);
-    const next = Math.min(100, current + gain);
-    _state.player.affinity = { ..._state.player.affinity, [evolutionLine]: next };
+    let next = current + gain;
 
     let unlocked = null;
     if (next >= 100) {
       const baseChar = _state.characters.find(c => c.evolutionLine === evolutionLine && c.evolutionStage === 0);
       if (baseChar) unlocked = addCharacterToCollection(baseChar.id, 'affinity');
+      next -= 100; // une lignée déjà possédée : Sublimation accordée, la jauge repart pour la suivante
     }
+    next = Math.min(100, Math.max(0, next));
+    _state.player.affinity = { ..._state.player.affinity, [evolutionLine]: next };
 
     _notify('affinityChanged');
     _autoSave();
-    return { gain, current: next, unlocked };
+    return { gain, crit, current: next, unlocked };
   }
 
   /**
    * Ajoute un montant FIXE d'affinité à une lignée (utilisé par les objets de
    * boutique) — indépendant de la formule rareté/stade utilisée pour les gains
-   * de Défilé. Même logique de déblocage à 100%.
+   * de Défilé. Même logique de déblocage à 100% (ou de Sublimation si déjà possédée).
    */
   function addAffinityDirect(evolutionLine, amount) {
-    if (!evolutionLine || _isLineageOwned(evolutionLine)) return null;
+    if (!evolutionLine) return null;
     const current = getAffinityPercent(evolutionLine);
-    const next = Math.min(100, current + amount);
-    _state.player.affinity = { ..._state.player.affinity, [evolutionLine]: next };
+    let next = current + amount;
 
     let unlocked = null;
     if (next >= 100) {
       const baseChar = _state.characters.find(c => c.evolutionLine === evolutionLine && c.evolutionStage === 0);
       if (baseChar) unlocked = addCharacterToCollection(baseChar.id, 'affinity');
+      next -= 100;
     }
+    next = Math.min(100, Math.max(0, next));
+    _state.player.affinity = { ..._state.player.affinity, [evolutionLine]: next };
     _notify('affinityChanged');
     _autoSave();
     return { gain: amount, current: next, unlocked };
@@ -2285,6 +2353,222 @@ const CWGameState = (() => {
       };
     });
     return Object.values(lines);
+  }
+
+  /**
+   * Progression d'affinité des lignées DÉJÀ POSSÉDÉES — chaque tournage gagné contre l'une d'elles
+   * (rare, elles n'apparaissent presque jamais côté adverse une fois possédées, mais ça arrive)
+   * ou un gain direct (Boutique) la fait progresser vers sa PROCHAINE Sublimation. Une entrée par
+   * lignée possédée, TOUJOURS incluse même à 0% (contrairement à getAllAffinityProgress).
+   */
+  function getAllSublimationProgress() {
+    const maxLevel = _state.config.awakening?.maxLevel ?? 12;
+    const seenLines = new Set();
+    const result = [];
+    _state.player.collection.forEach(inst => {
+      const def = getCharDef(inst.charId);
+      if (!def || seenLines.has(def.evolutionLine)) return;
+      seenLines.add(def.evolutionLine);
+      const baseChar = _state.characters.find(c => c.evolutionLine === def.evolutionLine && c.evolutionStage === 0);
+      if (!baseChar) return;
+      result.push({
+        instance: inst,
+        currentDef: def,
+        baseChar,
+        awakening: inst.awakening || 0,
+        maxLevel,
+        percent: getAffinityPercent(def.evolutionLine),
+      });
+    });
+    return result;
+  }
+
+  // ═══ MAISONS DE COUTURE — réputation, paliers, gains d'équipement ═══════════════════════════════
+
+  /** Config du palier N (1-index) : les 10 premiers sont explicites, au-delà l'XP requise
+   *  augmente indéfiniment de FASHION_HOUSE_TIER_BEYOND.xpStep, avec sa table de raretés fixe. */
+  function _houseTierConfig(tier) {
+    const tiers = CWGameDatabase.FASHION_HOUSE_TIERS;
+    if (tier <= tiers.length) return tiers[tier - 1];
+    const beyond = CWGameDatabase.FASHION_HOUSE_TIER_BEYOND;
+    const lastXp = tiers[tiers.length - 1].xpRequired;
+    return { xpRequired: lastXp + beyond.xpStep * (tier - tiers.length), dropRates: beyond.dropRates };
+  }
+
+  const HOUSE_RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+
+  /**
+   * Crée une VRAIE instance d'équipement (le système à 6 emplacements déjà en place dans
+   * database.js/l'écran Parures — computeTypeEquipmentBonus, generateEquipmentPassives — n'avait
+   * encore jamais servi : rien ne créait d'exemplaire). 70% de chances de tomber sur une pièce de
+   * STAT verrouillée sur le type de LA maison qui l'accorde (renforce son identité), 30% sur l'un
+   * des 2 accessoires universels. Niveau neutre (5) par défaut — les niveaux se montent ensuite
+   * à la Boutique/l'atelier, hors du champ de cette mécanique de gain.
+   */
+  function _createHouseEquipmentInstance(houseTypeId, rarity, forcedSlot = null) {
+    const statSlots = CWGameDatabase.EQUIP_STAT_SLOTS; // ['atk','def','spd','hp']
+    // Les accessoires ne se gagnent PAS via les Maisons (débloqués autrement) : uniquement les 4 pièces de stat.
+    const slot = (forcedSlot && statSlots.includes(forcedSlot)) ? forcedSlot
+      : statSlots[Math.floor(Math.random() * statSlots.length)];
+    const typeId = houseTypeId;
+    const passives = CWGameDatabase.generateEquipmentPassives(slot, rarity, _state.config);
+    const instance = {
+      instanceId: `einst_${Date.now()}_${Math.floor(Math.random() * 1e6)}`,
+      slot, typeId, rarity, level: 5, passives,
+      obtainedAt: Date.now(), equippedBy: null,
+    };
+    _state.player.equipInventory = [...(_state.player.equipInventory || []), instance];
+    return instance;
+  }
+
+  /** Tire une rareté selon la table du palier, puis crée un VRAI équipement (verrouillé sur le
+   *  type de la Maison la plupart du temps) et l'ajoute au stock du joueur. */
+  function _rollHouseEquipment(dropRates, houseTypeId) {
+    let roll = Math.random() * 100;
+    let rarity = HOUSE_RARITY_ORDER[0];
+    for (let i = 0; i < dropRates.length; i++) {
+      roll -= dropRates[i];
+      if (roll <= 0) { rarity = HOUSE_RARITY_ORDER[i]; break; }
+      rarity = HOUSE_RARITY_ORDER[i]; // repli : la dernière rareté couverte par la table si l'arrondi déborde
+    }
+    const instance = _createHouseEquipmentInstance(houseTypeId, rarity);
+    return { instance, rarity, slot: instance.slot, typeId: instance.typeId };
+  }
+
+  /**
+   * Ajoute de l'XP à la réputation d'UNE Maison, fait monter autant de paliers que nécessaire
+   * (une grosse victoire peut en franchir plusieurs d'un coup), tire un équipement à CHAQUE
+   * palier franchi. Renvoie la liste des paliers franchis avec ce qu'ils ont rapporté/débloqué.
+   */
+  function grantHouseXp(typeId, amount) {
+    if (!typeId || amount <= 0) return [];
+    const rep = _state.player.houseReputation[typeId] || { xp: 0, tier: 0 };
+    rep.xp += amount;
+    const events = [];
+    let tierCfg = _houseTierConfig(rep.tier + 1);
+    while (rep.xp >= tierCfg.xpRequired) {
+      rep.tier += 1;
+      const won = _rollHouseEquipment(tierCfg.dropRates, typeId);
+      events.push({
+        typeId, tier: rep.tier,
+        equipment: won,
+        unlocksShop: !!tierCfg.unlocksShop,
+        unlocksRarity: tierCfg.unlocksRarity || null,
+        unlocksElixir: !!tierCfg.unlocksElixir,
+      });
+      tierCfg = _houseTierConfig(rep.tier + 1);
+    }
+    _state.player.houseReputation = { ..._state.player.houseReputation, [typeId]: rep };
+    if (events.length) { _notify('houseReputationChanged'); _autoSave(); }
+    return events;
+  }
+
+  /**
+   * À l'issue d'un Défilé : pour CHAQUE tournage GAGNÉ (jamais en cas de défaite ou d'égalité),
+   * fait progresser trois Maisons — celle du type du tournage, celle(s) du type de la personnage
+   * du joueur, celle(s) du type de la personnage adverse. Renvoie tous les événements de palier
+   * franchi (toutes Maisons confondues), dans l'ordre où ils se sont produits.
+   */
+  function processDefileHouseGains(result, playerAssignment) {
+    const cfg = _state.config.combat;
+    const perRound = cfg.houseXpPerRoundWin || { tournageType: 3, playerCharType: 2, enemyCharType: 1 };
+    const xpByType = {};
+    const add = (typeId, amount) => { if (typeId) xpByType[typeId] = (xpByType[typeId] || 0) + amount; };
+
+    result.log.forEach((l, idx) => {
+      if (l.playerScore <= l.enemyScore) return; // uniquement les tournages GAGNÉS
+      add(l.typeId, perRound.tournageType);
+      const slot = playerAssignment[idx];
+      const playerDef = slot ? getCharDef(_state.player.collection.find(c => c.instanceId === slot.instanceId)?.charId) : null;
+      if (playerDef) { add(playerDef.type1, perRound.playerCharType); add(playerDef.type2, perRound.playerCharType); }
+      const enemyDef = l.enemyCharId ? getCharDef(l.enemyCharId) : null;
+      if (enemyDef) { add(enemyDef.type1, perRound.enemyCharType); add(enemyDef.type2, perRound.enemyCharType); }
+    });
+
+    // Une entrée PAR MAISON TOUCHÉE (même sans franchir de palier — l'écran de récompenses doit
+    // pouvoir montrer "cette Maison a progressé" à chaque Défilé, pas seulement au palier franchi).
+    const houseGains = [];
+    Object.entries(xpByType).forEach(([typeId, amount]) => {
+      const tierBefore = _state.player.houseReputation[typeId]?.tier || 0;
+      const tierEvents = grantHouseXp(typeId, amount);
+      const progress = getAllHouseProgress().find(p => p.house.id === typeId);
+      if (!progress) return;
+      houseGains.push({
+        house: progress.house, xpGained: amount, tierBefore, tierAfter: progress.tier, tierEvents,
+        xp: progress.xp, prevTierXp: progress.prevTierXp, nextTierXp: progress.nextTierXp,
+      });
+    });
+    return houseGains;
+  }
+
+  /** Vue d'ensemble de toutes les Maisons pour l'écran dédié — palier, XP courante, XP requise
+   *  pour le prochain, et ce qui est déjà débloqué (Boutique / raretés / élixir). */
+  function getAllHouseProgress() {
+    return CWGameDatabase.FASHION_HOUSES.map(house => {
+      const rep = _state.player.houseReputation[house.id] || { xp: 0, tier: 0 };
+      const nextTierCfg = _houseTierConfig(rep.tier + 1);
+      const prevXp = rep.tier > 0 ? _houseTierConfig(rep.tier).xpRequired : 0;
+      const unlockedRarities = ['common']; // toujours au moins la commune une fois le palier 1 franchi
+      let shopUnlocked = false, elixirUnlocked = false;
+      for (let t = 1; t <= rep.tier; t++) {
+        const c = _houseTierConfig(t);
+        if (c.unlocksShop) shopUnlocked = true;
+        if (c.unlocksElixir) elixirUnlocked = true;
+        if (c.unlocksRarity && !unlockedRarities.includes(c.unlocksRarity)) unlockedRarities.push(c.unlocksRarity);
+      }
+      return {
+        house, tier: rep.tier, xp: rep.xp, prevTierXp: prevXp, nextTierXp: nextTierCfg.xpRequired,
+        shopUnlocked, elixirUnlocked, unlockedRarities,
+      };
+    });
+  }
+
+  /** Achète, en Boutique de Maison, un équipement de la rareté choisie (déjà débloquée) —
+   *  crée un VRAI exemplaire (cf. _createHouseEquipmentInstance), verrouillé sur le type de la
+   *  Maison la plupart du temps, exactement comme un gain de palier. */
+  function buyHouseEquipment(typeId, rarity, slot = null) {
+    const progress = getAllHouseProgress().find(p => p.house.id === typeId);
+    if (!progress?.shopUnlocked) return { success: false, reason: 'shop_locked' };
+    if (!progress.unlockedRarities.includes(rarity)) return { success: false, reason: 'rarity_locked' };
+    if (slot && !CWGameDatabase.EQUIP_STAT_SLOTS.includes(slot)) return { success: false, reason: 'slot_not_sold' };
+    const price = _state.config.combat.houseEquipmentPrices?.[rarity] ?? 999999;
+    if ((_state.player.currency.gold || 0) < price) return { success: false, reason: 'insufficient_funds' };
+    modifyResources({ gold: -price });
+    const instance = _createHouseEquipmentInstance(typeId, rarity, slot);
+    _autoSave();
+    return { success: true, instance, price };
+  }
+
+  /** Achète l'élixir exclusif d'une Maison (débloqué au palier 4) — un exemplaire de
+   *  `item_house_elixir_${typeId}`, ajouté à l'inventaire comme n'importe quel objet. */
+  function buyHouseElixir(typeId) {
+    const progress = getAllHouseProgress().find(p => p.house.id === typeId);
+    if (!progress?.elixirUnlocked) return { success: false, reason: 'elixir_locked' };
+    const price = _state.config.combat.houseElixirPrice ?? 999999;
+    if ((_state.player.currency.gold || 0) < price) return { success: false, reason: 'insufficient_funds' };
+    const itemId = `item_house_elixir_${typeId}`;
+    if (!_state.items.find(i => i.id === itemId)) return { success: false, reason: 'item_missing' };
+    modifyResources({ gold: -price });
+    const inv = { ...(_state.player.inventory || {}) };
+    inv[itemId] = (inv[itemId] || 0) + 1;
+    _state.player.inventory = inv;
+    _autoSave();
+    return { success: true, itemId, price };
+  }
+
+  /**
+   * [TEST] Retire TOUS les équipements de l'inventaire (Boutique + Maisons) — et déséquipe
+   * proprement chaque personnage au passage, pour ne laisser aucune référence orpheline vers
+   * un exemplaire qui n'existe plus.
+   */
+  function clearAllEquipment() {
+    _state.player.collection.forEach(inst => {
+      inst.equipment = { atk: null, def: null, spd: null, hp: null, accessory1: null, accessory2: null };
+    });
+    const removed = (_state.player.equipInventory || []).length;
+    _state.player.equipInventory = [];
+    _autoSave();
+    return { removed };
   }
 
   // ─── GRAND CASTING (recrutement, remplace le Gacha) ────────────────────────
@@ -2332,19 +2616,31 @@ const CWGameState = (() => {
     const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
     const weights = _state.config.gacha?.dropRates || {};
 
-    let unowned = _state.characters.filter(c => c.evolutionStage === 0 && !_isLineageOwned(c.evolutionLine));
-    const candidates = [];
-
-    for (let i = 0; i < candidateCount && unowned.length > 0; i++) {
+    const pickWeighted = (pool) => {
       const byRarity = {};
-      unowned.forEach(c => { (byRarity[c.rarity] = byRarity[c.rarity] || []).push(c); });
+      pool.forEach(c => { (byRarity[c.rarity] = byRarity[c.rarity] || []).push(c); });
       const totalW = RARITY_ORDER.reduce((s, r) => s + Math.max(0, weights[r] || 0), 0);
       let rolled = RARITY_ORDER[0], roll = Math.random() * totalW;
       for (const r of RARITY_ORDER) { roll -= Math.max(0, weights[r] || 0); if (roll <= 0) { rolled = r; break; } }
-      let pool = byRarity[rolled];
-      if (!pool || !pool.length) pool = unowned; // repli si la rareté tirée n'a personne de disponible
-      const picked = pool[Math.floor(Math.random() * pool.length)];
-      const basePrice = cfg.castingBasePriceByRarity?.[picked.rarity] ?? 100;
+      let sub = byRarity[rolled];
+      if (!sub || !sub.length) sub = pool; // repli si la rareté tirée n'a personne de disponible
+      return sub[Math.floor(Math.random() * sub.length)];
+    };
+
+    let unowned = _state.characters.filter(c => c.evolutionStage === 0 && !_isLineageOwned(c.evolutionLine));
+    // Pool "Sublimation" : lignées DÉJÀ possédées, une par lignée (peu importe le stade actuel du
+    // joueur, on tire toujours sur la fiche de base pour un prix/rareté cohérents avec les autres).
+    const ownedLines = new Set(_state.player.collection.map(c => getCharDef(c.charId)?.evolutionLine).filter(Boolean));
+    let ownedBase = _state.characters.filter(c => c.evolutionStage === 0 && ownedLines.has(c.evolutionLine));
+    const ownedChance = cfg.castingOwnedLineageChance ?? 0.15;
+    const candidates = [];
+
+    for (let i = 0; i < candidateCount && (unowned.length > 0 || ownedBase.length > 0); i++) {
+      const rollOwned = ownedBase.length > 0 && (unowned.length === 0 || Math.random() < ownedChance);
+      const pool = rollOwned ? ownedBase : unowned;
+      const picked = pickWeighted(pool);
+      const basePriceRaw = cfg.castingBasePriceByRarity?.[picked.rarity] ?? 100;
+      const basePrice = rollOwned ? Math.round(basePriceRaw * (cfg.castingOwnedLineagePriceMult ?? 0.6)) : basePriceRaw;
       const variance = 1 + (Math.random() * 0.2 - 0.1); // ±10% autour du prix de base par rareté
       const startPrice = Math.ceil(basePrice * variance);
 
@@ -2352,6 +2648,7 @@ const CWGameState = (() => {
         id: `cand_${Date.now()}_${i}`,
         charId: picked.id,
         rarity: picked.rarity,
+        isOwnedLineage: rollOwned, // true = candidate "Opportunité de Sublimation" (déjà dans la collection)
         basePrice: startPrice, // prix de départ RÉEL (avec variance) — sert aussi de référence au plafond des rivales
         currentBid: startPrice,
         currentLeader: null, // 'player' | id d'une rivale | null
@@ -2359,15 +2656,21 @@ const CWGameState = (() => {
       });
 
       unowned = unowned.filter(c => c.id !== picked.id); // jamais 2 fois la même dans un Casting
+      ownedBase = ownedBase.filter(c => c.id !== picked.id);
     }
 
-    const RIVAL_NAMES = ['Agence Étoile', 'Maison Prestige', 'Studio Lumière', 'Agence Zénith', 'Collectif Aurore'];
+    // Agences rivales : identités persistantes piochées sans remise parmi les 5 archétypes —
+    // le joueur peut apprendre à les reconnaître d'un Casting à l'autre.
+    const archetypes = CWGameDatabase.CASTING_RIVAL_ARCHETYPES.slice();
+    for (let i = archetypes.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [archetypes[i], archetypes[j]] = [archetypes[j], archetypes[i]]; }
     const aggrMin = cfg.castingRivalAggressionMin ?? 0.6, aggrMax = cfg.castingRivalAggressionMax ?? 1.2;
     const rivals = [];
     for (let i = 0; i < rivalCount; i++) {
+      const arch = archetypes[i % archetypes.length];
       rivals.push({
         id: `rival_${i}`,
-        name: RIVAL_NAMES[i % RIVAL_NAMES.length],
+        name: arch.name, icon: arch.icon, color: arch.color, tagline: arch.tagline,
+        ceilingMult: arch.ceilingMult, capriceChance: arch.capriceChance, rarityFocus: !!arch.rarityFocus,
         aggression: aggrMin + Math.random() * (aggrMax - aggrMin),
       });
     }
@@ -2405,6 +2708,36 @@ const CWGameState = (() => {
     const perTagPct = cfg.castingConvictionBonus ?? 5;
     const maxPct = cfg.castingConvictionMaxPct ?? 80; // plafond de sécurité (jamais gratuit)
     return Math.min(maxPct, matchingTagsCount * perTagPct);
+  }
+
+  const CASTING_RARITY_INDEX = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+
+  /** Agressivité RÉELLEMENT appliquée pour cette candidate précise (les Zénith en veulent plus si la rareté est haute) */
+  function _rivalEffectiveAggression(rival, candidateRarity) {
+    let agg = rival.aggression;
+    if (rival.rarityFocus) {
+      const idx = CASTING_RARITY_INDEX[candidateRarity] ?? 0;
+      agg *= 0.4 + (idx / 5) * 1.2; // ≈0.4× sur une commune, ≈1.6× sur une mythique
+    }
+    return agg;
+  }
+
+  /**
+   * Renvoie un indice qualitatif (pas le chiffre exact — on garde le mystère) de l'intérêt d'une
+   * rivale pour LA candidate en cours, à afficher avant que le joueur ne mise pour la première fois.
+   * @returns {'low'|'medium'|'high'|'very-high'|null}
+   */
+  function getCastingRivalInterest(rivalId, candidateId) {
+    const casting = _state.player.currentCasting;
+    if (!casting) return null;
+    const candidate = casting.candidates.find(c => c.id === candidateId);
+    const rival = casting.rivals.find(r => r.id === rivalId);
+    if (!candidate || !rival) return null;
+    const eff = _rivalEffectiveAggression(rival, candidate.rarity);
+    if (eff >= 1.3) return 'very-high';
+    if (eff >= 0.95) return 'high';
+    if (eff >= 0.65) return 'medium';
+    return 'low';
   }
 
   /**
@@ -2454,13 +2787,15 @@ const CWGameState = (() => {
       if (candidate.currentLeader === rivalId) return; // déjà meneuse, ne remise pas contre elle-même
       const rival = casting.rivals.find(r => r.id === rivalId);
       if (!rival) return;
-      // Une rivale abandonne si l'enchère dépasse ce que son agressivité tolère
-      const rarityCeiling = (candidate.basePrice ?? candidate.currentBid) * 3 * rival.aggression;
-      const follows = candidate.currentBid <= rarityCeiling && Math.random() < rival.aggression;
+      // Une rivale abandonne si l'enchère dépasse ce que son agressivité (et son identité) tolère
+      const effAgg = _rivalEffectiveAggression(rival, candidate.rarity);
+      const rarityCeiling = (candidate.basePrice ?? candidate.currentBid) * (rival.ceilingMult ?? 3) * effAgg;
+      let follows = candidate.currentBid <= rarityCeiling && Math.random() < effAgg;
+      if (Math.random() < (rival.capriceChance ?? 0)) follows = !follows; // caprice : fait l'inverse de sa décision "normale"
       if (!follows) {
         candidate.activeRivals = candidate.activeRivals.filter(id => id !== rivalId);
         log.push({ type: 'rival_drops', name: rival.name });
-      } else if (candidate.currentLeader !== 'player' || Math.random() < rival.aggression * 0.5) {
+      } else if (candidate.currentLeader !== 'player' || Math.random() < effAgg * 0.5) {
         candidate.currentBid = Math.ceil(candidate.currentBid * (1 + effectiveIncrementPct / 100));
         candidate.currentLeader = rivalId;
         log.push({ type: 'rival_raises', name: rival.name, bid: candidate.currentBid });
@@ -2473,6 +2808,7 @@ const CWGameState = (() => {
     // partie en lice — ou immédiatement à une rivale si le joueur a passé
     // (l'enchère entre rivales seules ne nous concerne plus, pas besoin de
     // la faire durer indéfiniment).
+    let unlocked = null;
     const playerStillIn = !candidate.playerPassed;
     const rivalsStillIn = candidate.activeRivals.length;
     if (!playerStillIn && rivalsStillIn >= 1) {
@@ -2482,7 +2818,7 @@ const CWGameState = (() => {
       candidate.finalCost = candidate.currentBid; // le prix affiché EST le prix payé, plus de calcul séparé
       _state.player.reputation = Math.max(0, _state.player.reputation - candidate.finalCost);
       const baseChar = _state.characters.find(c => c.id === candidate.charId);
-      if (baseChar) addCharacterToCollection(baseChar.id, 'casting');
+      if (baseChar) unlocked = addCharacterToCollection(baseChar.id, 'casting');
     } else if (!playerStillIn && rivalsStillIn === 0) {
       // Personne ne la remporte (cas limite) — on referme quand même la candidate
       candidate.status = 'won_rival';
@@ -2502,7 +2838,7 @@ const CWGameState = (() => {
 
     _notify('castingUpdated');
     _autoSave();
-    return { candidate, playerReputation: _state.player.reputation, log };
+    return { candidate, playerReputation: _state.player.reputation, log, unlocked };
   }
 
   // ─── CLASSEMENTS ────────────────────────────────────────────────────────────
@@ -3063,6 +3399,10 @@ const CWGameState = (() => {
   }
 
   /** Met à jour un tag */
+  /** Tenues (liste globale) */
+  function getTenues() { return _state.tenues || []; }
+  function setTenues(list) { _state.tenues = list; _notify('tenuesChanged'); _autoSave(); }
+
   function updateTag(id, data) {
     const idx = _state.tags.findIndex(t => t.id === id);
     if (idx === -1) return false;
@@ -3204,6 +3544,7 @@ const CWGameState = (() => {
     updateTypeMatrix, updateTypes, reorderTypes, addEquipDef, updateEquipDef, removeEquipDef, reorderEquipDefs,
     addPassive, updatePassive, removePassive, getPassivesForCharacter,
     addTagCategory, updateTagCategory, removeTagCategory,
+    getTenues, setTenues,
     addTag, updateTag, removeTag, addTagToLine, removeTagFromLine,
     addItemDef, updateItemDef, removeItemDef, useItem,
     addShopListing, updateShopListing, removeShopListing, purchaseShopListing,
@@ -3215,7 +3556,7 @@ const CWGameState = (() => {
     isCharAtFinalEvolutionStage, getUnlockedPortraits, setEquippedPortrait, getDisplayPortraitUrl,
     proposeFashionWeekRoundCandidates, previewFashionWeekRunChar, startFashionWeekRun,
     getRoguelikeCharStats, resolveFashionWeekNode, resolveFashionWeekEncounter, proposeFashionWeekEncounterCandidates,
-    buyFashionWeekRunItem, resolveFashionWeekShopVisit,
+    resolveFashionWeekShopVisit,
     buyFashionWeekShopRecruit, buyFashionWeekShopEvolve, buyFashionWeekShopRunBuff, sellFashionWeekRosterMember,
     resolveFashionWeekEvolveNode, skipFashionWeekEvolveNode,
     applyFashionWeekDefileResult,
@@ -3223,8 +3564,9 @@ const CWGameState = (() => {
     advanceFashionWeekDay, endFashionWeekRun,
     getTourneeProgress, getLeaderboardSnapshot, registerRecordScore,
     getRecordTotemState, claimNextRecordTier, claimAllRecordTiers,
-    getAffinityPercent, registerAffinityGain, addAffinityDirect, getAllAffinityProgress, getOwnedLineageCount,
-    registerReputationGain, placeCastingBid, getCastingConvictionBonus: _getCastingConvictionBonus, debugForceCasting,
+    getAffinityPercent, registerAffinityGain, addAffinityDirect, getAllAffinityProgress, getAllSublimationProgress, getOwnedLineageCount,
+    grantHouseXp, processDefileHouseGains, getAllHouseProgress, buyHouseEquipment, buyHouseElixir, clearAllEquipment,
+    registerReputationGain, placeCastingBid, getCastingConvictionBonus: _getCastingConvictionBonus, getCastingRivalInterest, debugForceCasting,
     getStoryChapterProgress, completeStoryStage, isFeatureUnlocked,
     addDailyLoginCycle, updateDailyLoginCycle, removeDailyLoginCycle, getDailyLoginClaimable, claimDailyLoginReward,
     addDailyQuest, updateDailyQuest, removeDailyQuest, checkDailyQuests, trackQuestProgress, claimDailyQuest,

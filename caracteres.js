@@ -3,7 +3,7 @@
  * Chaque caractère aime 1 stat (+20 %) et déteste 1 stat (−10 %).
  * Fournit aussi les petites illustrations (emblèmes SVG) et les effets de tags (+5 % / −5 % sur une stat).
  */
-const CWCaracteres = (() => {
+window.CWCaracteres = window.CWCaracteres || (() => {
   const STATS = ['charme', 'sensualite', 'candeur', 'audace', 'malice', 'endurance'];
   const STAT_LABEL = { charme: 'Charme', sensualite: 'Sensualité', candeur: 'Candeur', audace: 'Audace', malice: 'Malice', endurance: 'Endurance' };
   const STAT_COLOR = { charme: '#E58BB3', sensualite: '#D2564F', candeur: '#E9D79A', audace: '#EBB174', malice: '#8F7BE0', endurance: '#5BB5C9' };
@@ -85,6 +85,64 @@ const CWCaracteres = (() => {
     return out;
   }
 
+
+  // ─── Tenues ───────────────────────────────────────────────────────────────────
+  // Condition : { type:'metier', cible:'maillot' | 'fam:photo', n } · { type:'stat', stat, valeur, unite:'pct'|'pts' } · { type:'niveau'|'affinite'|'agence', valeur }
+  const RAR_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  const RAR_LABEL = { common: 'Commune', uncommon: 'Peu commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique' };
+  const TENUES_DEFAUT = [
+    { id: 'lingerie', name: 'Lingerie',        icon: '🎀', color: '#E58BB3', minRarity: 'common',    cibles: ['pinup', 'boudoir'],          gainPct: 12, statBonus: { stat: 'sensualite', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'fam:photo', n: 15 }, { type: 'stat', stat: 'sensualite', valeur: 50, unite: 'pct' }] },
+    { id: 'maillot',  name: 'Maillot de bain', icon: '🏖️', color: '#5BB5C9', minRarity: 'common',    cibles: ['maillot', 'pinup'],          gainPct: 15, statBonus: { stat: 'charme', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'maillot', n: 50 }, { type: 'stat', stat: 'charme', valeur: 60, unite: 'pct' }, { type: 'affinite', valeur: 2 }] },
+    { id: 'sport',    name: 'Tenue de sport',  icon: '🏃', color: '#8FD0B0', minRarity: 'uncommon',  cibles: ['clip', 'live'],              gainPct: 10, statBonus: { stat: 'endurance', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'clip', n: 20 }, { type: 'stat', stat: 'endurance', valeur: 50, unite: 'pct' }] },
+    { id: 'business', name: 'Tailleur chic',   icon: '💼', color: '#A9BCC6', minRarity: 'rare',      cibles: ['repas', 'parfum', 'interview', 'egerie'], gainPct: 12, statBonus: { stat: 'malice', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'repas', n: 10 }, { type: 'agence', valeur: 3 }] },
+    { id: 'soiree',   name: 'Robe de soirée',  icon: '👗', color: '#D2564F', minRarity: 'epic',      cibles: ['fam:spectacle'],             gainPct: 12, statBonus: { stat: 'charme', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'fam:spectacle', n: 25 }, { type: 'stat', stat: 'charme', valeur: 70, unite: 'pct' }, { type: 'affinite', valeur: 3 }] },
+    { id: 'fantasy',  name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'legendary', cibles: ['fam:video', 'live'],         gainPct: 15, statBonus: { stat: 'audace', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'fam:video', n: 30 }, { type: 'stat', stat: 'audace', valeur: 70, unite: 'pct' }, { type: 'agence', valeur: 6 }] },
+  ];
+  const _clone = o => JSON.parse(JSON.stringify(o));
+  const rarIdx = r => Math.max(0, RAR_ORDER.indexOf(r));
+  /** Disponibilité de base d'une tenue selon la rareté */
+  const tenueAuto = (rarity, t) => rarIdx(rarity) >= rarIdx(t.minRarity);
+  /** Configuration effective d'une tenue pour un personnage (rareté + surcharges de la fiche). */
+  function tenueEff(char, t) {
+    const o = (char && char.tenues && char.tenues[t.id]) || {};
+    const mode = t.exclusive ? 'on' : (o.mode || 'auto');
+    return {
+      def: t, mode,
+      dispo: mode === 'on' || (mode === 'auto' && tenueAuto(char && char.rarity, t)),
+      image: (t.exclusive ? t.image : o.image) || '',
+      gainPct: o.gainPct != null ? o.gainPct : t.gainPct,
+      statBonus: o.statBonus !== undefined ? o.statBonus : (t.statBonus || null),
+      conditions: o.conditions || t.conditions || [],
+      cibles: t.cibles || [],
+      surcharge: { gain: o.gainPct != null, stat: o.statBonus !== undefined, cond: !!o.conditions },
+    };
+  }
+  /** Toutes les tenues (globales + exclusives) d'un personnage, avec leur config effective */
+  function tenuesDe(char, globales) {
+    return (globales || []).concat((char && char.tenuesExclusives) || []).map(t => tenueEff(char, t));
+  }
+  const _cibleLabel = (cb) => {
+    const A = window.CWAgence;
+    if (String(cb).startsWith('fam:')) { const f = A && A.FAMILLES[cb.slice(4)]; return f ? `${f.icon} ${f.name}` : cb; }
+    const m = A && A.METIER_BY_ID && A.METIER_BY_ID[cb]; return m ? m.name : cb;
+  };
+  function condLabel(k) {
+    switch (k.type) {
+      case 'metier':   return `Réussir « ${_cibleLabel(k.cible)} » ${k.n} fois`;
+      case 'stat':     return `${STAT_LABEL[k.stat]} ≥ ${k.valeur}${k.unite === 'pct' ? ' % du cap' : ''}`;
+      case 'niveau':   return `Niveau ${k.valeur}`;
+      case 'affinite': return `Affinité niveau ${k.valeur}`;
+      case 'agence':   return `Agence niveau ${k.valeur}`;
+      default: return '?';
+    }
+  }
+
   // ─── Illustrations (viewBox 24×24, trait) ───
   const G = {
     crown:'<path d="M4 18l-1-10 5 4 4-8 4 8 5-4-1 10z" fill="currentColor" fill-opacity=".25"/>',
@@ -133,6 +191,5 @@ const CWCaracteres = (() => {
 </svg>`;
   }
 
-  return { RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
+  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();
-if (typeof window !== 'undefined') window.CWCaracteres = CWCaracteres;

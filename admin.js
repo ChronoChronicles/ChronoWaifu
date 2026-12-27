@@ -86,6 +86,64 @@ window.CWCaracteres = window.CWCaracteres || (() => {
     return out;
   }
 
+
+  // ─── Tenues ───────────────────────────────────────────────────────────────────
+  // Condition : { type:'metier', cible:'maillot' | 'fam:photo', n } · { type:'stat', stat, valeur, unite:'pct'|'pts' } · { type:'niveau'|'affinite'|'agence', valeur }
+  const RAR_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  const RAR_LABEL = { common: 'Commune', uncommon: 'Peu commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique' };
+  const TENUES_DEFAUT = [
+    { id: 'lingerie', name: 'Lingerie',        icon: '🎀', color: '#E58BB3', minRarity: 'common',    cibles: ['pinup', 'boudoir'],          gainPct: 12, statBonus: { stat: 'sensualite', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'fam:photo', n: 15 }, { type: 'stat', stat: 'sensualite', valeur: 50, unite: 'pct' }] },
+    { id: 'maillot',  name: 'Maillot de bain', icon: '🏖️', color: '#5BB5C9', minRarity: 'common',    cibles: ['maillot', 'pinup'],          gainPct: 15, statBonus: { stat: 'charme', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'maillot', n: 50 }, { type: 'stat', stat: 'charme', valeur: 60, unite: 'pct' }, { type: 'affinite', valeur: 2 }] },
+    { id: 'sport',    name: 'Tenue de sport',  icon: '🏃', color: '#8FD0B0', minRarity: 'uncommon',  cibles: ['clip', 'live'],              gainPct: 10, statBonus: { stat: 'endurance', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'clip', n: 20 }, { type: 'stat', stat: 'endurance', valeur: 50, unite: 'pct' }] },
+    { id: 'business', name: 'Tailleur chic',   icon: '💼', color: '#A9BCC6', minRarity: 'rare',      cibles: ['repas', 'parfum', 'interview', 'egerie'], gainPct: 12, statBonus: { stat: 'malice', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'repas', n: 10 }, { type: 'agence', valeur: 3 }] },
+    { id: 'soiree',   name: 'Robe de soirée',  icon: '👗', color: '#D2564F', minRarity: 'epic',      cibles: ['fam:spectacle'],             gainPct: 12, statBonus: { stat: 'charme', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'fam:spectacle', n: 25 }, { type: 'stat', stat: 'charme', valeur: 70, unite: 'pct' }, { type: 'affinite', valeur: 3 }] },
+    { id: 'fantasy',  name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'legendary', cibles: ['fam:video', 'live'],         gainPct: 15, statBonus: { stat: 'audace', pct: 5 },
+      conditions: [{ type: 'metier', cible: 'fam:video', n: 30 }, { type: 'stat', stat: 'audace', valeur: 70, unite: 'pct' }, { type: 'agence', valeur: 6 }] },
+  ];
+  const _clone = o => JSON.parse(JSON.stringify(o));
+  const rarIdx = r => Math.max(0, RAR_ORDER.indexOf(r));
+  /** Disponibilité de base d'une tenue selon la rareté */
+  const tenueAuto = (rarity, t) => rarIdx(rarity) >= rarIdx(t.minRarity);
+  /** Configuration effective d'une tenue pour un personnage (rareté + surcharges de la fiche). */
+  function tenueEff(char, t) {
+    const o = (char && char.tenues && char.tenues[t.id]) || {};
+    const mode = t.exclusive ? 'on' : (o.mode || 'auto');
+    return {
+      def: t, mode,
+      dispo: mode === 'on' || (mode === 'auto' && tenueAuto(char && char.rarity, t)),
+      image: (t.exclusive ? t.image : o.image) || '',
+      gainPct: o.gainPct != null ? o.gainPct : t.gainPct,
+      statBonus: o.statBonus !== undefined ? o.statBonus : (t.statBonus || null),
+      conditions: o.conditions || t.conditions || [],
+      cibles: t.cibles || [],
+      surcharge: { gain: o.gainPct != null, stat: o.statBonus !== undefined, cond: !!o.conditions },
+    };
+  }
+  /** Toutes les tenues (globales + exclusives) d'un personnage, avec leur config effective */
+  function tenuesDe(char, globales) {
+    return (globales || []).concat((char && char.tenuesExclusives) || []).map(t => tenueEff(char, t));
+  }
+  const _cibleLabel = (cb) => {
+    const A = window.CWAgence;
+    if (String(cb).startsWith('fam:')) { const f = A && A.FAMILLES[cb.slice(4)]; return f ? `${f.icon} ${f.name}` : cb; }
+    const m = A && A.METIER_BY_ID && A.METIER_BY_ID[cb]; return m ? m.name : cb;
+  };
+  function condLabel(k) {
+    switch (k.type) {
+      case 'metier':   return `Réussir « ${_cibleLabel(k.cible)} » ${k.n} fois`;
+      case 'stat':     return `${STAT_LABEL[k.stat]} ≥ ${k.valeur}${k.unite === 'pct' ? ' % du cap' : ''}`;
+      case 'niveau':   return `Niveau ${k.valeur}`;
+      case 'affinite': return `Affinité niveau ${k.valeur}`;
+      case 'agence':   return `Agence niveau ${k.valeur}`;
+      default: return '?';
+    }
+  }
+
   // ─── Illustrations (viewBox 24×24, trait) ───
   const G = {
     crown:'<path d="M4 18l-1-10 5 4 4-8 4 8 5-4-1 10z" fill="currentColor" fill-opacity=".25"/>',
@@ -134,7 +192,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
 </svg>`;
   }
 
-  return { RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
+  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();
 
 /* ── fin caracteres ── */
@@ -167,9 +225,10 @@ const CWAdminPanel = (() => {
     // ── Contenu ──────────────────────────────────────────────────────────────
     { id: 'characters', label: '👤 Personnages', group: 'Contenu'    },
     { id: 'caracteres', label: '🎭 Caractères',  group: 'Contenu'    },
+    { id: 'tenues',     label: '👗 Tenues',      group: 'Contenu'    },
     { id: 'types',      label: '🔮 Types (ancien combat)', group: 'Contenu'    },
     { id: 'tags',       label: '🏷️ Tags',        group: 'Contenu'    },
-    { id: 'evolutions', label: '🌀 Évolutions',  group: 'Contenu'    },
+    { id: 'evolutions', label: '🌀 Évolutions (ancien)',  group: 'Contenu'    },
     { id: 'awakening',  label: '⭐ Awakening',   group: 'Contenu'    },
     // ── Inventaire ───────────────────────────────────────────────────────────
     { id: 'equipment',  label: '⚙️ Équipements', group: 'Inventaire' },
@@ -840,8 +899,9 @@ const CWAdminPanel = (() => {
     setTimeout(() => {
       try {
         switch (tabId) {
-          case 'characters': _editTags = []; content.innerHTML = _renderCharactersTab(); _refreshCharPreview(); break;
+          case 'characters': _editTags = []; _editTenues = {}; _editExclusives = []; _openTn = new Set(); content.innerHTML = _renderCharactersTab(); _refreshCharPreview(); break;
           case 'caracteres': content.innerHTML = _renderCaracteresTab(); break;
+          case 'tenues':     content.innerHTML = _renderTenuesTab();     break;
           case 'types':      content.innerHTML = _renderTypesTab();      break;
           case 'tags':       content.innerHTML = _renderTagsTab();       break;
           case 'equipment':  content.innerHTML = _renderEquipmentTab();  break;
@@ -938,6 +998,14 @@ const CWAdminPanel = (() => {
             <div class="admin-form-block-title">🏷️ Tags <span style="text-transform:none;letter-spacing:0;color:#665;font-weight:400">— cliquer pour ajouter / retirer</span></div>
             <div id="char-tags-editor"></div>
           </div>
+        </div>
+
+        <!-- Tenues -->
+        <div class="admin-form-block">
+          <div class="admin-form-block-title" style="display:flex;align-items:center;gap:10px">👗 Tenues <span id="char-tenues-count" style="text-transform:none;letter-spacing:0;color:#8b99a3;font-weight:400"></span>
+            <span style="flex:1"></span><button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" onclick="CWAdminPanel._tnAddExclusive()">➕ Tenue exclusive</button></div>
+          <div style="font-size:.74rem;color:#665;margin-bottom:6px">La disponibilité suit la rareté. Chaque tenue peut être forcée ou désactivée, avoir son illustration, et ses propres bonus / conditions (⚙️).</div>
+          <div id="char-tenues-editor" style="border:1px solid #1c1730;border-radius:8px;overflow:hidden"></div>
         </div>
 
         <!-- Portrait -->
@@ -1074,8 +1142,9 @@ const CWAdminPanel = (() => {
 
       <div class="admin-section">
         <div class="admin-section-title" style="justify-content:space-between">
-          <span>Liste des personnages <span class="count-badge">${chars.length}</span></span>
+          <span>Liste des personnages <span class="count-badge">${chars.filter(c => (c.evolutionStage ?? 0) === 0).length}</span></span>
           <div style="display:flex;gap:8px;align-items:center">
+            <button id="char-evo-toggle" class="admin-btn admin-btn-secondary" style="padding:3px 10px;font-size:.72rem" onclick="CWAdminPanel._toggleEvoList()">👁️ Afficher les évolutions (${chars.filter(c => (c.evolutionStage ?? 0) !== 0).length})</button>
             <button class="admin-btn admin-btn-secondary" style="display:none;padding:3px 10px;font-size:.72rem" title="Génère un sprite (à valider) pour tous les personnages qui n'en ont pas" onclick="CWAdminPanel._spriteGenerateAll()">🧍 Sprites manquants</button>
             <select class="sort-select" id="char-list-sort" onchange="CWAdminPanel._sortCharList(this.value)">
               <option value="">Trier…</option>
@@ -1089,7 +1158,7 @@ const CWAdminPanel = (() => {
                  oninput="CWAdminPanel._filterCharList(this.value)">
         </div>
         <div class="admin-list" id="char-list">
-          ${chars.map(c => _renderCharListItem(c)).join('')}
+          ${_visibleChars().map(c => _renderCharListItem(c)).join('')}
         </div>
       </div>
     `;
@@ -1177,6 +1246,225 @@ const CWAdminPanel = (() => {
       </div>`;
   }
 
+  // ─── TENUES ───────────────────────────────────────────────────────────────────
+  let _editTenues = {};        // surcharges de la fiche en cours : { tenueId: { mode, image, gainPct, statBonus, conditions } }
+  let _editExclusives = [];    // tenues exclusives de la fiche en cours
+  let _openTn = new Set();     // panneaux ouverts
+  let _showEvo = false;
+
+  const _cl = o => JSON.parse(JSON.stringify(o));
+  function _gT() {
+    let l = CWGameState.getTenues ? CWGameState.getTenues() : (CWGameState.get().tenues || []);
+    if (!l || !l.length) {
+      l = _cl(CWCaracteres.TENUES_DEFAUT);
+      if (CWGameState.setTenues) CWGameState.setTenues(l); else CWGameState.get().tenues = l;
+    }
+    return l;
+  }
+  function _persistTenues() {
+    const l = _gT();
+    if (CWGameState.setTenues) CWGameState.setTenues(l);
+  }
+  const _numIn = (v, w = 56) => `style="width:${w}px;text-align:center"`;
+  function _statOpts(sel, none) {
+    const C = CWCaracteres;
+    return (none ? `<option value="">${none}</option>` : '') + C.STATS.map(s => `<option value="${s}" ${s === sel ? 'selected' : ''}>${C.STAT_ICON[s]} ${C.STAT_LABEL[s]}</option>`).join('');
+  }
+  function _cibleOpts() {
+    const A = window.CWAgence; if (!A) return '';
+    const fam = Object.entries(A.FAMILLES).map(([k, f]) => `<option value="fam:${k}">${f.icon} Toute la famille ${f.name}</option>`).join('');
+    const met = A.METIERS.concat([A.METIER_BY_ID.repas]).filter(Boolean).map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+    return `<optgroup label="Familles">${fam}</optgroup><optgroup label="Métiers">${met}</optgroup>`;
+  }
+  function _condRow(scope, id, k, i) {
+    const C = CWCaracteres, A = window.CWAgence;
+    const h = (f, v) => `CWAdminPanel._tn('${scope}','${id}','cond.${f}',${v},${i})`;
+    const typeSel = `<select onchange="CWAdminPanel._tn('${scope}','${id}','condType',this.value,${i})">
+      ${[['metier', '🎬 Réussir un métier N fois'], ['stat', '📊 Stat ≥'], ['niveau', '⬆️ Niveau du modèle ≥'], ['affinite', '💞 Affinité ≥'], ['agence', '🏢 Niveau d\u2019agence ≥']].map(([v, l]) => `<option value="${v}" ${k.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    let body = '';
+    if (k.type === 'metier') body = `<select onchange="${h('cible', 'this.value')}">${_cibleOpts().replace(`value="${k.cible}"`, `value="${k.cible}" selected`)}</select> × <input type="number" min="1" value="${k.n}" ${_numIn()} onchange="${h('n', 'this.value')}">`;
+    else if (k.type === 'stat') body = `<select onchange="${h('stat', 'this.value')}">${_statOpts(k.stat)}</select> ≥ <input type="number" min="1" value="${k.valeur}" ${_numIn()} onchange="${h('valeur', 'this.value')}"><select onchange="${h('unite', 'this.value')}"><option value="pct" ${k.unite === 'pct' ? 'selected' : ''}>% du cap</option><option value="pts" ${k.unite === 'pts' ? 'selected' : ''}>points</option></select>`;
+    else body = `<input type="number" min="1" value="${k.valeur}" ${_numIn()} onchange="${h('valeur', 'this.value')}">`;
+    return `<div class="tn-cond">${typeSel}${body}<button type="button" class="tn-x" title="Retirer" onclick="CWAdminPanel._tn('${scope}','${id}','delCond',null,${i})">✕</button></div>`;
+  }
+  /** Panneau d'édition d'une tenue. scope : g (globale), c (surcharge de la fiche), x (exclusive de la fiche) */
+  function _tenuePanel(scope, id, v) {
+    const C = CWCaracteres, full = scope !== 'c';
+    const sb = v.statBonus;
+    const rs = (flag, f) => (scope === 'c' && flag) ? `<button type="button" class="tn-reset" title="Revenir à la valeur de la tenue" onclick="CWAdminPanel._tn('c','${id}','${f}')">↺</button>` : '';
+    const cibles = (v.cibles || []).map(cb => `<span class="tn-chip">${C.cibleLabel(cb)}${full ? `<button type="button" onclick="CWAdminPanel._tn('${scope}','${id}','delCible','${cb}')">✕</button>` : ''}</span>`).join('') || '<span style="color:#665">aucun métier</span>';
+    const sur = v.surcharge || {};
+    return `<div class="tn-panel">
+      ${full ? `<div class="tn-row"><label>Nom</label><input type="text" value="${(v.def.name || '').replace(/"/g, '&quot;')}" onchange="CWAdminPanel._tn('${scope}','${id}','name',this.value)">
+        <label>Icône</label><input type="text" value="${v.def.icon || ''}" style="width:54px;text-align:center" onchange="CWAdminPanel._tn('${scope}','${id}','icon',this.value)">
+        <label>Couleur</label><input type="color" value="${v.def.color || '#E2C078'}" onchange="CWAdminPanel._tn('${scope}','${id}','color',this.value)">
+        ${scope === 'g' ? `<label>Dispo dès</label><select onchange="CWAdminPanel._tn('g','${id}','minRarity',this.value)">${C.RAR_ORDER.map(r => `<option value="${r}" ${v.def.minRarity === r ? 'selected' : ''}>${C.RAR_LABEL[r]}</option>`).join('')}</select>` : ''}</div>` : ''}
+      <div class="tn-row"><label>Métiers concernés</label><div class="tn-chips">${cibles}</div>
+        ${full ? `<select onchange="if(this.value){CWAdminPanel._tn('${scope}','${id}','addCible',this.value)}"><option value="">➕ Ajouter…</option>${_cibleOpts()}</select>` : ''}</div>
+      <div class="tn-row"><label>Bonus de gain</label><input type="number" value="${v.gainPct}" ${_numIn()} onchange="CWAdminPanel._tn('${scope}','${id}','gainPct',this.value)"> % ${rs(sur.gain, 'resetGain')}
+        <label style="margin-left:14px">Bonus de stat</label><select onchange="CWAdminPanel._tn('${scope}','${id}','statStat',this.value)">${_statOpts(sb && sb.stat, '— aucun —')}</select>
+        ${sb ? `<input type="number" value="${sb.pct}" ${_numIn()} onchange="CWAdminPanel._tn('${scope}','${id}','statPct',this.value)"> %` : ''} ${rs(sur.stat, 'resetStat')}</div>
+      <div class="tn-row" style="align-items:flex-start"><label>Conditions <span style="color:#665;font-weight:400">(toutes requises)</span></label>
+        <div style="flex:1">${(v.conditions || []).map((k, i) => _condRow(scope, id, k, i)).join('') || '<div style="color:#665;font-size:.74rem">Aucune condition : débloquée d\u2019emblée.</div>'}
+          <select class="tn-add" onchange="if(this.value){CWAdminPanel._tn('${scope}','${id}','addCond',this.value);}">
+            <option value="">➕ Ajouter une condition…</option><option value="metier">🎬 Réussir un métier N fois</option><option value="stat">📊 Stat ≥</option><option value="niveau">⬆️ Niveau du modèle</option><option value="affinite">💞 Affinité</option><option value="agence">🏢 Niveau d\u2019agence</option></select>
+          ${scope === 'c' && sur.cond ? `<button type="button" class="tn-reset" onclick="CWAdminPanel._tn('c','${id}','resetCond')">↺ Conditions de la tenue</button>` : ''}</div></div>
+    </div>`;
+  }
+  function _tnStyle() {
+    if (document.getElementById('tn-style')) return;
+    const st = document.createElement('style'); st.id = 'tn-style';
+    st.textContent = `
+      .tn-card{border:1px solid #2a2540;border-radius:12px;margin-bottom:12px;background:#0e0c1a;overflow:hidden}
+      .tn-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #2a2540}
+      .tn-panel{padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+      .tn-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.78rem}
+      .tn-row>label{color:#8b99a3;font-size:.72rem;font-weight:700;min-width:96px}
+      .tn-panel input,.tn-panel select{background:#0a0814;border:1px solid #2a2540;color:#e8d5b7;border-radius:6px;padding:4px 7px;font-size:.78rem}
+      .tn-chips{display:flex;gap:5px;flex-wrap:wrap}
+      .tn-chip{background:#1c1730;border:1px solid #3a3358;border-radius:10px;padding:2px 8px;font-size:.72rem;display:inline-flex;gap:5px;align-items:center}
+      .tn-chip button,.tn-x,.tn-reset{background:none;border:none;color:#8b99a3;cursor:pointer;font-size:.8rem;padding:0 3px}
+      .tn-x:hover{color:#F08A84}.tn-reset{color:#E2C078;border:1px solid #E2C07866;border-radius:6px;padding:1px 7px;font-size:.7rem}
+      .tn-cond{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:5px}
+      .tn-matrix{border-collapse:collapse;font-size:.78rem;margin:8px 0 16px}
+      .tn-matrix th,.tn-matrix td{border:1px solid #2a2540;padding:5px 10px;text-align:center}
+      .tn-matrix th{background:#14293A;color:#F4ECDD}
+      .tn-ok{color:#8FD0B0;font-weight:700}.tn-no{color:#443}
+      .tn-crow{display:grid;grid-template-columns:minmax(150px,1.1fr) 190px minmax(160px,1.4fr) minmax(160px,1.6fr) 34px;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid #1c1730}
+      .tn-crow select,.tn-crow input{background:#0a0814;border:1px solid #2a2540;color:#e8d5b7;border-radius:6px;padding:4px 7px;font-size:.76rem;width:100%}
+      .tn-thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;border:1px solid #2a2540;background:#14101f}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function _tenuesMatrixHtml() {
+    const C = CWCaracteres, T = _gT();
+    return `<table class="tn-matrix" id="tn-matrix"><tr><th>Rareté</th>${T.map(t => `<th>${t.icon} ${t.name}</th>`).join('')}<th>Total</th></tr>
+      ${C.RAR_ORDER.map(r => `<tr><th style="text-align:left">${C.RAR_LABEL[r]}</th>${T.map(t => C.tenueAuto(r, t) ? '<td class="tn-ok">✓</td>' : '<td class="tn-no">—</td>').join('')}<td><strong>${T.filter(t => C.tenueAuto(r, t)).length}</strong></td></tr>`).join('')}</table>`;
+  }
+  function _tenueCardInner(t) {
+    const v = CWCaracteres.tenueEff({ rarity: 'mythic' }, t);
+    return `<div class="tn-head" style="background:linear-gradient(90deg,${t.color}22,transparent)">
+        <span style="font-size:1.5rem">${t.icon}</span><strong style="color:${t.color};font-size:1rem">${t.name}</strong>
+        <span style="font-size:.72rem;color:#8b99a3">dès la rareté <strong>${CWCaracteres.RAR_LABEL[t.minRarity]}</strong> · ${t.gainPct ? '+' + t.gainPct + ' % gain' : ''} ${t.statBonus ? '· +' + t.statBonus.pct + ' % ' + CWCaracteres.STAT_LABEL[t.statBonus.stat] : ''}</span>
+        <span style="flex:1"></span><button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._tn('g','${t.id}','delete')">🗑️</button></div>${_tenuePanel('g', t.id, v)}`;
+  }
+  function _renderTenuesTab() {
+    _tnStyle();
+    const T = _gT();
+    return `<div class="admin-section">
+      <div class="admin-section-title">👗 Tenues <span class="count-badge">${T.length}</span></div>
+      <p style="font-size:.8rem;color:#888;margin-bottom:6px">Les tenues remplacent les évolutions. Chaque tenue donne un bonus sur certains métiers, se débloque sous conditions, et devient disponible à partir d'une rareté. Chaque fiche personnage peut ensuite adapter les bonus, les conditions, l'image, ou ajouter des tenues exclusives.</p>
+      ${_tenuesMatrixHtml()}
+      ${T.map(t => `<div class="tn-card" id="tn-card-${t.id}">${_tenueCardInner(t)}</div>`).join('')}
+      <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._tn('g','','add')">➕ Nouvelle tenue</button>
+        <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._tn('g','','reset')">↺ Rétablir les 6 tenues par défaut</button></div>
+    </div>`;
+  }
+
+  function _tnTarget(scope, id) {
+    if (scope === 'g') return _gT().find(t => t.id === id);
+    if (scope === 'x') return _editExclusives.find(t => t.id === id);
+    return (_editTenues[id] = _editTenues[id] || {});
+  }
+  const _condDefault = (type) => ({
+    metier: { type: 'metier', cible: 'fam:photo', n: 10 }, stat: { type: 'stat', stat: 'charme', valeur: 50, unite: 'pct' },
+    niveau: { type: 'niveau', valeur: 10 }, affinite: { type: 'affinite', valeur: 2 }, agence: { type: 'agence', valeur: 3 } }[type]);
+
+  /** Point d'entrée unique de toutes les modifications de tenues */
+  function _tn(scope, id, field, value, idx) {
+    const C = CWCaracteres;
+    if (scope === 'g') {
+      let list = _gT();
+      if (field === 'add') { list.push({ id: 'tenue_' + Date.now().toString(36), name: 'Nouvelle tenue', icon: '✨', color: '#E2C078', minRarity: 'common', cibles: [], gainPct: 10, statBonus: null, conditions: [] }); _persistTenues(); switchTab('tenues'); return; }
+      if (field === 'reset') { if (!confirm('Rétablir les 6 tenues par défaut ? Les réglages actuels seront perdus.')) return; CWGameState.setTenues ? CWGameState.setTenues(_cl(C.TENUES_DEFAUT)) : (CWGameState.get().tenues = _cl(C.TENUES_DEFAUT)); switchTab('tenues'); return; }
+      if (field === 'delete') { if (!confirm('Supprimer cette tenue ?')) return; const l = list.filter(t => t.id !== id); CWGameState.setTenues ? CWGameState.setTenues(l) : (CWGameState.get().tenues = l); switchTab('tenues'); return; }
+    }
+    if (scope === 'x' && field === 'delete') { _editExclusives = _editExclusives.filter(t => t.id !== id); _renderCharTenues(); return; }
+    const t = _tnTarget(scope, id); if (!t) return;
+    const isC = scope === 'c', glob = isC ? _gT().find(x => x.id === id) : null;
+    const num = v => { const n = Number(v); return isFinite(n) ? n : 0; };
+    const condList = () => { if (!t.conditions) t.conditions = isC ? _cl(glob.conditions || []) : []; return t.conditions; };
+    if (['name', 'icon', 'color', 'image', 'minRarity', 'mode'].includes(field)) t[field] = value;
+    else if (field === 'gainPct') t.gainPct = num(value);
+    else if (field === 'resetGain') delete t.gainPct;
+    else if (field === 'statStat' || field === 'statPct') {
+      const cur = isC ? (t.statBonus !== undefined ? t.statBonus : (glob.statBonus ? { ...glob.statBonus } : null)) : t.statBonus;
+      if (field === 'statStat') t.statBonus = value ? { stat: value, pct: (cur && cur.pct) || 5 } : null;
+      else t.statBonus = cur ? { ...cur, pct: num(value) } : null;
+    }
+    else if (field === 'resetStat') delete t.statBonus;
+    else if (field === 'addCible') { t.cibles = t.cibles || []; if (!t.cibles.includes(value)) t.cibles.push(value); }
+    else if (field === 'delCible') t.cibles = (t.cibles || []).filter(c => c !== value);
+    else if (field === 'addCond') condList().push(_condDefault(value));
+    else if (field === 'delCond') condList().splice(idx, 1);
+    else if (field === 'condType') condList()[idx] = _condDefault(value);
+    else if (field === 'resetCond') delete t.conditions;
+    else if (field.startsWith('cond.')) { const f = field.slice(5), k = condList()[idx]; if (k) k[f] = (['n', 'valeur'].includes(f)) ? Math.max(1, num(value)) : value; }
+    if (scope === 'g') {
+      _persistTenues();
+      const card = document.getElementById('tn-card-' + id); if (card) card.innerHTML = _tenueCardInner(t);
+      const mx = document.getElementById('tn-matrix'); if (mx) mx.outerHTML = _tenuesMatrixHtml();
+    } else _renderCharTenues();
+  }
+
+  function _tnToggle(id) { if (_openTn.has(id)) _openTn.delete(id); else _openTn.add(id); _renderCharTenues(); }
+  function _tnAddExclusive() {
+    const id = 'ex_' + Date.now().toString(36);
+    _editExclusives.push({ id, exclusive: true, name: 'Tenue exclusive', icon: '⭐', color: '#E2C078', minRarity: 'common', cibles: [], gainPct: 10, statBonus: null, conditions: [], image: '' });
+    _openTn.add(id); _renderCharTenues();
+  }
+
+  /** Bloc « Tenues » de la fiche personnage */
+  function _renderCharTenues() {
+    const box = document.getElementById('char-tenues-editor'); if (!box || !window.CWCaracteres) return;
+    _tnStyle();
+    const C = CWCaracteres;
+    const rarity = document.getElementById('char-rarity')?.value || 'common';
+    const pseudo = { rarity, tenues: _editTenues, tenuesExclusives: _editExclusives };
+    const list = C.tenuesDe(pseudo, _gT());
+    const nb = list.filter(v => v.dispo).length;
+    const head = document.getElementById('char-tenues-count'); if (head) head.textContent = `${nb} / ${list.length} disponibles`;
+    box.innerHTML = list.map(v => {
+      const t = v.def, ex = !!t.exclusive, scope = ex ? 'x' : 'c', open = _openTn.has(t.id);
+      const sb = v.statBonus;
+      const sum = [v.gainPct ? `+${v.gainPct} % gain` : '', sb ? `+${sb.pct} % ${C.STAT_LABEL[sb.stat]}` : '', `${v.conditions.length} condition${v.conditions.length > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+      const auto = C.tenueAuto(rarity, t);
+      const status = ex ? '<span style="font-size:.72rem;color:#E2C078">⭐ Exclusive</span>' : `<select onchange="CWAdminPanel._tn('c','${t.id}','mode',this.value)" style="${v.dispo ? '' : 'opacity:.7'}">
+        <option value="auto" ${v.mode === 'auto' ? 'selected' : ''}>Auto — ${auto ? '✅ dispo' : '🔒 dès ' + C.RAR_LABEL[t.minRarity]}</option>
+        <option value="on" ${v.mode === 'on' ? 'selected' : ''}>✅ Forcée (disponible)</option><option value="off" ${v.mode === 'off' ? 'selected' : ''}>🚫 Désactivée</option></select>`;
+      const surch = (v.surcharge.gain || v.surcharge.stat || v.surcharge.cond) ? ' <span title="Réglages propres à ce personnage" style="color:#E2C078">●</span>' : '';
+      return `<div style="${v.dispo ? '' : 'opacity:.5'}">
+        <div class="tn-crow">
+          <div style="display:flex;gap:8px;align-items:center"><span style="font-size:1.3rem">${t.icon}</span><strong style="color:${t.color}">${t.name}</strong>${surch}</div>
+          ${status}
+          <div style="display:flex;gap:6px;align-items:center"><input type="text" placeholder="URL de l'illustration" value="${(v.image || '').replace(/"/g, '&quot;')}" onchange="CWAdminPanel._tn('${scope}','${t.id}','image',this.value)">${v.image ? `<img class="tn-thumb" src="${v.image}" onerror="this.style.display='none'">` : ''}</div>
+          <div style="font-size:.72rem;color:#a9bcc6">${sum}</div>
+          <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" title="Régler" onclick="CWAdminPanel._tnToggle('${t.id}')">${open ? '▲' : '⚙️'}</button>
+        </div>
+        ${open ? `<div style="background:#0a0814;border-bottom:1px solid #1c1730">${_tenuePanel(scope, t.id, v)}${ex ? `<div style="padding:0 14px 10px"><button type="button" class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._tn('x','${t.id}','delete')">🗑️ Supprimer cette tenue exclusive</button></div>` : ''}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  /** Ne garde que les surcharges réellement utilisées */
+  function _cleanTenues() {
+    const out = {};
+    Object.entries(_editTenues).forEach(([id, o]) => {
+      const k = {};
+      if (o.mode && o.mode !== 'auto') k.mode = o.mode;
+      if (o.image) k.image = o.image;
+      if (o.gainPct != null) k.gainPct = o.gainPct;
+      if (o.statBonus !== undefined) k.statBonus = o.statBonus;
+      if (o.conditions) k.conditions = o.conditions;
+      if (Object.keys(k).length) out[id] = k;
+    });
+    return out;
+  }
+  function _toggleEvoList() { _showEvo = !_showEvo; const l = document.getElementById('char-list'); if (l) l.innerHTML = _visibleChars().map(c => _renderCharListItem(c)).join(''); const b = document.getElementById('char-evo-toggle'); if (b) b.textContent = _showEvo ? '🙈 Masquer les évolutions' : `👁️ Afficher les évolutions (${_hiddenEvoCount()})`; }
+  const _hiddenEvoCount = () => CWGameState.get().characters.filter(c => (c.evolutionStage ?? 0) !== 0).length;
+  const _visibleChars = () => CWGameState.get().characters.filter(c => _showEvo || (c.evolutionStage ?? 0) === 0);
+
   // ─── ÉDITEUR : tags + aperçu des stats de gestion ────────────────────────────
   let _editTags = [];
 
@@ -1187,6 +1475,7 @@ const CWAdminPanel = (() => {
   }
 
   function _refreshCharPreview() {
+    _renderCharTenues();
     const C = window.CWCaracteres; if (!C) return;
     const state = CWGameState.get();
     const rarity = document.getElementById('char-rarity')?.value || 'common';
@@ -1246,7 +1535,7 @@ const CWAdminPanel = (() => {
     const isEditing = c.id === _editingId;
     const car = window.CWCaracteres ? CWCaracteres.of(c) : null;
     const carHtml = car ? `<span title="Caractère : aime ${CWCaracteres.STAT_LABEL[car.aimee]} (+20 %), déteste ${CWCaracteres.STAT_LABEL[car.detestee]} (−10 %)" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;background:${car.color}22;color:${car.color};padding:1px 8px 1px 2px;border-radius:12px;">${CWCaracteres.emblem(car.id, 18)} ${car.name}${c.caractere2 && CWCaracteres.BY_ID[c.caractere2] ? ' + ' + CWCaracteres.BY_ID[c.caractere2].name : ''}</span>` : '';
-    const tagsHtml = _renderCharTagChips(c, state);
+    const tagsHtml = _renderCharTagChips(c, state) + (window.CWCaracteres ? (() => { const L = CWCaracteres.tenuesDe(c, _gT()); const ok = L.filter(v => v.dispo); return `<div style="margin:3px 0;font-size:.68rem;color:#a9bcc6">👗 ${ok.length} tenue${ok.length > 1 ? 's' : ''} : ${ok.map(v => v.def.icon).join(' ') || '—'}</div>`; })() : '');
 
     return `
       <div class="admin-list-item ${isEditing ? 'is-editing' : ''}" draggable="true" data-drag-id="${c.id}"
@@ -1335,6 +1624,8 @@ const CWAdminPanel = (() => {
       caractere,
       caractere2,
       tags: [..._editTags],
+      tenues: _cleanTenues(),
+      tenuesExclusives: _cl(_editExclusives),
       baseStats: {
         hp:  Math.min(99999, parseInt(document.getElementById('char-hp')?.value  || '350')),
         atk: Math.min(9999,  parseInt(document.getElementById('char-atk')?.value || '50')),
@@ -1362,8 +1653,7 @@ const CWAdminPanel = (() => {
     // Rafraîchir juste la liste
     const list = document.getElementById('char-list');
     if (list) {
-      const chars = CWGameState.get().characters;
-      list.innerHTML = chars.map(c => _renderCharListItem(c)).join('');
+      list.innerHTML = _visibleChars().map(c => _renderCharListItem(c)).join('');
     }
     _scrollToListItem(id);
   }
@@ -1514,7 +1804,7 @@ const CWAdminPanel = (() => {
     }
     _notify(`🧍 ${ok} sprite(s) générés${ko ? `, ${ko} échec(s) (portrait illisible)` : ''}. Ils sont marqués « à valider ».`, ko ? 'error' : 'success');
     const list = document.getElementById('char-list');
-    if (list) list.innerHTML = CWGameState.get().characters.map(c => _renderCharListItem(c)).join('');
+    if (list) list.innerHTML = _visibleChars().map(c => _renderCharListItem(c)).join('');
   }
 
   /** Remplit le formulaire pour éditer un personnage */
@@ -1530,6 +1820,7 @@ const CWAdminPanel = (() => {
     _setVal('char-caractere', (window.CWCaracteres && CWCaracteres.of(c)?.id) || '');
     _setVal('char-caractere2', c.caractere2 || '');
     _editTags = [...(c.tags || [])];
+    _editTenues = _cl(c.tenues || {}); _editExclusives = _cl(c.tenuesExclusives || []); _openTn = new Set();
     _refreshCharPreview();
     _setVal('char-portrait', c.portrait || '');
     _setVal('char-evo-line', c.evolutionLine || '');
@@ -1585,7 +1876,7 @@ const CWAdminPanel = (() => {
     _setVal('char-type2', '');
     _setVal('char-caractere', '');
     _setVal('char-caractere2', '');
-    _editTags = [];
+    _editTags = []; _editTenues = {}; _editExclusives = []; _openTn = new Set();
     _refreshCharPreview();
     _setVal('char-evo-stage', '0');
     _setVal('char-hp', '350');
@@ -8655,7 +8946,7 @@ const CWAdminPanel = (() => {
     // Méthodes appelées depuis le HTML (onclick)
     _previewPortrait,
     _openCropEditor, _cropZoom, _cropReset, _cropConfirm,
-    _toggleCharTag, _refreshCharPreview,
+    _toggleCharTag, _refreshCharPreview, _tn, _tnToggle, _tnAddExclusive, _toggleEvoList,
     _saveCharacter, _editCharacter, _deleteCharacter, _clearCharForm, _upgradeCharacter,
     _spriteGenerate, _spriteGenerateAll, _spriteFromFile, _spriteCreateManual, _spriteRemove, _spriteValidate, _spriteSet, _spriteFillForm,
     _saveType, _editType, _deleteType, _clearTypeForm,
