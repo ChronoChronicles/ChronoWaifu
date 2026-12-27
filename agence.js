@@ -104,7 +104,7 @@ const CWAgence = (() => {
   /** Garantit l'existence de l'état (idempotent) et des mannequins actifs de départ. */
   function ensure() {
     const p = P();
-    if (!p.agence) p.agence = defaultAgence();
+    if (!p.agence) { p.agence = defaultAgence(); try { CWGameState.modifyResources({ gold: CONFIG.departPieces }); } catch (_) {} }
     const a = p.agence;
     if (!a.actifs) a.actifs = [];
     if (!a.mannequins) a.mannequins = {};
@@ -284,7 +284,7 @@ const CWAgence = (() => {
         if (travailJour[id + j] >= 3) cout *= 1.5;
         if (mq.energie <= 0) { mq.energie = Math.min(energieMax(id), mq.energie + CONFIG.repos); bilan.lignes.push({ id, j, c, kind: 'refus' }); return; }
         const inst = CWGameState.getPlayerChar(id);
-        const aff = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).tier : 0) || 0;
+        const aff = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
         const st2 = { ...st }; if (mq.formation) STAT_IDS.forEach(s => { st2[s] += mq.formation[s] || 0; });
         const e = estimer({ st: st2, mq, metier: m, prestige: o.prestige, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0 });
         let gain = e.gain; const ligne = { id, j, c, kind: 'metier', metier: m.id, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };

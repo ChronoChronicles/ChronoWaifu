@@ -17,6 +17,8 @@ const CWGameUI = (() => {
   let _selectedArenaType = null;   // ID du type choisi en mode 'arena'
   let _gachaTab      = 'chars';   // 'chars' | 'equip'
   let _equipCharId   = null;       // instanceId du perso sélectionné dans l'écran équip
+  let _shopSelectedHouse = null;    // id de la Maison actuellement dépliée dans la Boutique
+  let _shopSelectedRarity = null;    // rareté choisie dans le salon d'une Maison (partagée entre les 4 vitrines)
 
   // Tri des listes de personnages (mémorisé indépendamment par écran)
   let _collectionSort   = 'name';
@@ -30,14 +32,17 @@ const CWGameUI = (() => {
   let _autoEquipResultTimer = null;
 
   // Onglet d'équipement actif dans l'écran Équiper, et tri/filtre par onglet
-  let _equipInvTab = 'weapon';
-  let _equipInvSort = { weapon: 'name', armor: 'name', accessory: 'name' };
+  let _equipInvTab = 'atk';
+  let _equipInvSort = { hp: 'name', atk: 'name', def: 'name', spd: 'name', accessory1: 'name', accessory2: 'name' };
   let _equipInvFilters = {
-    weapon:    { search: '', rarity: '', statKey: 'atk', statMin: '' },
-    armor:     { search: '', rarity: '', statKey: 'def', statMin: '' },
-    accessory: { search: '', rarity: '', statKey: 'hp',  statMin: '' },
+    hp:         { search: '', rarity: '', statKey: 'hp',  statMin: '' },
+    atk:        { search: '', rarity: '', statKey: 'atk', statMin: '' },
+    def:        { search: '', rarity: '', statKey: 'def', statMin: '' },
+    spd:        { search: '', rarity: '', statKey: 'spd', statMin: '' },
+    accessory1: { search: '', rarity: '', statKey: 'hp',  statMin: '' },
+    accessory2: { search: '', rarity: '', statKey: 'hp',  statMin: '' },
   };
-  let _equipUnequippedFilter = { weapon: false, armor: false, accessory: false }; // filtres "sans équipement" indépendants par catégorie
+  let _equipUnequippedFilter = { hp: false, atk: false, def: false, spd: false, accessory1: false, accessory2: false }; // filtres "sans équipement" indépendants par catégorie
 
   const RARITY_ORDER  = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
   const STAT_OPTIONS  = [
@@ -50,7 +55,10 @@ const CWGameUI = (() => {
 
   // Slots d'équipement : 3 emplacements fixes, dans l'ordre des index 0/1/2
   const EQUIP_SLOT_ORDER  = CWGameDatabase.EQUIP_SLOTS || ['weapon', 'armor', 'accessory'];
-  const EQUIP_SLOT_LABELS = { weapon: '⚔️ Arme', armor: '👗 Tenue', accessory: '💍 Bijou' };
+  const EQUIP_SLOT_LABELS = {
+    hp: '👑 Tête', atk: '🧣 Épaule', def: '👗 Corps', spd: '👡 Pied',
+    accessory1: '💍 Accessoire 1', accessory2: '💍 Accessoire 2',
+  };
   // Icône seule par catégorie d'équipement — alignée sur les catégories de l'admin
   // (épées croisées / bouclier / bague), utilisée partout où un équipement doit
   // afficher un symbole automatique (ex: vignette dans le Shop).
@@ -987,6 +995,7 @@ const CWGameUI = (() => {
       'defile-playback': renderDefilePlayback,
       affinity: renderAffinity,
       casting: renderCasting,
+      agence: () => window.CWAgenceUI && CWAgenceUI.render(),
       'defile-rewards': renderDefileRewards,
       'fashion-week-roster': renderFashionWeekRoster,
       'fashion-week-day': renderFashionWeekMap,
@@ -1705,6 +1714,8 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         ${_renderCharFilterBar('col', _collectionFilters, state)}
       </div>
       <div class="card-grid" id="collection-grid"></div>
+      <div class="collection-sparkles">${Array.from({ length: 18 }, (_, i) =>
+        `<span style="left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;animation-delay:${(i % 7) * 0.7}s"></span>`).join('')}</div>
     `;
 
     _refreshCollectionGrid();
@@ -1734,11 +1745,11 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
 
     const state = CWGameState.get();
     const types = state.types;
-    grid.innerHTML = decorated.map(({ inst, def, stats, aura }) => {
+    grid.innerHTML = decorated.map(({ inst, def, stats, aura }, i) => {
       const t1 = types.find(t => t.id === def.type1);
       const t2 = def.type2 ? types.find(t => t.id === def.type2) : null;
-      const equipBonus = CWGameDatabase.computeEquipBonus(inst.equipment, state.player.equipInventory, state.equipment);
-      return _buildCharCard(def, inst, stats, t1, t2, { equipBonus, aura });
+      const equipBonus = CWGameDatabase.computeEquipBonus(inst.equipment, state.player.equipInventory, state.equipment, state.config);
+      return _buildCharCard(def, inst, stats, t1, t2, { equipBonus, aura, i });
     }).join('');
 
     grid.querySelectorAll('.char-card').forEach(card => {
@@ -1757,7 +1768,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const eb = opts.equipBonus || { hp: 0, atk: 0, def: 0, spd: 0 };
 
     return `
-    <div class="char-card rarity-${def.rarity} ${inTeamClass} ${awkMaxClass}" data-instance-id="${inst.instanceId}" ${opts.inTeam ? 'style="opacity:.6"' : ''}>
+    <div class="char-card rarity-${def.rarity} ${inTeamClass} ${awkMaxClass}" data-instance-id="${inst.instanceId}" style="--i:${opts.i ?? 0};${opts.inTeam ? 'opacity:.6' : ''}">
       <div class="card-portrait">
         ${_portraitImgHtml(def)}
         <div class="card-rarity-badge" style="background:${rarityDef.color || '#888'}">${rarityDef.name || def.rarity}</div>
@@ -1829,9 +1840,16 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   }
 
   /** Formate un multiplicateur pour l'affichage (×2, ×0.5, ×4, ×0.25...) */
+  /** Convertit une couleur hexadécimale (#rrggbb) en triplet "r,g,b" pour rgba() en CSS */
+  function _hexToRgb(hex) {
+    const h = (hex || '#a78bfa').replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+    return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+  }
+
   function _formatAffinityMult(m) {
     if (m % 1 === 0) return `×${m}`;
-    return `×${m}`.replace('0.', ',');
+    return `×${m}`.replace('.', ',');
   }
 
   /**
@@ -1901,7 +1919,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const t1 = types.find(t => t.id === def.type1);
     const t2 = def.type2 ? types.find(t => t.id === def.type2) : null;
     const xpNeeded = CWGameDatabase.xpForLevel(inst.level + 1, state.config.level);
-    const passives = CWGameState.getPassivesForCharacter(def);
+    const _charDetailEquipAbilities = _buildEquipRowsAndAbilitiesHtml(instanceId, state, inst, def);
     const auraScore = CWGameDatabase.computeAuraScore(_fs.total, state.config.combat);
 
     // Barres de progression de stats — plafonnées visuellement à 100%, mais le
@@ -1922,7 +1940,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
             <strong>${value.toLocaleString('fr-FR')} <span class="stat-detail-hint">ℹ</span></strong>
           </div>
           <div class="detail-stat-bar-track">
-            <div class="detail-stat-bar-fill" style="width:${pct}%;background:${s.color}"></div>
+            <div class="detail-stat-bar-fill" style="--target-w:${pct}%;background:${s.color}"></div>
           </div>
         </div>`;
     }).join('');
@@ -1962,8 +1980,9 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     modal.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal-box modal-char-detail">
-          <div class="char-detail-layout">
+          <div class="char-detail-layout" style="--rc-rgb:${_hexToRgb(rarityDef.color)}">
             <div class="char-detail-portrait-col">
+              <canvas id="char-detail-fx"></canvas>
               <div class="char-detail-portrait ${(inst.awakening || 0) >= state.config.awakening.maxLevel ? 'awakening-max' : ''}">
                 ${_detailPortraitImgHtml(def)}
                 <div class="char-detail-rarity-ribbon" style="background:${rarityDef.color}">${rarityDef.name}</div>
@@ -1980,47 +1999,34 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
                   ${t1 ? `<span class="type-badge" style="background:${t1.color}">${t1.icon} ${t1.name}</span>` : ''}
                   ${t2 ? `<span class="type-badge" style="background:${t2.color}">${t2.icon} ${t2.name}</span>` : ''}
                 </div>
-                <div class="char-detail-aura-row">
-                  <span>Aura</span>
-                  <strong>${auraScore.toLocaleString('fr-FR')}</strong>
+                <div class="char-detail-level-row">
+                  <div class="detail-level">Niveau <strong>${inst.level}</strong> — XP : ${inst.xp} / ${xpNeeded}</div>
+                  <div class="detail-xp-bar-track"><div class="detail-xp-bar-fill" style="width:${xpNeeded > 0 ? Math.min(100, (inst.xp / xpNeeded) * 100) : 100}%"></div></div>
+                  <div class="detail-awakening">Sublimation : ${'★'.repeat(inst.awakening || 0)}</div>
                 </div>
               </div>
               <div class="char-detail-tabs">
                 <button class="char-detail-tab active" data-tab="stats">Stats</button>
-                <button class="char-detail-tab" data-tab="parures">Parures</button>
                 <button class="char-detail-tab" data-tab="galerie">Galerie</button>
                 <button class="char-detail-tab" data-tab="historique">Historique</button>
               </div>
 
               <div class="char-detail-tab-panel active" data-panel="stats">
-                <div class="detail-level">Niveau <strong>${inst.level}</strong> — XP : ${inst.xp} / ${xpNeeded}</div>
-                <div class="detail-awakening" style="margin-bottom:12px;">Sublimation : ${'★'.repeat(inst.awakening || 0)}</div>
-                ${statBarsHtml}
-                ${passives.length > 0 ? `
-                  <div class="detail-passives" style="margin-top:14px;">
-                    ${passives.map(p => `
-                      <div class="detail-passive-item">
-                        <span class="detail-passive-name">✨ ${p.name}</span>
-                        <span class="detail-passive-desc">${p.description}</span>
-                      </div>
-                    `).join('')}
+                <div class="char-detail-stats-columns">
+                  <div class="char-detail-main-col">
+                    <div class="char-detail-aura-row">
+                      <span>Aura</span>
+                      <strong>${auraScore.toLocaleString('fr-FR')}</strong>
+                    </div>
+                    <div class="stat-bars-grid">${statBarsHtml}</div>
+                    ${_buildTypeAffinitiesHtml(def.type1, def.type2)}
+                    ${def.evolvesTo ? `<div class="detail-evo" style="margin-top:12px;">Évolue au niveau <strong>${def.evolutionCondition?.value || '?'}</strong></div>` : ''}
+                    ${_charDetailEquipAbilities.equipmentHtml}
                   </div>
-                ` : ''}
-                ${_buildTypeAffinitiesHtml(def.type1, def.type2)}
-              </div>
-
-              <div class="char-detail-tab-panel" data-panel="parures">
-                <div class="equip-slots">
-                  ${EQUIP_SLOT_ORDER.map((slotKey, slot) => {
-                    const invId = inst.equipment[slot];
-                    const invEntry = invId ? state.player.equipInventory.find(ei => ei.instanceId === invId) : null;
-                    const eq = invEntry ? state.equipment.find(e => e.id === invEntry.equipId) : null;
-                    return `<div class="equip-slot" data-slot="${slot}" data-instance="${instanceId}">
-                      ${eq ? `<strong>${eq.name}</strong><br><small>${_formatEquipBonuses(eq.bonuses)}</small>` : `<span class="empty-slot">Vide</span>`}
-                    </div>`;
-                  }).join('')}
+                  <div class="char-detail-abilities-col">
+                    ${_charDetailEquipAbilities.abilitiesHtml}
+                  </div>
                 </div>
-                ${def.evolvesTo ? `<div class="detail-evo" style="margin-top:12px;">Évolue au niveau <strong>${def.evolutionCondition?.value || '?'}</strong></div>` : ''}
               </div>
 
               <div class="char-detail-tab-panel" data-panel="galerie">
@@ -2118,6 +2124,15 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       </div>`;
 
     modal.style.display = 'block';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      modal.querySelectorAll('.detail-stat-bar-fill').forEach((el, i) => {
+        setTimeout(() => el.classList.add('cd-fill-in'), i * 60);
+      });
+    }));
+    if (typeof CWDefileStage !== 'undefined' && window.matchMedia('(min-width:900px)').matches) {
+      const fx = document.getElementById('char-detail-fx');
+      if (fx) CWDefileStage.mount(fx, fx);
+    }
     document.getElementById('modal-close')?.addEventListener('click', _closeModal);
     document.getElementById('modal-backdrop')?.addEventListener('click', e => {
       if (e.target === e.currentTarget) _closeModal();
@@ -2128,6 +2143,14 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         modal.querySelectorAll('.char-detail-tab-panel').forEach(p => p.classList.remove('active'));
         tabBtn.classList.add('active');
         modal.querySelector(`.char-detail-tab-panel[data-panel="${tabBtn.dataset.tab}"]`)?.classList.add('active');
+      });
+    });
+    modal.querySelectorAll('.equip-row').forEach(slotEl => {
+      slotEl.addEventListener('click', () => {
+        _equipCharId   = slotEl.dataset.instance;
+        _equipSlotOpen = slotEl.dataset.slot;
+        _closeModal();
+        showScreen('equip');
       });
     });
     modal.querySelectorAll('.char-gallery-card.is-unlocked').forEach(card => {
@@ -2303,7 +2326,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     return `<img src="${src}" alt="${name||''}"
       style="position:absolute;width:${zoom*100}%;height:${zoom*100}%;
              max-width:none;max-height:none;object-fit:cover;
-             object-position:${x}% ${y}%;display:block;
+             object-position:${x}% ${y}%;display:block;--fx:${x}%;
              left:${(1-zoom)*x}%;top:${(1-zoom)*y}%">`;
   }
 
@@ -2351,6 +2374,27 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       .filter(([,v]) => v !== 0)
       .map(([k,v]) => `${k.toUpperCase()}+${v}`)
       .join(' ');
+  }
+
+  /**
+   * Formate les passifs d'un exemplaire d'équipement (entry.passives) en
+   * remplaçant le "X" du libellé par sa valeur réellement tirée. Renvoie du
+   * HTML (une ligne par passif) prêt à insérer dans une carte.
+   */
+  function _formatEquipPassivesHtml(entry) {
+    if (!entry?.passives?.length) return '';
+    const isStatSlot = CWGameDatabase.EQUIP_STAT_SLOTS.includes(entry.slot);
+    const pool = isStatSlot ? (CWGameDatabase.EQUIPMENT_STAT_PASSIVES[entry.slot] || []) : CWGameDatabase.EQUIPMENT_ACCESSORY_PASSIVES;
+    const lines = entry.passives.map(p => {
+      const def = pool.find(pd => pd.id === p.id);
+      if (!def) return null;
+      // Gère la notation [A+X] en calculant le résultat final (ex: [50+15] -> 65),
+      // avant le simple remplacement du X isolé pour les autres cas.
+      let label = def.label.replace(/\[(\d+)\+X\]/, (_, base) => Math.round(parseFloat(base) + p.value));
+      label = label.replace('X', p.value);
+      return `<div class="equip-passive-line">✨ ${label}</div>`;
+    }).filter(Boolean);
+    return lines.join('');
   }
 
   /**
@@ -2405,7 +2449,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       let eqBonus = _zero;
       try {
         eqBonus = CWGameDatabase.computeEquipBonus(
-          inst?.equipment, state.player?.equipInventory, state.equipment
+          inst?.equipment, state.player?.equipInventory, state.equipment, state.config
         ) || _zero;
       } catch (_) {}
 
@@ -2430,21 +2474,58 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       // Bonus des objets de boutique (Élixirs) utilisés sur cette personnage
       const itemBonus = inst.itemStatBonus || _zero;
 
+      // Bonus en % des passifs d'équipement (+X% Charisme/Prestance/Grâce/Endurance)
+      // — appliqué en dernier, comme un multiplicateur sur le sous-total, exactement
+      // comme en combat (cf. defile.js, sumEffectValues + stat_pct_self).
+      let passivePct = { ..._zero };
+      try {
+        const equipEffects = CWGameDatabase.computeCharacterEquipEffects(inst, state.player?.equipInventory, state.config);
+        (equipEffects?.passives || []).forEach(p => {
+          if (p.type === 'stat_pct_self' && passivePct[p.stat] !== undefined) {
+            passivePct[p.stat] += p.value || 0;
+          }
+        });
+      } catch (_) {}
+
+      const preTotal = {
+        hp:  base.hp  + awBonus.hp  + eqBonus.hp  + playerBonusVal + charBonusVal + itemBonus.hp,
+        atk: base.atk + awBonus.atk + eqBonus.atk + playerBonusVal + charBonusVal + affectionPerStat + itemBonus.atk,
+        def: base.def + awBonus.def + eqBonus.def + playerBonusVal + charBonusVal + affectionPerStat + itemBonus.def,
+        spd: base.spd + awBonus.spd + eqBonus.spd + playerBonusVal + charBonusVal + affectionPerStat + itemBonus.spd,
+      };
+      // Base RESTREINTE utilisée uniquement pour calculer le MONTANT du bonus
+      // en % des passifs d'équipement : stat de base + croissance de niveau +
+      // Sublimation + Objets de Boutique. N'inclut JAMAIS l'équipement lui-même,
+      // ni les bonus joueur/personnage/affection.
+      const passiveBase = {
+        hp:  base.hp  + awBonus.hp  + itemBonus.hp,
+        atk: base.atk + awBonus.atk + itemBonus.atk,
+        def: base.def + awBonus.def + itemBonus.def,
+        spd: base.spd + awBonus.spd + itemBonus.spd,
+      };
+      const passiveAmount = {
+        hp:  Math.round(passiveBase.hp  * (passivePct.hp  / 100)),
+        atk: Math.round(passiveBase.atk * (passivePct.atk / 100)),
+        def: Math.round(passiveBase.def * (passivePct.def / 100)),
+        spd: Math.round(passiveBase.spd * (passivePct.spd / 100)),
+      };
       const total = {
-        hp:  Math.min(999999, (base.hp  + awBonus.hp  + eqBonus.hp  + playerBonusVal + charBonusVal + itemBonus.hp)),
-        atk: Math.min(99999,  (base.atk + awBonus.atk + eqBonus.atk + playerBonusVal + charBonusVal + affectionPerStat + itemBonus.atk)),
-        def: Math.min(99999,  (base.def + awBonus.def + eqBonus.def + playerBonusVal + charBonusVal + affectionPerStat + itemBonus.def)),
-        spd: Math.min(99999,  (base.spd + awBonus.spd + eqBonus.spd + playerBonusVal + charBonusVal + affectionPerStat + itemBonus.spd)),
+        hp:  Math.min(999999, preTotal.hp  + passiveAmount.hp),
+        atk: Math.min(99999,  preTotal.atk + passiveAmount.atk),
+        def: Math.min(99999,  preTotal.def + passiveAmount.def),
+        spd: Math.min(99999,  preTotal.spd + passiveAmount.spd),
       };
 
-      return { base, awBonus, eqBonus, playerBonus: playerBonusVal, charBonus: charBonusVal, affectionBonus: affectionPerStat, itemBonus, total };
+      return { base, awBonus, eqBonus, playerBonus: playerBonusVal, charBonus: charBonusVal, affectionBonus: affectionPerStat, itemBonus, passivePct, preTotal, total };
     } catch (e) {
       // Fallback absolu : stats brutes sans bonus
       const bs = def?.baseStats || _zero;
+      const fallbackTotal = { hp: bs.hp||0, atk: bs.atk||0, def: bs.def||0, spd: bs.spd||0 };
       return {
         base: { ...bs }, awBonus: { ..._zero }, eqBonus: { ..._zero }, playerBonus: 0,
         charBonus: 0, affectionBonus: 0, itemBonus: { ..._zero },
-        total: { hp: bs.hp||0, atk: bs.atk||0, def: bs.def||0, spd: bs.spd||0 },
+        passivePct: { ..._zero }, preTotal: { ...fallbackTotal },
+        total: fallbackTotal,
       };
     }
   }
@@ -2470,6 +2551,8 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const cb            = _fs.charBonus;
     const affB          = statKey === 'hp' ? 0 : _fs.affectionBonus; // jamais sur l'Endurance
     const itB           = _fs.itemBonus[statKey];
+    const passiveBonus  = _fs.total[statKey] - _fs.preTotal[statKey]; // delta réel apporté par les passifs en %
+    const passivePctVal = _fs.passivePct[statKey];
     const total         = _fs.total[statKey];
 
     const panel = document.createElement('div');
@@ -2500,6 +2583,11 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
           <span class="sdb-icon">💍</span>
           <span class="sdb-label">Parures équipées</span>
           <span class="sdb-value">+${eqBonus}</span>
+        </div>` : ''}
+        ${passiveBonus > 0 ? `<div class="sdb-row">
+          <span class="sdb-icon">✨</span>
+          <span class="sdb-label">Passifs d'équipement (+${passivePctVal.toFixed(1)}%)</span>
+          <span class="sdb-value">+${passiveBonus}</span>
         </div>` : ''}
         ${pb > 0 ? `<div class="sdb-row sdb-player">
           <span class="sdb-icon">🌟</span>
@@ -2571,6 +2659,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   function _closeModal() {
     const modal = document.getElementById('modal');
     if (modal) modal.style.display = 'none';
+    if (typeof CWDefileStage !== 'undefined' && CWDefileStage.isMounted()) CWDefileStage.unmount();
   }
 
   // ─── ÉQUIPE ───────────────────────────────────────────────────────────────────
@@ -2670,11 +2759,11 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       return;
     }
 
-    grid.innerHTML = decorated.map(({ inst, def, stats, aura }) => {
+    grid.innerHTML = decorated.map(({ inst, def, stats, aura }, i) => {
       const t1 = types.find(t => t.id === def.type1);
       const t2 = def.type2 ? types.find(t => t.id === def.type2) : null;
-      const equipBonus = CWGameDatabase.computeEquipBonus(inst.equipment, player.equipInventory, state.equipment);
-      return _buildCharCard(def, inst, stats, t1, t2, { inTeam: inTeam.has(inst.instanceId), equipBonus, aura });
+      const equipBonus = CWGameDatabase.computeEquipBonus(inst.equipment, player.equipInventory, state.equipment, state.config);
+      return _buildCharCard(def, inst, stats, t1, t2, { inTeam: inTeam.has(inst.instanceId), equipBonus, aura, i });
     }).join('');
 
     grid.querySelectorAll('.char-card').forEach(card => {
@@ -4186,7 +4275,8 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         const prevDef = state.characters.find(c => c.evolvesTo === nextDef.id) || nextDef;
         const stepInfo = total > 1 ? { index: i + 1, total } : null;
 
-        return CWEvolutionAnimator.play(prevDef, nextDef, stepInfo).then(() => {
+        const _powCanPlay = typeof CWDefileStage !== 'undefined' && window.matchMedia('(min-width:900px)').matches; // évite une référence anticipée à _dpbxEnabled/DPBX_MIN_WIDTH (définis plus bas dans le fichier)
+        return (_powCanPlay ? _powPlayEvolution(prevDef, nextDef, null, stepInfo) : CWEvolutionAnimator.play(prevDef, nextDef, stepInfo)).then(() => {
           _updateHUD();
           if (_currentScreen === 'collection') renderCollection();
           if (_currentScreen === 'team') renderTeam();
@@ -5061,11 +5151,11 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   function _unequipAll() {
     const state = CWGameState.get();
     state.player.collection.forEach(inst => {
-      for (let slot = 0; slot < 3; slot++) {
+      EQUIP_SLOT_ORDER.forEach(slot => {
         if (inst.equipment?.[slot]) {
           CWGameState.equipItem(inst.instanceId, slot, null);
         }
-      }
+      });
     });
     _showToast('Tous les équipements ont été retirés.', 'info');
   }
@@ -5097,32 +5187,34 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       return CWGameState.getCharacterAuraScore(b) - CWGameState.getCharacterAuraScore(a);
     });
 
-    // 3. Classer les items de chaque type par score total de bonus (décroissant)
-    const weaponPool    = inv.filter(ei => { const d = state.equipment.find(e => e.id === ei.equipId); return d && CWGameDatabase.resolveEquipSlot(d) === 'weapon'; })
-                             .sort((a, b) => { const da = state.equipment.find(e => e.id === a.equipId); const db = state.equipment.find(e => e.id === b.equipId); return _itemScore(db) - _itemScore(da); });
-    const armorPool     = inv.filter(ei => { const d = state.equipment.find(e => e.id === ei.equipId); return d && CWGameDatabase.resolveEquipSlot(d) === 'armor'; })
-                             .sort((a, b) => { const da = state.equipment.find(e => e.id === a.equipId); const db = state.equipment.find(e => e.id === b.equipId); return _itemScore(db) - _itemScore(da); });
-    const accessoryPool = inv.filter(ei => { const d = state.equipment.find(e => e.id === ei.equipId); return d && CWGameDatabase.resolveEquipSlot(d) === 'accessory'; })
-                             .sort((a, b) => { const da = state.equipment.find(e => e.id === a.equipId); const db = state.equipment.find(e => e.id === b.equipId); return _itemScore(db) - _itemScore(da); });
+    // 3. Un pool par slot (pas encore filtré par type — le filtrage par type
+    // se fait PERSONNAGE PAR PERSONNAGE juste après, puisque la compatibilité
+    // dépend de SES types à elle, pas d'un pool global partagé comme avant).
+    const poolBySlot = {};
+    EQUIP_SLOT_ORDER.forEach(slotKey => {
+      poolBySlot[slotKey] = inv
+        .filter(ei => !ei.equippedBy && (ei.slot ? ei.slot === slotKey : CWGameDatabase.resolveEquipSlot(state.equipment.find(e => e.id === ei.equipId) || {}) === slotKey))
+        .sort((a, b) => _itemScore(b) - _itemScore(a));
+    });
 
-    const pools = [weaponPool, armorPool, accessoryPool];
-    const poolIdx = [0, 0, 0];
     const results = [];
 
-    // 4. Assigner : chaque perso reçoit le meilleur item disponible pour chaque slot
+    // 4. Assigner : chaque perso reçoit le meilleur item COMPATIBLE disponible pour chaque slot
     chars.forEach(inst => {
       const def = CWGameState.getCharDef(inst.charId);
       const received = [];
-      for (let slot = 0; slot < 3; slot++) {
-        const pool = pools[slot];
-        if (poolIdx[slot] < pool.length) {
-          const entry = pool[poolIdx[slot]];
-          CWGameState.equipItem(inst.instanceId, slot, entry.instanceId);
-          const eqDef = state.equipment.find(e => e.id === entry.equipId);
-          if (eqDef) received.push({ slotLabel: EQUIP_SLOT_LABELS[EQUIP_SLOT_ORDER[slot]], itemName: eqDef.name, itemRarity: eqDef.rarity });
-          poolIdx[slot]++;
-        }
-      }
+      EQUIP_SLOT_ORDER.forEach(slotKey => {
+        const pool = poolBySlot[slotKey];
+        // Sur un slot de stat, verrouillé par type : ne garder que les
+        // exemplaires du même type que la personnage (type1 ou type2).
+        const isStatSlot = CWGameDatabase.EQUIP_STAT_SLOTS.includes(slotKey);
+        const idx = pool.findIndex(entry => !isStatSlot || entry.typeId === def?.type1 || entry.typeId === def?.type2);
+        if (idx < 0) return;
+        const entry = pool.splice(idx, 1)[0]; // retire l'exemplaire pour qu'il ne soit pas repris par une autre personnage
+        const eqDef = state.equipment.find(e => e.id === entry.equipId);
+        const res = CWGameState.equipItem(inst.instanceId, slotKey, entry.instanceId);
+        if (res.success) received.push({ slotLabel: EQUIP_SLOT_LABELS[slotKey], itemName: CWGameDatabase.getEquipmentDisplayName(slotKey, entry.typeId, entry.rarity, eqDef?.name || (entry.typeId ? `${EQUIP_SLOT_LABELS[slotKey].replace(/^\S+\s/, '')} ${entry.typeId}` : EQUIP_SLOT_LABELS[slotKey].replace(/^\S+\s/, ''))), itemRarity: entry.rarity || eqDef?.rarity || 'common' });
+      });
       if (received.length > 0) {
         results.push({ charName: def?.name || '?', charRarity: def?.rarity || 'common', items: received });
       }
@@ -5132,9 +5224,19 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     _showAutoEquipResult();
   }
 
-  /** Calcule le score total (somme des bonus) d'une définition d'équipement */
-  function _itemScore(def) {
-    return Object.values(def?.bonuses || {}).reduce((s, v) => s + (v || 0), 0);
+  /** Calcule le score total (somme des bonus) d'un EXEMPLAIRE d'équipement — via la formule type/rareté si applicable, sinon l'ancien bonus fixe */
+  function _itemScore(entry) {
+    const state = CWGameState.get();
+    let bonuses;
+    if (entry.typeId && entry.slot && CWGameDatabase.EQUIP_STAT_SLOTS.includes(entry.slot)) {
+      bonuses = CWGameDatabase.computeTypeEquipmentBonus(entry.slot, entry.typeId, entry.rarity, null, entry.level ?? 5);
+    } else if (entry.rarity && entry.slot && !CWGameDatabase.EQUIP_STAT_SLOTS.includes(entry.slot)) {
+      bonuses = CWGameDatabase.computeAccessoryEquipmentBonus(entry.rarity, null, entry.level ?? 5);
+    } else {
+      const def = state.equipment.find(e => e.id === entry.equipId);
+      bonuses = def?.bonuses || {};
+    }
+    return Object.values(bonuses).reduce((s, v) => s + (v || 0), 0);
   }
 
   /** Affiche (ou efface) le résumé inline du dernier équipement automatique */
@@ -5154,7 +5256,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         ${_autoEquipResult.map(r => `
           <div class="auto-equip-summary-line">
             <strong>${r.charName}</strong> :
-            ${r.items.map(it => `<span class="auto-equip-item rarity-${it.itemRarity}">${it.slotLabel.replace(/^\S+\s/, '')} ${it.itemName}</span>`).join(', ')}
+            ${r.items.map(it => `<span class="auto-equip-item rarity-${it.itemRarity}">${it.itemName}</span>`).join(', ')}
           </div>
         `).join('')}
       </div>
@@ -5212,16 +5314,13 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       // catégories cochées (ex: cocher "Sans arme" ET "Sans accessoire" affiche
       // tout personnage sans arme OU sans accessoire, pas nécessairement les deux).
       instances = instances.filter(inst =>
-        activeSlots.some(slotKey => {
-          const slot = EQUIP_SLOT_ORDER.indexOf(slotKey);
-          return !inst.equipment || !inst.equipment[slot];
-        })
+        activeSlots.some(slotKey => !inst.equipment || !inst.equipment[slotKey])
       );
     }
 
     if (instances.length === 0) {
       const msg = activeSlots.length > 0
-        ? `Tous les personnages ont déjà ${activeSlots.length > 1 ? 'ces équipements' : `un${activeSlots[0] === 'armor' ? 'e' : ''} ${EQUIP_SLOT_LABELS[activeSlots[0]].replace(/^\S+\s/, '').toLowerCase()}`}.`
+        ? `Tous les personnages ont déjà ${activeSlots.length > 1 ? 'ces équipements' : `${['def','spd','hp'].includes(activeSlots[0]) ? 'une' : 'un'} ${EQUIP_SLOT_LABELS[activeSlots[0]].replace(/^\S+\s/, '').toLowerCase()}`}.`
         : 'Aucun personnage dans la collection.';
       picker.innerHTML = `<p class="empty-msg" style="margin:0;padding:.5rem">${msg}</p>`;
       return;
@@ -5329,11 +5428,16 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
    * @returns {Array<{invInst, def, instances:Array, count:number, stacked:boolean}>}
    */
   function _groupEquipStacks(items) {
-    // On groupe TOUS les items par equipId (nom), qu'ils soient équipés ou non.
+    // On groupe par equipId — MAIS uniquement pour les anciens objets de catalogue statique
+    // (equipId réel, forcément identiques entre eux). Les objets "panthéon" générés par les
+    // Maisons n'ont pas d'equipId (juste slot/typeId/rareté) et peuvent chacun porter des
+    // passifs aléatoires différents : les regrouper sous une même pile masquerait cette
+    // différence, donc chacun reste sa propre carte (clé de regroupement = son instanceId).
     const groups = {};
     items.forEach(({ invInst, def }) => {
-      if (!groups[def.id]) groups[def.id] = { def, instances: [] };
-      groups[def.id].instances.push(invInst);
+      const key = invInst.equipId || invInst.instanceId;
+      if (!groups[key]) groups[key] = { def, instances: [] };
+      groups[key].instances.push(invInst);
     });
     return Object.values(groups).map(group => {
       // Préférer un exemplaire NON équipé comme représentant du groupe (plus utile
@@ -5362,11 +5466,16 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     if (!grid) return;
 
     const inv = state.player.equipInventory || [];
+    const isStatSlot = CWGameDatabase.EQUIP_STAT_SLOTS.includes(_equipInvTab);
+    const inst = _equipCharId ? CWGameState.getPlayerChar(_equipCharId) : null;
+    const charDef = inst ? CWGameState.getCharDef(inst.charId) : null;
+    const typeCompatible = ei => !isStatSlot || !charDef || !ei.typeId || ei.typeId === charDef.type1 || ei.typeId === charDef.type2;
+
     const decoratedAll = inv.map(invInst => {
-      const def = state.equipment.find(e => e.id === invInst.equipId);
-      if (!def) return null;
-      return { invInst, def };
-    }).filter(Boolean).filter(({ def }) => CWGameDatabase.resolveEquipSlot(def) === _equipInvTab);
+      const def = state.equipment.find(e => e.id === invInst.equipId) || { id: invInst.equipId, name: CWGameDatabase.getEquipmentDisplayName(_equipInvTab, invInst.typeId, invInst.rarity, invInst.typeId ? `${EQUIP_SLOT_LABELS[_equipInvTab].replace(/^\S+\s/, '')} ${invInst.typeId}` : EQUIP_SLOT_LABELS[_equipInvTab]), rarity: invInst.rarity };
+      const slot = invInst.slot || CWGameDatabase.resolveEquipSlot(def);
+      return { invInst, def, slot };
+    }).filter(({ slot }) => slot === _equipInvTab);
 
     const grouped  = _groupEquipStacks(decoratedAll);
     const filtered = _applyEquipFilters(grouped, _equipInvFilters[_equipInvTab]);
@@ -5380,27 +5489,37 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     // Le slot ouvert (le cas échéant) correspond-il à l'onglet inventaire actif ?
     // Si oui, la grille devient cliquable pour équiper directement, avec mise en
     // évidence des améliorations par rapport à l'équipement actuel.
-    const inst = _equipCharId ? CWGameState.getPlayerChar(_equipCharId) : null;
-    const slotMatchesOpenSlot = !!(inst && _equipSlotOpen !== null && EQUIP_SLOT_ORDER[_equipSlotOpen] === _equipInvTab);
-    let currentDef = null;
+    const slotMatchesOpenSlot = !!(inst && _equipSlotOpen !== null && _equipSlotOpen === _equipInvTab);
+    let currentInvInst = null;
     if (slotMatchesOpenSlot) {
       const currentInvId = inst.equipment?.[_equipSlotOpen] || null;
-      const currentEntry = currentInvId ? state.player.equipInventory.find(ei => ei.instanceId === currentInvId) : null;
-      currentDef = currentEntry ? state.equipment.find(e => e.id === currentEntry.equipId) : null;
+      currentInvInst = currentInvId ? state.player.equipInventory.find(ei => ei.instanceId === currentInvId) : null;
     }
+
+    /** Bonus réel d'un exemplaire (formule type/rareté si applicable, sinon l'ancien bonus fixe) */
+    const bonusOf = (invInst, def) => {
+      if (invInst?.typeId && isStatSlot) return CWGameDatabase.computeTypeEquipmentBonus(_equipInvTab, invInst.typeId, invInst.rarity, state.config, invInst.level ?? 5);
+      if (invInst?.rarity && !isStatSlot) return CWGameDatabase.computeAccessoryEquipmentBonus(invInst.rarity, state.config, invInst.level ?? 5);
+      return def?.bonuses || {};
+    };
 
     grid.innerHTML = sorted.map(({ invInst, def, count, stacked }) => {
       const holder = !stacked ? _describeEquippedBy(invInst.equippedBy) : null;
       const usedElsewhere = !stacked && invInst.equippedBy && invInst.equippedBy !== _equipCharId;
-      const isUpgrade = slotMatchesOpenSlot && !usedElsewhere && (!currentDef || _itemScore(def) > _itemScore(currentDef));
-      const clickable = slotMatchesOpenSlot && !usedElsewhere;
+      const incompatible = !typeCompatible(invInst);
+      const isUpgrade = slotMatchesOpenSlot && !usedElsewhere && !incompatible && (!currentInvInst || _itemScore(invInst) > _itemScore(currentInvInst));
+      const clickable = slotMatchesOpenSlot && !usedElsewhere && !incompatible;
+      const bonus = bonusOf(invInst, def);
+      const rarityDef = CWGameDatabase.RARITIES[invInst.rarity || def.rarity] || {};
       return `
-        <div class="equip-inv-card rarity-${def.rarity} ${isUpgrade ? 'is-upgrade' : ''}"
+        <div class="equip-inv-card rarity-${invInst.rarity || def.rarity} ${isUpgrade ? 'is-upgrade' : ''} ${incompatible ? 'incompatible' : ''}"
              data-inst-id="${invInst.instanceId}" data-equip-id="${def.id}"
-             ${clickable ? 'style="cursor:pointer"' : ''}>
+             style="${clickable ? 'cursor:pointer;' : incompatible ? 'opacity:.35;' : ''}border-color:${rarityDef.color || ''}">
           ${count > 1 ? `<div class="equip-inv-stack-badge">×${count}</div>` : ''}
           <div class="equip-inv-name">${def.name}</div>
-          <div class="equip-inv-bonuses">${_formatEquipBonuses(def.bonuses)}</div>
+          <div class="equip-inv-bonuses">${_formatEquipBonuses(bonus)}</div>
+          ${_formatEquipPassivesHtml(invInst)}
+          ${incompatible ? `<div style="font-size:.62rem;color:#f87171;">Type incompatible</div>` : ''}
           ${isUpgrade ? '<div class="equip-upgrade-hint">⬆ Amélioration</div>' : ''}
           ${holder ? `
             <div class="equip-inv-holder" title="Équipé par ${holder.name}">
@@ -5411,7 +5530,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     }).join('');
 
     if (slotMatchesOpenSlot) {
-      grid.querySelectorAll('.equip-inv-card').forEach(card => {
+      grid.querySelectorAll('.equip-inv-card:not(.incompatible)').forEach(card => {
         const entry = inv.find(ei => ei.instanceId === card.dataset.instId);
         if (entry?.equippedBy && entry.equippedBy !== _equipCharId) return; // utilisé ailleurs : non cliquable
         card.addEventListener('click', () => _equipFromGrid(card.dataset.instId));
@@ -5425,6 +5544,8 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const result = CWGameState.equipItem(_equipCharId, _equipSlotOpen, invInstanceId);
     if (result?.success) {
       _showToast('Équipement posé !', 'success');
+    } else if (result?.reason === 'wrong_type') {
+      _showToast(`Cet objet nécessite le type ${result.requiredType}.`, 'error');
     } else {
       _showToast("Cet équipement est déjà porté par un autre personnage.", 'error');
     }
@@ -5437,37 +5558,96 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   }
 
   /** Construit le HTML des 3 slots d'équipement pour un personnage */
+  /** Construit les lignes d'équipement (6 slots) + la liste des compétences actives — réutilisé par l'écran Équipement et la fiche personnage */
+  function _buildEquipRowsAndAbilitiesHtml(instanceId, state, inst, def) {
+    const slotsHtml = EQUIP_SLOT_ORDER.map((slotKey) => {
+      const invId    = inst.equipment?.[slotKey] || null;
+      const invEntry = invId ? state.player.equipInventory.find(ei => ei.instanceId === invId) : null;
+      const eqDef    = invEntry ? state.equipment.find(e => e.id === invEntry.equipId) : null;
+      const rarity   = invEntry?.rarity || eqDef?.rarity;
+      const itemRarityDef = rarity ? (CWGameDatabase.RARITIES[rarity] || {}) : {};
+      let bonuses = eqDef?.bonuses;
+      if (invEntry?.typeId && CWGameDatabase.EQUIP_STAT_SLOTS.includes(slotKey)) {
+        bonuses = CWGameDatabase.computeTypeEquipmentBonus(slotKey, invEntry.typeId, invEntry.rarity, state.config, invEntry.level ?? 5);
+      } else if (invEntry?.rarity && !CWGameDatabase.EQUIP_STAT_SLOTS.includes(slotKey)) {
+        bonuses = CWGameDatabase.computeAccessoryEquipmentBonus(invEntry.rarity, state.config, invEntry.level ?? 5);
+      }
+      const displayName = eqDef?.name || (invEntry ? CWGameDatabase.getEquipmentDisplayName(slotKey, invEntry.typeId, invEntry.rarity, invEntry.typeId ? `${EQUIP_SLOT_LABELS[slotKey].replace(/^\S+\s/, '')} ${invEntry.typeId}` : EQUIP_SLOT_LABELS[slotKey].replace(/^\S+\s/, '')) : null);
+      const [slotIcon, ...slotWords] = EQUIP_SLOT_LABELS[slotKey].split(' ');
+      return `
+        <div class="equip-row-group">
+          <div class="equip-row ${invEntry ? 'filled' : ''} ${_equipSlotOpen === slotKey ? 'active' : ''}" data-slot="${slotKey}" data-instance="${instanceId}">
+            <span class="equip-row-icon">${slotIcon}</span>
+            <span class="equip-row-slotname">${slotWords.join(' ')}</span>
+            <span class="equip-row-itemname" style="color:${invEntry ? (itemRarityDef.color || 'inherit') : 'var(--text-faint)'}">
+              ${invEntry ? `${displayName} <span class="equip-row-level">Niv.${invEntry.level ?? 5}</span>` : '— Vide —'}
+            </span>
+            ${invEntry ? `<button class="equip-remove-btn" data-slot="${slotKey}" data-iid="${instanceId}">Retirer</button>` : ''}
+          </div>
+          ${invEntry ? `<div class="equip-row-detail">
+            <span class="equip-slot-bonuses">${_formatEquipBonuses(bonuses)}</span>
+            ${_formatEquipPassivesHtml(invEntry)}
+          </div>` : ''}
+        </div>`;
+    }).join('');
+
+    // ── Section "Compétences" : tous les passifs individuels + bonus de set
+    // actuellement actifs sur cette personnage, présentés comme une vraie
+    // liste de compétences (façon "Abilities").
+    const equipEffects = CWGameDatabase.computeCharacterEquipEffects(inst, state.player.equipInventory, state.config);
+    const abilityLines = [];
+    equipEffects.setBonuses.forEach(b => {
+      abilityLines.push(`<div class="equip-ability-row equip-ability-setbonus"><strong>${b.typeId} (${b.tier}p)</strong> — ${b.label}</div>`);
+    });
+    equipEffects.passives.forEach(p => {
+      let label = p.label.replace(/\[(\d+)\+X\]/, (_, base) => Math.round(parseFloat(base) + p.value));
+      label = label.replace('X', p.value);
+      abilityLines.push(`<div class="equip-ability-row">${label}</div>`);
+    });
+    const abilitiesHtml = abilityLines.length
+      ? abilityLines.join('')
+      : `<p class="empty-msg" style="margin:0;padding:.6rem;font-size:.75rem;">Aucun bonus d'ensemble actif pour l'instant.</p>`;
+
+    const equipmentHtml = `
+      <div class="equip-section-subtitle">Équipement</div>
+      <div class="equip-rows-list" id="equip-slots-row">
+        ${slotsHtml}
+      </div>`;
+    const abilitiesBlockHtml = `
+      <div class="equip-section-subtitle">Bonus d'Ensemble</div>
+      <div class="equip-abilities-list">
+        ${abilitiesHtml}
+      </div>`;
+
+    return { equipmentHtml, abilitiesHtml: abilitiesBlockHtml };
+  }
+
+  /** Assemble équipement + compétences dans le wrapper 2 colonnes par défaut (utilisé par l'écran Équipement dédié) */
+  function _buildEquipRowsAndAbilitiesWrappedHtml(instanceId, state, inst, def) {
+    const { equipmentHtml, abilitiesHtml } = _buildEquipRowsAndAbilitiesHtml(instanceId, state, inst, def);
+    return `
+      <div class="equip-rows-and-abilities">
+        <div class="equip-rows-col">${equipmentHtml}</div>
+        <div class="equip-abilities-col">${abilitiesHtml}</div>
+      </div>`;
+  }
+
   function _buildEquipSlots(instanceId, state) {
     const inst = CWGameState.getPlayerChar(instanceId);
     if (!inst) return '';
     const def = CWGameState.getCharDef(inst.charId);
-
-    const slotsHtml = EQUIP_SLOT_ORDER.map((slotKey, slot) => {
-      const invId    = inst.equipment?.[slot] || null;
-      const invEntry = invId ? state.player.equipInventory.find(ei => ei.instanceId === invId) : null;
-      const eqDef    = invEntry ? state.equipment.find(e => e.id === invEntry.equipId) : null;
-      const rarityDef = eqDef ? (CWGameDatabase.RARITIES[eqDef.rarity] || {}) : {};
-      return `
-        <div class="equip-slot-card ${eqDef ? 'filled' : ''} ${_equipSlotOpen === slot ? 'active' : ''}" data-slot="${slot}" style="${eqDef ? `border-top:3px solid ${rarityDef.color || '#888'}` : ''}">
-          <span class="equip-slot-label">${EQUIP_SLOT_LABELS[slotKey]}</span>
-          ${eqDef ? `
-            <span class="equip-slot-name">${eqDef.name}</span>
-            <span class="equip-slot-bonuses">${_formatEquipBonuses(eqDef.bonuses)}</span>
-            <button class="equip-remove-btn" data-slot="${slot}" data-iid="${instanceId}">Retirer</button>
-          ` : `<span style="color:var(--text-faint);font-size:.75rem">Vide — Cliquer pour équiper</span>`}
-        </div>`;
-    }).join('');
-
     const rarityDef = CWGameDatabase.RARITIES[def.rarity] || {};
+
     return `
       <div class="equip-section">
-        <div class="equip-section-title" style="display:flex;align-items:center;gap:8px">
-          <span style="color:${rarityDef.color}">${def.name}</span>
-          <span style="color:var(--text-faint);font-size:.7rem">Niv.${inst.level}</span>
+        <div class="equip-char-header">
+          <div class="equip-char-portrait" style="border-color:${rarityDef.color || '#888'}">${_combatPortraitImgHtml(def)}</div>
+          <div class="equip-char-header-info">
+            <div class="equip-char-header-name" style="color:${rarityDef.color}">${def.name}</div>
+            <div class="equip-char-header-level">Niveau ${inst.level}</div>
+          </div>
         </div>
-        <div class="equip-slots-row" id="equip-slots-row">
-          ${slotsHtml}
-        </div>
+        ${_buildEquipRowsAndAbilitiesWrappedHtml(instanceId, state, inst, def)}
       </div>`;
   }
 
@@ -5481,10 +5661,10 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       ? _buildEquipSlots(_equipCharId, state)
       : '<p class="empty-msg" style="margin:0;padding:1rem">Sélectionne un personnage ci-dessus.</p>';
 
-    container.querySelectorAll('.equip-slot-card').forEach(card => {
+    container.querySelectorAll('.equip-row').forEach(card => {
       card.addEventListener('click', () => {
-        const slot = parseInt(card.dataset.slot);
-        if (isNaN(slot) || !_equipCharId) return;
+        const slot = card.dataset.slot;
+        if (!slot || !_equipCharId) return;
         _clearAutoEquipResult();
         _equipSlotOpen   = (_equipSlotOpen === slot) ? null : slot;
         _equipSlotSearch = '';
@@ -5497,7 +5677,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     container.querySelectorAll('.equip-remove-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const slot = parseInt(btn.dataset.slot);
+        const slot = btn.dataset.slot;
         CWGameState.equipItem(btn.dataset.iid, slot, null);
         _clearAutoEquipResult();
         _refreshEquipSlots();
@@ -5513,12 +5693,12 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
    * actuellement porté dans le slot et un candidat. Vide si rien n'est équipé
    * actuellement (rien à comparer).
    */
-  function _buildEquipCompareHtml(currentDef, candidateDef) {
-    if (!currentDef) return '';
+  function _buildEquipCompareHtml(currentBonus, candidateBonus) {
+    if (!currentBonus) return '';
     const keys = ['hp', 'atk', 'def', 'spd'];
     const lines = keys.map(k => {
-      const cur  = currentDef.bonuses?.[k] || 0;
-      const next = candidateDef.bonuses?.[k] || 0;
+      const cur  = currentBonus?.[k] || 0;
+      const next = candidateBonus?.[k] || 0;
       if (cur === 0 && next === 0) return '';
       const diff = next - cur;
       const cls  = diff > 0 ? 'up' : diff < 0 ? 'down' : 'same';
@@ -5545,42 +5725,62 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const inst  = CWGameState.getPlayerChar(_equipCharId);
     if (!inst) { container.innerHTML = ''; return; }
 
-    const slot    = _equipSlotOpen;
-    const slotKey = EQUIP_SLOT_ORDER[slot];
-    const currentInvId = inst.equipment?.[slot] || null;
+    const slotKey = _equipSlotOpen;
+    const isStatSlot = CWGameDatabase.EQUIP_STAT_SLOTS.includes(slotKey);
+    const charDef = CWGameState.getCharDef(inst.charId);
+    const currentInvId = inst.equipment?.[slotKey] || null;
     const currentEntry = currentInvId ? state.player.equipInventory.find(ei => ei.instanceId === currentInvId) : null;
-    const currentDef   = currentEntry ? state.equipment.find(e => e.id === currentEntry.equipId) : null;
+
+    /** Bonus réel d'un exemplaire d'inventaire (formule type/rareté si applicable, sinon l'ancien bonus fixe de la définition) */
+    const bonusOf = (invInst, def) => {
+      if (invInst?.typeId && isStatSlot) return CWGameDatabase.computeTypeEquipmentBonus(slotKey, invInst.typeId, invInst.rarity, state.config, invInst.level ?? 5);
+      if (invInst?.rarity && !isStatSlot) return CWGameDatabase.computeAccessoryEquipmentBonus(invInst.rarity, state.config, invInst.level ?? 5);
+      return def?.bonuses || {};
+    };
+    const currentBonus = currentEntry ? bonusOf(currentEntry, state.equipment.find(e => e.id === currentEntry.equipId)) : null;
 
     const inv = (state.player.equipInventory || []).filter(ei => {
+      if (ei.slot) return ei.slot === slotKey; // nouveaux objets : le slot est porté directement par l'exemplaire
       const ed = state.equipment.find(e => e.id === ei.equipId);
       return ed && CWGameDatabase.resolveEquipSlot(ed) === slotKey;
     });
+
+    // Verrouillage par type : sur un slot de stat, ne propose que les
+    // exemplaires du même type que la personnage (type1 ou type2).
+    const typeCompatible = ei => !isStatSlot || !ei.typeId || ei.typeId === charDef.type1 || ei.typeId === charDef.type2;
+
     const decorated = inv.map(ei => {
       const ed = state.equipment.find(e => e.id === ei.equipId);
-      return ed ? { invInst: ei, def: ed } : null;
-    }).filter(Boolean);
+      return { invInst: ei, def: ed || { id: ei.equipId, name: CWGameDatabase.getEquipmentDisplayName(slotKey, ei.typeId, ei.rarity, ei.typeId ? `${EQUIP_SLOT_LABELS[slotKey].replace(/^\S+\s/, '')} ${ei.typeId}` : EQUIP_SLOT_LABELS[slotKey]), rarity: ei.rarity } };
+    });
     const grouped = _groupEquipStacks(decorated);
 
-    // Recherche, et on omet entièrement les exemplaires utilisés par un AUTRE
-    // personnage (sans valeur ajoutée dans ce flux, contrairement à l'ancien modal).
+    // Recherche, verrouillage de type, et on omet les exemplaires utilisés
+    // par un AUTRE personnage.
     const q = _equipSlotSearch.trim().toLowerCase();
     const available = grouped.filter(({ invInst, def, stacked }) => {
+      if (!typeCompatible(invInst)) return false;
       if (q && !def.name.toLowerCase().includes(q)) return false;
       const isCurrent = !stacked && invInst.instanceId === currentInvId;
       const usedElsewhere = !stacked && invInst.equippedBy && invInst.equippedBy !== _equipCharId && !isCurrent;
       return !usedElsewhere;
     });
 
+    const incompatibleCount = grouped.length - grouped.filter(({ invInst }) => typeCompatible(invInst)).length;
+
     const itemsHtml = available.map(({ invInst, def, count, stacked }) => {
       const isCurrent = !stacked && invInst.instanceId === currentInvId;
+      const bonus = bonusOf(invInst, def);
+      const rarityDef = CWGameDatabase.RARITIES[invInst.rarity || def.rarity] || {};
       return `
-        <div class="equip-inv-card rarity-${def.rarity} ${isCurrent ? 'current-equip' : ''}"
+        <div class="equip-inv-card rarity-${invInst.rarity || def.rarity} ${isCurrent ? 'current-equip' : ''}"
              data-inst-id="${invInst.instanceId}"
-             style="${isCurrent ? 'opacity:.5;pointer-events:none' : 'cursor:pointer'}">
+             style="${isCurrent ? 'opacity:.5;pointer-events:none' : 'cursor:pointer'};border-color:${rarityDef.color || ''}">
           ${count > 1 ? `<div class="equip-inv-stack-badge">×${count}</div>` : ''}
           <div class="equip-inv-name">${def.name}</div>
-          <div class="equip-inv-bonuses">${_formatEquipBonuses(def.bonuses)}</div>
-          ${isCurrent ? '<div style="font-size:.62rem;color:var(--accent);margin-top:4px">Actuellement équipé</div>' : _buildEquipCompareHtml(currentDef, def)}
+          <div class="equip-inv-bonuses">${_formatEquipBonuses(bonus)}</div>
+          ${_formatEquipPassivesHtml(invInst)}
+          ${isCurrent ? '<div style="font-size:.62rem;color:var(--accent);margin-top:4px">Actuellement équipé</div>' : _buildEquipCompareHtml(currentBonus, bonus)}
         </div>`;
     }).join('');
 
@@ -5590,13 +5790,14 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
           <strong>Choisir : ${EQUIP_SLOT_LABELS[slotKey]}</strong>
           <button class="modal-close" id="equip-slot-panel-close">✕</button>
         </div>
+        ${isStatSlot ? `<p style="font-size:.72rem;color:var(--text-dim);margin:0 0 8px;">Verrouillé par type : seuls les objets ${charDef.type1}${charDef.type2 ? ` ou ${charDef.type2}` : ''} sont proposés${incompatibleCount > 0 ? ` (${incompatibleCount} objet(s) d'un autre type masqué(s))` : ''}.</p>` : ''}
         <input type="text" class="search-input" id="equip-slot-search" placeholder="Rechercher un nom..." value="${_equipSlotSearch}" style="width:100%;margin-bottom:10px;box-sizing:border-box;">
         <div class="equip-inv-grid">
           <div class="equip-inv-card equip-empty-card" id="equip-slot-empty-card" ${!currentInvId ? 'style="opacity:.5;pointer-events:none"' : 'style="cursor:pointer"'}>
             <div class="equip-inv-name">— Vide —</div>
             <div class="equip-inv-bonuses">Retirer l'équipement de ce slot</div>
           </div>
-          ${itemsHtml || '<p class="empty-msg" style="margin:0;padding:.8rem">Aucun équipement disponible.</p>'}
+          ${itemsHtml || '<p class="empty-msg" style="margin:0;padding:.8rem">Aucun équipement compatible disponible.</p>'}
         </div>
       </div>
     `;
@@ -5614,7 +5815,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     });
 
     document.getElementById('equip-slot-empty-card')?.addEventListener('click', () => {
-      CWGameState.equipItem(_equipCharId, slot, null);
+      CWGameState.equipItem(_equipCharId, slotKey, null);
       _clearAutoEquipResult();
       _equipSlotOpen = null;
       _refreshEquipSlots();
@@ -5625,9 +5826,11 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
 
     container.querySelectorAll('.equip-inv-card[data-inst-id]:not(.equip-empty-card)').forEach(card => {
       card.addEventListener('click', () => {
-        const result = CWGameState.equipItem(_equipCharId, slot, card.dataset.instId);
+        const result = CWGameState.equipItem(_equipCharId, slotKey, card.dataset.instId);
         if (result?.success) {
           _showToast('Équipement posé !', 'success');
+        } else if (result?.reason === 'wrong_type') {
+          _showToast(`Cet objet nécessite le type ${result.requiredType}.`, 'error');
         } else {
           _showToast("Cet équipement est déjà porté par un autre personnage.", 'error');
         }
@@ -5884,7 +6087,9 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       const inst = CWGameState.getPlayerChar(targetInstanceId);
       const def  = inst ? CWGameState.getCharDef(inst.charId) : null;
       const statLabels = { atk: 'Charisme', def: 'Prestance', spd: 'Grâce', hp: 'Endurance' };
-      _showToast(`${def?.name || 'Elle'} gagne +${result.amount} ${statLabels[result.stat] || result.stat} définitivement ! ${itemDef.icon || ''}`, 'success');
+      // Élixirs de Maison : plusieurs stats à la fois (result.stats) — un seul toast qui les liste toutes.
+      const detail = (result.stats || []).map(s => `+${s.amount} ${statLabels[s.stat] || s.stat}`).join(', ');
+      _showToast(`${def?.name || 'Elle'} gagne ${detail} définitivement ! ${itemDef.icon || ''}`, 'success');
     } else if (itemDef.effect.type === 'affinity_boost') {
       if (result.unlocked) {
         _showToast(`✨ Affinité complète ! Une nouvelle actrice rejoint ta collection !`, 'success');
@@ -5901,7 +6106,245 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
 
   let _shopTab = 'character'; // 'character' | 'equipment' | 'item'
 
-  /** Affiche l'écran Boutique : articles à vendre, groupés par type, payables en or ou diamants */
+  /** Galerie des 11 Maisons de couture + panneau d'achat de la Maison actuellement dépliée
+   *  (équipement des raretés débloquées, élixir exclusif) — intégrée en tête de la Boutique. */
+  /** Formate le libellé d'un passif d'équipement, la valeur X substituée en gras. */
+  function _formatEquipmentPassiveLabel(p, slot) {
+    const isStatSlot = CWGameDatabase.EQUIP_STAT_SLOTS.includes(slot);
+    const pool = isStatSlot ? (CWGameDatabase.EQUIPMENT_STAT_PASSIVES[slot] || []) : CWGameDatabase.EQUIPMENT_ACCESSORY_PASSIVES;
+    const def = pool.find(d => d.id === p.id);
+    if (!def) return null;
+    return def.label.replace(/\[?50\+X\]?|X/, `<strong>${p.value}</strong>`);
+  }
+
+  /**
+   * Fenêtre de révélation d'un équipement fraîchement obtenu — que ce soit un achat en Boutique
+   * de Maison ou un gain de palier. Affiche ses stats calculées et ses passifs en clair.
+   */
+  function _showEquipmentRevealModal(instance, opts = {}) {
+    if (!instance) return Promise.resolve();
+    const state = CWGameState.get();
+    const rd = CWGameDatabase.RARITIES[instance.rarity] || {};
+    const isStatSlot = CWGameDatabase.EQUIP_STAT_SLOTS.includes(instance.slot);
+    const slotLabel = (EQUIP_SLOT_LABELS[instance.slot] || instance.slot);
+    const SLOT_BG = { atk: '🧣', def: '👗', spd: '👟', hp: '👑', accessory1: '💍', accessory2: '💍' };
+    const bonuses = isStatSlot
+      ? CWGameDatabase.computeTypeEquipmentBonus(instance.slot, instance.typeId, instance.rarity, state.config, instance.level ?? 5)
+      : CWGameDatabase.computeAccessoryEquipmentBonus(instance.rarity, state.config, instance.level ?? 5);
+    const STAT_ICONS = { atk: '✨', def: '🌹', spd: '🦢', hp: '💗' };
+    const STAT_NAMES = { atk: 'Charisme', def: 'Prestance', spd: 'Grâce', hp: 'Endurance' };
+    const statsHtml = Object.entries(bonuses).filter(([, v]) => v).map(([k, v]) =>
+      `<div class="eqreveal-stat">${STAT_ICONS[k] || ''} ${STAT_NAMES[k] || k} <strong>+${Math.round(v)}</strong></div>`
+    ).join('');
+    const passivesHtml = (instance.passives || []).map(p => {
+      const label = _formatEquipmentPassiveLabel(p, instance.slot);
+      return label ? `<div class="eqreveal-passive">✦ ${label}</div>` : '';
+    }).join('');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'eqreveal-overlay';
+    overlay.id = 'eqreveal-overlay';
+    overlay.innerHTML = `
+      <div class="eqreveal-card" style="--rc:${rd.color || '#9CA3AF'}">
+        <div class="eqreveal-kicker">${opts.justBought ? 'Achat effectué' : 'Nouvel équipement'}</div>
+        <div class="eqreveal-slot-icon">${SLOT_BG[instance.slot] || '⭐'}</div>
+        <div class="eqreveal-name">${CWGameDatabase.getEquipmentDisplayName(instance.slot, instance.typeId, instance.rarity, `${slotLabel.replace(/^\S+\s/, '')}${instance.typeId ? ` ${instance.typeId}` : ''}`)}</div>
+        <div class="eqreveal-rarity" style="background:${rd.color}">${CWGameDatabase.EQUIPMENT_RARITY_NAMES[instance.rarity] || instance.rarity}</div>
+        <div class="eqreveal-stats">${statsHtml}</div>
+        ${passivesHtml ? `<div class="eqreveal-passives">${passivesHtml}</div>` : ''}
+        <button class="eqreveal-close" id="eqreveal-close-btn">✨ Continuer</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('show'));
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
+    return new Promise(resolve => {
+      const close = () => { overlay.classList.remove('show'); setTimeout(() => { overlay.remove(); resolve(); }, 300); };
+      overlay.querySelector('#eqreveal-close-btn').addEventListener('click', close);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    });
+  }
+
+  function _renderHouseShopSection() {
+    const state = CWGameState.get();
+    const progressList = CWGameState.getAllHouseProgress();
+    const gold = state.player.currency.gold || 0;
+    const cfg = state.config;
+    const priceTable = cfg.combat.houseEquipmentPrices || {};
+    const elixirPrice = cfg.combat.houseElixirPrice ?? 0;
+    const RARITY_ORDER_SHOP = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+    const SHOP_SLOTS = ['hp', 'atk', 'def', 'spd']; // Tête, Épaule, Corps, Pied — de haut en bas du corps
+    const SLOT_ICON = { hp: '👑', atk: '🧣', def: '👗', spd: '👡' };
+    const STAT_ICON = { hp: '💗', atk: '✨', def: '🌹', spd: '🦢' };
+    const STAT_NAME = { hp: 'Endurance', atk: 'Charisme', def: 'Prestance', spd: 'Grâce' };
+
+    // Toujours une Maison sélectionnée : par défaut la plus avancée.
+    if (!progressList.find(p => p.house.id === _shopSelectedHouse)) {
+      _shopSelectedHouse = [...progressList].sort((a, b) => b.tier - a.tier)[0]?.house.id || null;
+    }
+    const selected = progressList.find(p => p.house.id === _shopSelectedHouse);
+    const pctOf = p => Math.max(0, Math.min(100, Math.round(((p.xp - p.prevTierXp) / Math.max(1, p.nextTierXp - p.prevTierXp)) * 100)));
+
+    const arches = progressList.map(p => `
+      <button class="lux-house ${p.house.id === _shopSelectedHouse ? 'selected' : ''} ${p.shopUnlocked ? '' : 'locked'}" data-house-id="${p.house.id}" style="--hc:${p.house.color}" aria-label="${p.house.name}">
+        <span class="lux-house-ring" style="--pct:${pctOf(p)}"><span class="lux-house-tier">${p.tier}</span></span>
+        <span class="lux-house-kicker">Maison</span>
+        <span class="lux-house-name">${p.house.name.replace(/^Maison\s+/, '')}</span>
+        <span class="lux-house-pan">${p.house.pantheonIcon || ''}</span>
+      </button>`).join('');
+
+    let salon = '';
+    if (selected) {
+      const h = selected.house;
+      const typeDef = (state.types || []).find(t => t.id === h.id) || CWGameDatabase.DEFAULT_TYPES.find(t => t.id === h.id);
+      const typeLabel = typeDef ? `${typeDef.icon} ${typeDef.name}` : h.id;
+      const pct = pctOf(selected);
+      const side = `
+        <aside class="lux-side">
+          <div class="lux-emblem" style="--pct:${pct}">
+            <div class="lux-emblem-core"><span class="lux-emblem-tier">${selected.tier}</span><span class="lux-emblem-cap">Palier</span></div>
+          </div>
+          <h3 class="lux-house-title">${h.name}</h3>
+          <div class="lux-pantheon">${h.pantheonIcon || ''} Panthéon ${h.pantheon || ''}</div>
+          <p class="lux-identity">« ${h.identity || ''} »</p>
+          <div class="lux-progress">
+            <div class="lux-progress-bar"><span style="width:${pct}%"></span></div>
+            <div class="lux-progress-txt">${selected.xp - selected.prevTierXp} / ${selected.nextTierXp - selected.prevTierXp} XP · palier ${selected.tier + 1}</div>
+          </div>
+          <div class="lux-next">✦ ${_houseNextUnlockText(selected.tier)}</div>
+          <div class="lux-typeseal">Pièces réservées au type ${typeLabel}</div>
+        </aside>`;
+
+      let main;
+      if (!selected.shopUnlocked) {
+        main = `
+          <div class="lux-main lux-main-locked">
+            <div class="lux-lock-sigil">🔒</div>
+            <h4 class="lux-lock-title">Les portes de la Maison restent closes</h4>
+            <p class="lux-lock-txt">Remportez des tournages avec — ou contre — des personnages de type ${typeLabel} pour gagner la faveur de ${h.name} et ouvrir sa boutique au palier 1.</p>
+          </div>`;
+      } else {
+        const effRarity = selected.unlockedRarities.includes(_shopSelectedRarity)
+          ? _shopSelectedRarity : selected.unlockedRarities[selected.unlockedRarities.length - 1];
+        const rd = CWGameDatabase.RARITIES[effRarity] || {};
+        const tabs = RARITY_ORDER_SHOP.map(r => {
+          const unlocked = selected.unlockedRarities.includes(r);
+          const c = (CWGameDatabase.RARITIES[r] || {}).color;
+          return `<button class="lux-rtab ${r === effRarity ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-rarity="${r}" ${unlocked ? '' : 'disabled'} style="--rc:${c}">
+            <span class="lux-rtab-name">${CWGameDatabase.EQUIPMENT_RARITY_NAMES[r]}</span>
+            ${unlocked ? '' : `<span class="lux-rtab-lock">🔒 P${_houseRarityUnlockTier(r)}</span>`}
+          </button>`;
+        }).join('');
+
+        const price = priceTable[effRarity] ?? 0;
+        const afford = gold >= price;
+        const passiveCounts = cfg.equipmentPassiveCountByRarity || CWGameDatabase.EQUIPMENT_PASSIVE_COUNT_BY_RARITY;
+        const passiveN = passiveCounts[effRarity] ?? 0;
+        const cases = SHOP_SLOTS.map(slot => {
+          const slotLabel = (EQUIP_SLOT_LABELS[slot] || slot).replace(/^\S+\s/, '');
+          const bonuses = CWGameDatabase.computeTypeEquipmentBonus(slot, h.id, effRarity, cfg, 5);
+          const chips = SHOP_SLOTS.filter(k => bonuses[k]).map(k =>
+            `<span class="lux-chip ${k === slot ? 'main' : ''}" title="${STAT_NAME[k]}">${STAT_ICON[k]} +${Math.round(bonuses[k])}</span>`).join('');
+          const name = CWGameDatabase.getEquipmentDisplayName(slot, h.id, effRarity, slotLabel);
+          return `
+            <article class="lux-case" style="--rc:${rd.color}">
+              <div class="lux-case-halo"></div>
+              <div class="lux-case-icon">${SLOT_ICON[slot]}</div>
+              <div class="lux-case-slot">${slotLabel}</div>
+              <div class="lux-case-name">${name}</div>
+              <div class="lux-case-stats">${chips}</div>
+              <div class="lux-case-passives">${passiveN > 0 ? `✦ ${passiveN} passif${passiveN > 1 ? 's' : ''} aléatoire${passiveN > 1 ? 's' : ''}` : 'Sans passif'}</div>
+              <button class="lux-buy" data-house-id="${h.id}" data-slot="${slot}" data-rarity="${effRarity}" ${afford ? '' : 'disabled'}>
+                <span class="lux-buy-label">${afford ? 'Acquérir' : 'Or insuffisant'}</span>
+                <span class="lux-buy-price">${price.toLocaleString()} 🪙</span>
+              </button>
+            </article>`;
+        }).join('');
+
+        const elixirItem = state.items.find(i => i.id === `item_house_elixir_${h.id}`);
+        const elixirStats = (elixirItem?.effect?.stats || []).map(s => `<span class="lux-chip">${STAT_ICON[s.stat]} +${s.amount} ${STAT_NAME[s.stat]}</span>`).join('');
+        const elixirTier = CWGameDatabase.FASHION_HOUSE_TIERS.findIndex(t => t.unlocksElixir) + 1;
+        const elixir = selected.elixirUnlocked ? `
+          <div class="lux-elixir">
+            <div class="lux-elixir-flask">💎</div>
+            <div class="lux-elixir-body">
+              <div class="lux-elixir-name">Élixir de ${h.name}</div>
+              <div class="lux-elixir-desc">Élévation permanente, offerte à la personnage de votre choix.</div>
+              <div class="lux-case-stats">${elixirStats}</div>
+            </div>
+            <button class="lux-buy lux-elixir-buy" data-house-elixir="${h.id}" ${gold >= elixirPrice ? '' : 'disabled'}>
+              <span class="lux-buy-label">${gold >= elixirPrice ? 'Acquérir' : 'Or insuffisant'}</span>
+              <span class="lux-buy-price">${elixirPrice.toLocaleString()} 🪙</span>
+            </button>
+          </div>` : `
+          <div class="lux-elixir locked">
+            <div class="lux-elixir-flask">💎</div>
+            <div class="lux-elixir-body">
+              <div class="lux-elixir-name">Élixir de ${h.name}</div>
+              <div class="lux-elixir-desc">🔒 S'éveillera au palier ${elixirTier}.</div>
+            </div>
+          </div>`;
+
+        main = `
+          <div class="lux-main">
+            <div class="lux-rtabs" role="tablist" aria-label="Rareté">${tabs}</div>
+            <div class="lux-cases">${cases}</div>
+            ${elixir}
+          </div>`;
+      }
+      salon = `<section class="lux-salon" style="--hc:${h.color}">${side}${main}</section>`;
+    }
+
+    return `<div class="lux-houses">${arches}</div>${salon}`;
+  }
+
+  /** Palier (1-index) auquel une rareté d'équipement se débloque dans une Maison. */
+  function _houseRarityUnlockTier(rarity) {
+    const idx = CWGameDatabase.FASHION_HOUSE_TIERS.findIndex(t => t.unlocksRarity === rarity);
+    return idx >= 0 ? idx + 1 : '?';
+  }
+
+  /** Texte du prochain déblocage d'une Maison, à partir de son palier actuel. */
+  function _houseNextUnlockText(tier) {
+    const tiers = CWGameDatabase.FASHION_HOUSE_TIERS;
+    for (let t = tier + 1; t <= tiers.length; t++) {
+      const c = tiers[t - 1];
+      if (c.unlocksShop) return `Palier ${t} — ouverture de la boutique`;
+      if (c.unlocksRarity) return `Palier ${t} — équipements ${CWGameDatabase.EQUIPMENT_RARITY_NAMES[c.unlocksRarity]}s`;
+      if (c.unlocksElixir) return `Palier ${t} — l'élixir exclusif`;
+    }
+    return 'Tous les secrets de cette Maison sont révélés';
+  }
+
+  function _bindHouseShopSection(el) {
+    // Rangée des Maisons défilante sur mobile : garde la Maison choisie au centre.
+    const row = el.querySelector('.lux-houses'), sel = el.querySelector('.lux-house.selected');
+    if (row && sel && row.scrollWidth > row.clientWidth) row.scrollLeft = sel.offsetLeft - (row.clientWidth - sel.offsetWidth) / 2;
+    el.querySelectorAll('.lux-house').forEach(btn => {
+      btn.addEventListener('click', () => { _shopSelectedHouse = btn.dataset.houseId; renderShop(); });
+    });
+    el.querySelectorAll('.lux-rtab:not(.locked)').forEach(btn => {
+      btn.addEventListener('click', () => { _shopSelectedRarity = btn.dataset.rarity; renderShop(); });
+    });
+    el.querySelectorAll('.lux-buy[data-slot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = CWGameState.buyHouseEquipment(btn.dataset.houseId, btn.dataset.rarity, btn.dataset.slot);
+        if (!res.success) { _showToast('⚠️ Achat impossible.', 'error'); return; }
+        renderShop();
+        _showEquipmentRevealModal(res.instance, { justBought: true });
+      });
+    });
+    el.querySelectorAll('[data-house-elixir]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = CWGameState.buyHouseElixir(btn.dataset.houseElixir);
+        if (!res.success) { _showToast('⚠️ Achat impossible.', 'error'); return; }
+        _showToast('💎 Élixir acheté !', 'success');
+        renderShop();
+      });
+    });
+  }
+
+  
+/** Affiche l'écran Boutique : articles à vendre, groupés par type, payables en or ou diamants */
   function renderShop() {
     const el = document.getElementById('screen-shop');
     if (!el) return;
@@ -5949,28 +6392,14 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
 
     const allListings = state.shopListings.filter(l => l.enabled !== false);
 
-    // Ligne 1 — Objets permanents : Pilule de Prestige + Potion du Désir (par tag item)
-    const permanentItems = allListings.filter(l =>
-      l.kind === 'item' && (l.permanent === true || l.tags?.includes('permanent'))
-    );
-
-    // Ligne 2 — Personnages du tag event avec réduction
+    // Personnages du tag event avec réduction — seule section héritée de l'ancienne Boutique
+    // conservée pour l'instant (le reste — objets permanents, sélection rotative — est retiré
+    // en attendant une refonte dédiée).
     const eventChars = ev ? allListings.filter(l => {
       if (l.kind !== 'character') return false;
       const ref = resolveRef(l);
       return ref?.tags?.includes(ev.tagId) && ref.evolutionStage === 0;
     }) : [];
-    const line2Ids = new Set(eventChars.map(l => l.id));
-    const perm2Ids = new Set(permanentItems.map(l => l.id));
-
-    // Ligne 3 — 9 objets aléatoires rotatifs (hors ligne 1 et 2)
-    const rotatingListings = CWGameState.getRotatingShopListings().filter(l =>
-      !line2Ids.has(l.id) && !perm2Ids.has(l.id)
-    );
-
-    const line1Html = permanentItems.length
-      ? permanentItems.map(l => makeCard(l)).join('')
-      : '<p class="empty-msg" style="font-size:.8rem">Aucun objet permanent disponible.</p>';
 
     const line2Html = ev
       ? (eventChars.length
@@ -5981,26 +6410,32 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         : `<p class="empty-msg" style="font-size:.8rem">Aucun personnage ${tag?.name || 'Event'} disponible.</p>`)
       : '';
 
-    const line3Html = rotatingListings.length
-      ? rotatingListings.map(l => makeCard(l)).join('')
-      : '<p class="empty-msg" style="font-size:.8rem">Boutique en cours de réapprovisionnement...</p>';
-
     el.innerHTML = `
-      <div class="screen-header"><h2>🛍️ Shopping</h2>${_helpBtn('shop')}</div>
+      <div class="lux-shop">
+      <div class="lux-hero">
+        <div class="lux-hero-text">
+          <div class="lux-kicker">✦ Haute Couture ✦</div>
+          <h2 class="lux-title">Le Salon des Maisons</h2>
+          <div class="lux-sub">Onze maisons, onze panthéons — chaque pièce porte le nom d'une déesse.</div>
+        </div>
+        <div class="lux-hero-right">
+          <div class="lux-purse" title="Votre bourse">🪙 <span>${(player.currency.gold || 0).toLocaleString()}</span></div>
+          ${_helpBtn('shop')}
+        </div>
+      </div>
       ${ev ? `<div class="event-shop-banner">
         ✨ Event ${tag?.name || ''} — Réduction de ${discount}% sur les actrices du tag !
       </div>` : ''}
 
-      <div class="shop-section-label shop-label-permanent">💊 Disponible en permanence</div>
-      <div class="shop-grid shop-grid-permanent">${line1Html}</div>
+      ${_renderHouseShopSection()}
 
       ${ev ? `
       <div class="shop-section-label shop-label-event">✨ Actrices Event ${tag?.name || ''} — Offre limitée</div>
       <div class="shop-grid shop-grid-event">${line2Html}</div>` : ''}
-
-      <div class="shop-section-label shop-label-rotating">🔄 Sélection du moment</div>
-      <div class="shop-grid">${line3Html}</div>
+      </div>
     `;
+
+    _bindHouseShopSection(el);
 
     el.querySelectorAll('.btn-shop-buy').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -6246,26 +6681,47 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     return CWGameDatabase.getDefileTalentDisplay(typeId, cfg);
   }
 
-  function _buildDefileEnemyTeam(playerTeam, cfg, state, count = 3, scaleMult = 1) {
+  /**
+ * Tire UN élément de `pool` au hasard, pondéré par le même barème de rareté que le gacha
+ * (RARITIES[x].gachaWeight : 50/30/12.5/5/2/0.5 pour commune/peu commune/rare/épique/légendaire/
+ * mythique). Un personnage de haute rareté reste possible côté adverse, mais devient enfin
+ * aussi rare à affronter qu'il l'est à obtenir — repli sur un tirage uniforme si aucun poids
+ * valide n'est trouvé (ne devrait jamais arriver avec des raretés connues).
+ */
+function _weightedPickByRarity(pool) {
+  const RARITIES = CWGameDatabase.RARITIES;
+  const totalWeight = pool.reduce((s, c) => s + (RARITIES[c.rarity]?.gachaWeight || 0), 0);
+  if (totalWeight <= 0) return pool[Math.floor(Math.random() * pool.length)];
+  let roll = Math.random() * totalWeight;
+  for (const c of pool) {
+    roll -= (RARITIES[c.rarity]?.gachaWeight || 0);
+    if (roll <= 0) return c;
+  }
+  return pool[pool.length - 1];
+}
+
+function _buildDefileEnemyTeam(playerTeam, cfg, state, count = 3, scaleMult = 1) {
     const avgLevel = Math.max(1, Math.round(
       playerTeam.reduce((s, f) => s + (f.level || 1), 0) / playerTeam.length
     ));
 
-    // Aucune lignée en commun avec le joueur, ni en double côté adverse —
-    // tous les personnages du duel doivent être des lignées différentes.
+    // Idéalement, aucune lignée en commun avec le joueur, ni en double côté adverse —
+    // mais avec un grand nombre de lignées jouées (Défilé Aléatoire peut en mobiliser
+    // jusqu'à 9-10), le roster total peut ne plus suffire pour respecter cette règle à
+    // la lettre : on relâche alors la contrainte PROGRESSIVEMENT plutôt que de laisser
+    // des tournages sans adversaire (ce qui cassait l'affinité et l'XP de ces tournages).
     const playerLines = new Set(
       playerTeam.map(f => CWGameState.getCharDef(f.charId)?.evolutionLine).filter(Boolean)
     );
     const usedEnemyLines = new Set();
     const enemyDefs = [];
+    const allBaseChars = state.characters.filter(c => c.evolutionStage === 0);
     for (let i = 0; i < count; i++) {
-      const pool = state.characters.filter(c =>
-        c.evolutionStage === 0 &&
-        !playerLines.has(c.evolutionLine) &&
-        !usedEnemyLines.has(c.evolutionLine)
-      );
-      if (!pool.length) break; // plus aucune lignée disponible (roster trop petit) — repli silencieux
-      const picked = pool[Math.floor(Math.random() * pool.length)];
+      let pool = allBaseChars.filter(c => !playerLines.has(c.evolutionLine) && !usedEnemyLines.has(c.evolutionLine));
+      if (!pool.length) pool = allBaseChars.filter(c => !usedEnemyLines.has(c.evolutionLine)); // autorise le chevauchement avec le joueur
+      if (!pool.length) pool = allBaseChars; // autorise aussi les doublons côté adverse (roster minuscule)
+      if (!pool.length) break; // aucune lignée de base du tout — abandon réel, cas limite
+      const picked = _weightedPickByRarity(pool);
       enemyDefs.push(picked);
       usedEnemyLines.add(picked.evolutionLine);
     }
@@ -6347,16 +6803,29 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         playerTeam = teamInstances.map(inst => {
           const def = CWGameState.getCharDef(inst.charId);
           const finalStats = CWGameState.getCharacterFinalStats(inst);
-          const fighter = CWDefileEngine.buildFighter(inst, def, finalStats, cfg);
+          const state = CWGameState.get();
+          const equipEffects = CWGameDatabase.computeCharacterEquipEffects(inst, state.player.equipInventory, state.config);
+          const fighter = CWDefileEngine.buildFighter(inst, def, finalStats, cfg, equipEffects);
           fighter.portrait = def.portrait; // pour l'affichage façon fiche Collection
           fighter.level = inst.level;      // pour calquer le niveau de l'équipe adverse
           return fighter;
         });
       }
       const usesPerChar = fashionWeekMode ? 3 : (isRandomMode ? 1 : (cfg.defileUsesPerChar ?? 3));
-      const fwScaleMult = fashionWeekMode
-        ? (1 + (state.config.fashionWeek.difficultyScalingPerDay || 0) * fwRun.day) * (fwContext.kind === 'boss' ? (state.config.fashionWeek.bossDifficultyMultiplier ?? 0.85) : 1)
-        : 1;
+      // Mise à l'échelle ennemie : repli au Jour 1 (équipe la plus faible de toute la run),
+      // remontée progressive jusqu'à dépasser la parité en fin de semaine (voir aussi
+      // _fwDayMultiplier côté state.js, qui applique EXACTEMENT la même formule pour le
+      // score/les Jetons — gardées synchronisées ici car ui.js n'a pas accès aux fonctions
+      // privées de state.js).
+      let fwScaleMult = 1;
+      if (fashionWeekMode) {
+        const fwCfg = state.config.fashionWeek;
+        const dStart = fwCfg.difficultyScalingStart ?? 0.85;
+        const dEnd = fwCfg.difficultyScalingEnd ?? 1.30;
+        const dSpan = Math.max(1, (fwCfg.daysPerWeek || 5) - 1);
+        const dayMult = dStart + (dEnd - dStart) * (Math.min(fwRun.day, dSpan) / dSpan);
+        fwScaleMult = dayMult * (fwContext.kind === 'boss' ? (fwCfg.bossDifficultyMultiplier ?? 0.85) : 1);
+      }
       const enemyTeam = _buildDefileEnemyTeam(playerTeam, cfg, state, playerTeam.length, fwScaleMult);
       const enemyAssignment = CWDefileEngine.autoAssign(programme, enemyTeam, state.typeMatrix, usesPerChar);
       _defileState = {
@@ -6485,6 +6954,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         _defileState.mystiqueSwapRounds[mystiqueRound + 1] = [mystiqueRound + 1, targetIdx + 1];
         _showToast(`🪄 Substitution programmée : Tournage ${mystiqueRound + 1} ↔ Tournage ${targetIdx + 1} (côté adverse)`, 'success');
         overlay.remove();
+        _renderDefilePlanningDOM();   // affiche tout de suite l'échange choisi (avant : "Aucun passage choisi" restait affiché)
       });
     });
     overlay.querySelector('#btn-mystique-cancel')?.addEventListener('click', () => overlay.remove());
@@ -6507,6 +6977,181 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     return entry ? parseInt(entry[0]) : -1;
   }
 
+  // ═══ GLISSER-DÉPOSER DE LA PLANIFICATION (version PC) ═══════════════════════════════════════
+  // On glisse une carte de personnage sur un tournage, ou un Talent sur un tournage déjà occupé.
+  // Événements "pointer" : fonctionne à la souris ET sur écran tactile. Cliquer/toucher les
+  // boutons "Choisir…" reste possible (c'est la seule méthode sur téléphone : le glisser-déposer
+  // n'est actif que lorsque la mise en page PC l'est).
+  const DEFILE_DND_MIN_WIDTH = 900;  // même seuil que la mise en page PC (feuille de style d'index.html)
+  const DEFILE_DND_THRESHOLD = 6;    // distance (px) avant qu'un appui devienne un glissement
+  let _dfDrag = null;                // glissement en cours (null si aucun)
+  let _dfLastDropRound = -1;         // dernier tournage modifié : sert à l'animation de dépôt
+
+  function _defileDndEnabled() {
+    return !!_defileState && window.matchMedia(`(min-width:${DEFILE_DND_MIN_WIDTH}px)`).matches;
+  }
+
+  /** Cette personnage peut-elle défiler à ce tournage ? (mêmes règles que la fenêtre de choix) */
+  function _defileCheckCharDrop(instanceId, round) {
+    const current = _defileState.assignment[round];
+    if (current && current.instanceId === instanceId) return { ok: false };            // déjà là : rien à faire
+    if (_defileUsesLeft(instanceId) <= 0) {
+      const f = _defileState.playerTeam.find(x => x.instanceId === instanceId);
+      return { ok: false, reason: `⚠️ ${f?.name || 'Cette personnage'} n'a plus de passage disponible.` };
+    }
+    return { ok: true };
+  }
+
+  /** Un Talent peut-il être posé sur ce tournage ? (mêmes règles que la fenêtre de choix) */
+  function _defileCheckTalentDrop(round) {
+    if (!_defileState.assignment[round]) {
+      return { ok: false, reason: '⚠️ Choisis d\'abord une personnage sur ce tournage.' };
+    }
+    const max = CWGameState.get().config.combat.defileTalentsCount ?? 3;
+    // Remplacer le Talent déjà posé sur ce tournage ne change pas le total : toujours autorisé
+    if (!_defileState.talentPlacement[round] && Object.keys(_defileState.talentPlacement).length >= max) {
+      return { ok: false, reason: `⚠️ Limite de ${max} Talents déjà atteinte.` };
+    }
+    return { ok: true };
+  }
+
+  function _defileDndCheck(kind, payload, round) {
+    return kind === 'char' ? _defileCheckCharDrop(payload, round) : _defileCheckTalentDrop(round);
+  }
+
+  /** Place la personnage sur le tournage (remplace l'éventuelle occupante) */
+  function _defileDropCharacter(instanceId, round) {
+    _defileState.assignment[round] = { instanceId };
+    _dfLastDropRound = round;
+    _renderDefilePlanningDOM();
+  }
+
+  /** Pose un Talent sur le tournage. Le moteur n'utilise que le TYPE du Talent : parmi les
+   *  exemplaires empilés (×2…), on prend simplement le premier encore disponible. */
+  function _defileDropTalent(chips, round) {
+    const chip = chips.find(c => _defileTalentChipRound(c.instanceId, c.typeId) < 0);
+    if (!chip) return;
+    if (_defileState.talentPlacement[round]?.typeId === 'Mystique') {
+      delete _defileState.mystiqueSwapRounds[round + 1];   // on remplace une Mystique : son échange n'a plus lieu d'être
+    }
+    _defileState.talentPlacement[round] = { instanceId: chip.instanceId, typeId: chip.typeId };
+    _dfLastDropRound = round;
+    _renderDefilePlanningDOM();
+    // Mystique (Substitution) : demande immédiatement quel passage adverse échanger
+    if (chip.typeId === 'Mystique') setTimeout(() => _openDefileMystiquePicker(round), 60);
+  }
+
+  function _defileDndSlotAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    return hit?.closest?.('#screen-defile-planning .defile-slot') || null;
+  }
+
+  function _defileDndSetHover(slot) {
+    if (!_dfDrag || _dfDrag.hover === slot) return;
+    _dfDrag.hover?.classList.remove('dnd-hover');
+    _dfDrag.hover = slot;
+    slot?.classList.add('dnd-hover');
+  }
+
+  /** Le glissement démarre vraiment : fantôme sous le curseur + mise en évidence des tournages */
+  function _defileDndBegin() {
+    const d = _dfDrag;
+    d.started = true;
+    document.body.classList.add('dfp-dragging');
+    d.source.classList.add('is-dragging');
+    d.ghost = document.createElement('div');
+    d.ghost.className = 'defile-drag-ghost dfp-ghost';
+    if (d.pointerType === 'touch') d.ghost.style.transform = 'translate(-50%,-140%)'; // au-dessus du doigt
+    d.ghost.innerHTML = d.ghostHtml;
+    document.body.appendChild(d.ghost);
+    document.querySelectorAll('#screen-defile-planning .defile-slot').forEach(slot => {
+      const res = _defileDndCheck(d.kind, d.payload, parseInt(slot.dataset.round));
+      slot.classList.add(res.ok ? 'dnd-ok' : 'dnd-no');
+    });
+  }
+
+  function _defileDndMove(e) {
+    const d = _dfDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d.started) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DEFILE_DND_THRESHOLD) return;
+      _defileDndBegin();
+    }
+    if (e.cancelable) e.preventDefault();
+    d.ghost.style.left = e.clientX + 'px';
+    d.ghost.style.top  = e.clientY + 'px';
+    _defileDndSetHover(_defileDndSlotAt(e.clientX, e.clientY));
+  }
+
+  /** Nettoie tout (fantôme, classes, écouteurs) ; appelé quelle que soit l'issue */
+  function _defileDndEnd() {
+    const d = _dfDrag;
+    if (!d) return;
+    window.removeEventListener('pointermove', _defileDndMove);
+    window.removeEventListener('pointerup', _defileDndUp);
+    window.removeEventListener('pointercancel', _defileDndAbort);
+    window.removeEventListener('keydown', _defileDndKey);
+    d.ghost?.remove();
+    d.source?.classList.remove('is-dragging');
+    document.body.classList.remove('dfp-dragging');
+    document.querySelectorAll('#screen-defile-planning .defile-slot')
+      .forEach(slot => slot.classList.remove('dnd-ok', 'dnd-no', 'dnd-hover'));
+    _dfDrag = null;
+  }
+
+  function _defileDndAbort() { _defileDndEnd(); }
+  function _defileDndKey(e) { if (e.key === 'Escape') _defileDndEnd(); }
+
+  function _defileDndUp(e) {
+    const d = _dfDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const { kind, payload, started } = d;
+    const slot = started ? _defileDndSlotAt(e.clientX, e.clientY) : null;
+    _defileDndEnd();
+    if (!started || !slot || !_defileState) return;          // simple clic, ou lâché hors d'un tournage
+    const round = parseInt(slot.dataset.round);
+    const res = _defileDndCheck(kind, payload, round);
+    if (!res.ok) { if (res.reason) _showToast(res.reason, 'error'); return; }
+    if (kind === 'char') _defileDropCharacter(payload, round);
+    else                 _defileDropTalent(payload, round);
+  }
+
+  /** Branche le glisser-déposer sur les cartes et les Talents de l'écran (rappelé à chaque rendu) */
+  function _bindDefileDnd(root) {
+    root.ondragstart = (e) => e.preventDefault();            // pas de glissement natif des images
+    const attach = (node, kind, payload, ghostHtml) => {
+      node.addEventListener('pointerdown', (e) => {
+        if (!_defileDndEnabled() || _dfDrag) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        _dfDrag = {
+          kind, payload, ghostHtml, source: node,
+          pointerId: e.pointerId, pointerType: e.pointerType,
+          startX: e.clientX, startY: e.clientY, started: false, ghost: null, hover: null,
+        };
+        window.addEventListener('pointermove', _defileDndMove, { passive: false });
+        window.addEventListener('pointerup', _defileDndUp);
+        window.addEventListener('pointercancel', _defileDndAbort);
+        window.addEventListener('keydown', _defileDndKey);
+        if (e.pointerType === 'mouse') e.preventDefault();   // évite sélection de texte et glissement natif
+      });
+    };
+
+    root.querySelectorAll('.defile-fighter-card.is-draggable').forEach(card => {
+      const portrait = card.querySelector('.defile-fighter-card-portrait')?.innerHTML || '';
+      const name = card.querySelector('.defile-chip-name')?.textContent || '';
+      attach(card, 'char', card.dataset.instance,
+        `<span class="dfp-ghost-avatar">${portrait}</span><span>${name}</span>`);
+    });
+
+    root.querySelectorAll('.defile-stack-item.is-draggable').forEach(item => {
+      let chips = [];
+      try { chips = JSON.parse(item.dataset.chips || '[]'); } catch { chips = []; }
+      if (!chips.length) return;
+      attach(item, 'talent', chips,
+        `<span class="defile-stack-head">${item.querySelector('.defile-stack-head')?.innerHTML || ''}</span>`);
+    });
+  }
+
   function _renderDefilePlanningDOM() {
     const el = document.getElementById('screen-defile-planning');
     if (!el) return;
@@ -6518,6 +7163,12 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const maxTalents = state.config.combat.defileTalentsCount ?? 3;
     const talentsPlaced = Object.keys(talentPlacement).length;
     const canValidate = allFilled && talentsPlaced === maxTalents;
+    // Avancement global de la planification (tournages placés + Talents placés), en %.
+    // Sert uniquement à l'affichage : le bouton d'état se "remplit" au fil de la saisie.
+    const progressPct = Math.round(
+      ((assignment.filter(Boolean).length + Math.min(talentsPlaced, maxTalents)) /
+       Math.max(1, programme.length + maxTalents)) * 100
+    );
 
     const typeBadge = (typeId) => {
       const t = types.find(tt => tt.id === typeId);
@@ -6535,12 +7186,65 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       });
     });
 
+    // ── Talents regroupés par type (affichage PC, panneau de droite) ──────────────────────────
+    // Un seul encart par Talent : si plusieurs personnages possèdent le même type, leurs
+    // Talents s'empilent en un encart unique avec un compteur (×2, ×3…). Purement visuel :
+    // le placement réel reste géré personnage par personnage (cf. _openDefileTalentPicker).
+    const talentGroups = new Map();
+    talentChips.forEach(chip => {
+      // Regroupement sur le passif tel qu'AFFICHÉ (nom + description) : la Légende copie un Talent
+      // adverse, elle s'empile donc avec le Talent identique d'un autre personnage.
+      const disp = _getPlanningTalentDisplay(chip.typeId, state.config.combat);
+      const key  = disp ? `${disp.name} ${disp.description}` : chip.typeId;
+      if (!talentGroups.has(key)) talentGroups.set(key, []);
+      talentGroups.get(key).push(chip);
+    });
+    const escAttr = (str) => String(str ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const limitReached = talentsPlaced >= maxTalents;
+    const stackHtml = `
+      <div class="defile-talent-stack ${talentGroups.size > 6 ? 'is-many' : ''}" id="defile-talent-stack" style="--stack-rows:${Math.max(1, Math.ceil(talentGroups.size / 2))}">
+        <div class="defile-stack-title">Talents <span>${talentsPlaced}/${maxTalents} placés</span></div>
+        ${[...talentGroups.values()].map(chips => {
+          const typeId  = chips[0].typeId;
+          const talent  = _getPlanningTalentDisplay(typeId, state.config.combat);
+          const rounds  = chips.map(c => _defileTalentChipRound(c.instanceId, c.typeId)).filter(r => r >= 0).sort((a, b) => a - b);
+          const total   = chips.length;
+          const placedN = rounds.length;
+          const owners  = [...new Set(chips.map(c => c.owner.name))].join(' · ');
+          const roundsTxt = rounds.map(r => r + 1).join(', ');
+          let status, cls = '';
+          if (placedN === total)  { status = total === 1 ? `Placé — tournage ${roundsTxt}` : `Tous placés — tournages ${roundsTxt}`; cls = 'is-placed'; }
+          else if (placedN > 0)   { status = `${placedN}/${total} placé${placedN > 1 ? 's' : ''} — tournage${placedN > 1 ? 's' : ''} ${roundsTxt}`; cls = 'is-partial'; }
+          else if (limitReached)  { status = `Limite de ${maxTalents} Talents atteinte`; cls = 'exhausted'; }
+          else                    { status = total === 1 ? 'Non placé' : `${total} disponibles`; }
+          // Exemplaires encore disponibles : ce sont eux qu'on peut glisser sur un tournage
+          const remaining = chips.filter(c => _defileTalentChipRound(c.instanceId, c.typeId) < 0);
+          const chipsData = escAttr(JSON.stringify(remaining.map(c => ({ instanceId: c.instanceId, typeId: c.typeId }))));
+          return `
+            <div class="defile-stack-item ${cls} ${remaining.length ? 'is-draggable' : ''}" data-type="${typeId}" data-chips="${chipsData}">
+              <div class="defile-stack-head">
+                ${typeBadge(typeId)}<span class="defile-stack-name">${talent?.name || typeId}</span>
+                ${total > 1 ? `<span class="defile-stack-count">×${total}</span>` : ''}
+              </div>
+              <div class="defile-stack-desc" title="${escAttr(talent?.description)}">${talent?.description || ''}</div>
+              <div class="defile-stack-foot"><span class="defile-stack-owners">${owners}</span><span class="defile-stack-status">${status}</span></div>
+            </div>`;
+        }).join('')}
+      </div>`;
+
     el.innerHTML = `
+      <div class="dfp" style="--cast-n:${playerTeam.length}" data-cast="${playerTeam.length > 4 ? 'dense' : 'roomy'}">
       <div class="screen-header"><h2>💃 Défilé — Planification</h2></div>
+      <button class="btn-primary btn-defile-validate-top ${canValidate ? 'is-ready' : ''}" id="btn-defile-validate" style="--prog:${progressPct}%" ${canValidate ? '' : 'disabled'}>
+        ${canValidate ? '✅ Valider le programme' : `Programme incomplet (${assignment.filter(Boolean).length}/${programme.length} placés, ${talentsPlaced}/${maxTalents} Talents)`}
+      </button>
       <p class="defile-help">
-        Touche un tournage vide pour choisir qui y défile, puis touche sa zone Talent
-        pour lui attribuer librement un Talent (une fois par personnage).
+        <span class="defile-help-touch">Touche un tournage vide pour choisir qui y défile, puis touche sa zone Talent
+        pour lui attribuer librement un Talent (une fois par personnage).</span>
+        <span class="defile-help-drag">Glisse une personnage sur un tournage, puis un Talent sur un tournage occupé
+        (une fois par personnage). Tu peux aussi cliquer sur les zones vides.</span>
       </p>
+      <div class="defile-planning-layout">
       <div class="defile-programme" id="defile-programme">
         ${programme.map((p, idx) => {
           const slot = assignment[idx];
@@ -6554,7 +7258,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
           const liveMult = fighter ? CWGameDatabase.getBestTypeEffectiveness(fighter.type1, fighter.type2, p.typeId, null, state.typeMatrix) : null;
 
           return `
-            <div class="defile-slot ${fighter ? 'filled' : ''}" data-round="${idx}">
+            <div class="defile-slot ${fighter ? 'filled' : ''} ${_dfLastDropRound === idx ? 'just-dropped' : ''}" data-round="${idx}" style="--tc:${t?.color || '#888'}">
               <div class="defile-slot-num">Tournage ${p.round}</div>
               <div class="defile-slot-theme">
                 <span>${STAT_LABELS_SHORT[p.stat]}</span>
@@ -6563,6 +7267,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
               <div class="defile-slot-content">
                 ${fighter ? `
                   <div class="defile-slot-fighter">
+                    <span class="defile-slot-avatar">${_combatPortraitImgHtml(CWGameState.getCharDef(fighter.charId)) || ''}</span>
                     <span class="defile-slot-fighter-name">${fighter.name}</span>
                     <button class="defile-slot-remove" data-round="${idx}" title="Retirer">✕</button>
                   </div>
@@ -6570,7 +7275,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
                     ${typeBadge(fighter.type1)}${typeBadge(fighter.type2)}
                     <span>${STAT_LABELS_SHORT.atk.slice(0,2)}${fighter.atk}</span><span>${STAT_LABELS_SHORT.def.slice(0,2)}${fighter.def}</span><span>${STAT_LABELS_SHORT.spd.slice(0,2)}${fighter.spd}</span>
                   </div>
-                  ${liveMult != null ? `<div class="defile-slot-mult ${_affinityMeta(liveMult).cls}">${_formatAffinityMult(liveMult)} sur ce thème</div>` : ''}
+                  ${liveMult != null ? `<div class="defile-slot-mult ${_affinityMeta(liveMult).cls}">${_formatAffinityMult(liveMult)} <span class="defile-slot-mult-txt">sur ce thème</span></div>` : ''}
                 ` : `<button class="defile-slot-pick-btn" data-round="${idx}" data-pick="char">➕ Choisir une personnage</button>`}
                 <div class="defile-slot-talent-zone ${talent ? 'has-talent' : ''}">
                   ${talent
@@ -6590,34 +7295,6 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         }).join('')}
       </div>
 
-      <div class="defile-roster-cards" id="defile-roster">
-        ${playerTeam.map(f => {
-          const left = _defileUsesLeft(f.instanceId);
-          const def = CWGameState.getCharDef(f.charId);
-          const rarityDef = CWGameDatabase.RARITIES[def?.rarity] || {};
-          return `
-            <div class="defile-fighter-card ${left === 0 ? 'exhausted' : ''}" data-instance="${f.instanceId}" style="border-color:${rarityDef.color || 'rgba(255,255,255,.15)'}">
-              <div class="defile-fighter-card-portrait">
-                ${_detailPortraitImgHtml(def)}
-              </div>
-              <div class="defile-fighter-card-info">
-                <div class="defile-chip-name">${f.name}</div>
-                <div class="defile-chip-types">${typeBadge(f.type1)}${typeBadge(f.type2)}</div>
-                <div class="defile-chip-stats-grid">
-                  <div class="defile-chip-stat-col"><span class="defile-chip-stat-label">✨</span><span class="defile-chip-stat-value">${f.atk}</span></div>
-                  <div class="defile-chip-stat-col"><span class="defile-chip-stat-label">🌹</span><span class="defile-chip-stat-value">${f.def}</span></div>
-                  <div class="defile-chip-stat-col"><span class="defile-chip-stat-label">🕊️</span><span class="defile-chip-stat-value">${f.spd}</span></div>
-                </div>
-                <div class="defile-chip-uses">${left}/${_defileState.usesPerChar} restants</div>
-                ${_buildCompactAffinitiesHtml(f.type1, f.type2)}
-              </div>
-            </div>`;
-        }).join('')}
-      </div>
-
-      <div class="defile-help" style="margin-top:14px;">
-        Talents disponibles — ${talentsPlaced}/${maxTalents} placés (touche la zone Talent d'un tournage pour en choisir un, peu importe la personnage) :
-      </div>
       <div class="defile-roster" id="defile-talents">
         ${talentChips.map(chip => {
           const talent = _getPlanningTalentDisplay(chip.typeId, state.config.combat);
@@ -6640,10 +7317,36 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
             </div>`;
         }).join('')}
       </div>
-      <button class="btn-primary" id="btn-defile-validate" ${canValidate ? '' : 'disabled'} style="width:100%;margin-top:14px;">
-        ${canValidate ? '✅ Valider le programme' : `Programme incomplet (${assignment.filter(Boolean).length}/${programme.length} placés, ${talentsPlaced}/${maxTalents} Talents)`}
-      </button>
+      ${stackHtml}
+      </div>
+
+      <div class="defile-roster-cards" id="defile-roster">
+        ${playerTeam.map(f => {
+          const left = _defileUsesLeft(f.instanceId);
+          const def = CWGameState.getCharDef(f.charId);
+          const rarityDef = CWGameDatabase.RARITIES[def?.rarity] || {};
+          return `
+            <div class="defile-fighter-card ${left === 0 ? 'exhausted' : 'is-draggable'}" data-instance="${f.instanceId}" style="border-color:${rarityDef.color || 'rgba(255,255,255,.15)'}">
+              <div class="defile-fighter-card-portrait">
+                ${_detailPortraitImgHtml(def)}
+              </div>
+              <div class="defile-fighter-card-info">
+                <div class="defile-chip-name">${f.name}</div>
+                <div class="defile-chip-types">${typeBadge(f.type1)}${typeBadge(f.type2)}</div>
+                <div class="defile-chip-stats-grid">
+                  <div class="defile-chip-stat-col"><span class="defile-chip-stat-label">✨</span><span class="defile-chip-stat-value">${f.atk}</span></div>
+                  <div class="defile-chip-stat-col"><span class="defile-chip-stat-label">🌹</span><span class="defile-chip-stat-value">${f.def}</span></div>
+                  <div class="defile-chip-stat-col"><span class="defile-chip-stat-label">🕊️</span><span class="defile-chip-stat-value">${f.spd}</span></div>
+                </div>
+                <div class="defile-chip-uses">${left}/${_defileState.usesPerChar} restants</div>
+                ${_buildCompactAffinitiesHtml(f.type1, f.type2)}
+              </div>
+            </div>`;
+        }).join('')}
+      </div>
+      </div>
     `;
+    _dfLastDropRound = -1;
 
     _bindDefilePlanningEvents();
   }
@@ -6685,6 +7388,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       btn.addEventListener('click', () => _openDefileMystiquePicker(parseInt(btn.dataset.round)));
     });
 
+    _bindDefileDnd(el);
     document.getElementById('btn-defile-validate')?.addEventListener('click', _runDefileDuel);
   }
 
@@ -6738,7 +7442,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
                 </div>`;
             }).join('') || '<p class="empty-msg">Plus personne de disponible.</p>'}
           </div>
-          <button class="admin-btn admin-btn-secondary" id="defile-picker-cancel" style="width:100%;margin-top:12px;">Annuler</button>
+          <button class="btn-secondary" id="defile-picker-cancel" style="width:100%;margin-top:12px;">Annuler</button>
         </div>
       </div>`;
     document.getElementById('defile-picker-cancel')?.addEventListener('click', _closeModal);
@@ -6800,7 +7504,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
                 </div>`;
             }).join('') || '<p class="empty-msg">Plus aucun Talent disponible.</p>'}
           </div>
-          <button class="admin-btn admin-btn-secondary" id="defile-picker-cancel" style="width:100%;margin-top:12px;">Annuler</button>
+          <button class="btn-secondary" id="defile-picker-cancel" style="width:100%;margin-top:12px;">Annuler</button>
         </div>
       </div>`;
     document.getElementById('defile-picker-cancel')?.addEventListener('click', _closeModal);
@@ -6823,14 +7527,569 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   let _dpbSpeed = 1; // 1 = normal, 2 = accéléré
   const _sleep = (ms) => new Promise(r => setTimeout(r, _dpbSkip ? 0 : ms / _dpbSpeed));
 
+  // ═══ DÉFILÉ — DÉROULÉ EN MODE ÉCRAN (scène féerique plein écran) ═══════════════════════════════
+  // Sur PC (≥ 900px) le duel se joue dans une scène plein écran indépendante du reste de l'interface :
+  // ciel enchanté, deux grandes cartes, sorts mis en scène. En dessous de 900px, le déroulé d'origine
+  // (renderDefilePlayback ci-dessous) est conservé tel quel. Le rendu des effets (canvas) est dans
+  // defile-stage.js ; ici on ne fait que la chorégraphie : QUAND déclencher QUOI.
+  const DPBX_MIN_WIDTH = 900;
+  let _dpbxRoot = null;             // conteneur plein écran (ajouté à <body>), null hors déroulé
+  let _dpbxKeyHandler = null;
+  let _dpbxFinishing = false;
+  let _dpbxScoreVal = { player: 0, enemy: 0 };   // scores affichés (numériques)
+
+  const _dpbxEnabled = () =>
+    typeof CWDefileStage !== 'undefined' && window.matchMedia(`(min-width:${DPBX_MIN_WIDTH}px)`).matches;
+  const _dpbxAlive = () => !!_dpbxRoot && _dpbxRoot.isConnected;
+  /** Élément de la scène par id — un élément factice si la scène a déjà été fermée (évite tout plantage) */
+  const _dpx = (id) => document.getElementById(id) || document.createElement('div');
+  /** Attente qui suit la vitesse choisie (×1/×2/×3) et se réduit à zéro quand on passe */
+  const _dpbxWait = (ms) => new Promise(r => setTimeout(r, _dpbSkip ? 0 : ms / _dpbSpeed));
+  const _dpbxPal = (side) => side === 'player' ? 'rose' : side === 'enemy' ? 'blue' : 'gold';
+  const _dpbxStatParts = (stat) => {
+    const label = STAT_LABELS_SHORT[stat] || '';
+    return { icon: label.split(/\s/)[0] || '✦', word: label.replace(/^[^\s]+\s/, '') };
+  };
+
+  function _dpbxCenter(id) {
+    const e = document.getElementById(id);
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  function _dpbxBurst(id, pal, o = {}) {
+    if (_dpbSkip || !_dpbxAlive()) return;
+    const c = _dpbxCenter(id);
+    if (c) CWDefileStage.burst(c.x, c.y, { pal, ...o });
+  }
+
+
+  // ─── CONSTRUCTION DE LA SCÈNE ───────────────────────────────────────────────────────────────
+
+  function _dpbxSideHtml(k, label) {
+    return `
+      <div class="dpbx-side ${k}" id="dpbx-side-${k}">
+        <div class="dpbx-beam"></div>
+        <div class="dpbx-cardwrap">
+          <div class="dpbx-aura"></div>
+          <div class="dpbx-card">
+            <div class="dpbx-card-inner">
+              <div class="dpbx-portrait" id="dpbx-portrait-${k}"></div>
+              <div class="dpbx-shine"></div>
+              <div class="dpbx-types" id="dpbx-types-${k}"></div>
+            </div>
+          </div>
+          <div class="dpbx-stamp" id="dpbx-stamp-${k}"></div>
+          <div class="dpbx-plate"><span id="dpbx-name-${k}"></span></div>
+        </div>
+        <div class="dpbx-statchip" id="dpbx-stat-${k}"></div>
+        <div class="dpbx-scorebox" id="dpbx-scorebox-${k}">
+          <div class="dpbx-scorelabel">${label}</div>
+          <div class="dpbx-score" id="dpbx-score-${k}">—</div>
+          <div class="dpbx-delta" id="dpbx-delta-${k}"></div>
+        </div>
+        <div class="dpbx-form" id="dpbx-form-${k}">
+          <div class="dpbx-form-track"><div class="dpbx-form-fill" id="dpbx-form-fill-${k}"></div></div>
+          <div class="dpbx-form-text" id="dpbx-form-text-${k}"></div>
+        </div>
+      </div>`;
+  }
+
+  function _dpbxSceneHtml(result, state) {
+    const nodes = result.log.map((l, i) => {
+      const t = state.types.find(tt => tt.id === l.typeId);
+      return `<div class="dpbx-node" id="dpbx-tl-${i}" style="--tc:${t?.color || '#a78bfa'}" title="Tournage ${l.round}"><span>${t?.icon || '✦'}</span></div>`;
+    }).join('');
+    return `
+      <div class="dpbx-bg">
+        <div class="dpbx-aurora a1"></div><div class="dpbx-aurora a2"></div>
+        <div class="dpbx-moon"></div><div class="dpbx-rays"></div><div class="dpbx-floor"></div>
+      </div>
+      <canvas class="dpbx-fx back" id="dpbx-fx-back"></canvas>
+      <div class="dpbx-ui">
+        <div class="dpbx-top">
+          <div class="dpbx-total player"><span class="dpbx-total-label">Toi</span><strong id="dpbx-total-player">0</strong></div>
+          <div class="dpbx-mid">
+            <div class="dpbx-garland">${nodes}</div>
+            <div class="dpbx-balance"><div class="dpbx-balance-p" id="dpbx-bal-p"></div><div class="dpbx-balance-gem"></div></div>
+          </div>
+          <div class="dpbx-total enemy"><span class="dpbx-total-label">Adversaire</span><strong id="dpbx-total-enemy">0</strong></div>
+        </div>
+        <div class="dpbx-stage">
+          ${_dpbxSideHtml('player', 'Score')}
+          <div class="dpbx-center">
+            <div class="dpbx-runes"></div>
+            <div class="dpbx-roundtitle" id="dpbx-roundtitle">
+              <span class="dpbx-round-kicker">Tournage</span>
+              <span class="dpbx-round-num" id="dpbx-round-num">1</span>
+              <span class="dpbx-round-of">/ ${result.log.length}</span>
+            </div>
+            <div class="dpbx-theme" id="dpbx-theme"></div>
+            <div class="dpbx-banner-zone" id="dpbx-banner-zone"></div>
+            <div class="dpbx-chronicle" id="dpbx-chronicle"></div>
+          </div>
+          ${_dpbxSideHtml('enemy', 'Score')}
+        </div>
+        <div class="dpbx-caption" id="dpbx-caption"></div>
+      </div>
+      <canvas class="dpbx-fx" id="dpbx-fx"></canvas>
+      <div class="dpbx-ctl">
+        <button class="dpbx-btn" id="dpbx-speed" title="Vitesse">×1</button>
+        <button class="dpbx-btn" id="dpbx-skip" title="Passer le déroulé (Échap)">Passer ›</button>
+      </div>`;
+  }
+
+  function _renderDefilePlaybackStage(el) {
+    _dpbSkip = false; _dpbSpeed = 1; _dpbxFinishing = false;
+    _dpbxTeardown();                                   // jamais deux scènes en même temps
+    const state = CWGameState.get();
+    el.innerHTML = '';                                 // l'écran "normal" reste vide derrière la scène
+
+    const root = document.createElement('div');
+    root.id = 'dpbx-root'; root.className = 'dpbx';
+    root.innerHTML = _dpbxSceneHtml(_defileLastResult, state);
+    document.body.appendChild(root);
+    _dpbxRoot = root;
+    CWDefileStage.mount(root.querySelector('#dpbx-fx'), root.querySelector('#dpbx-fx-back'));
+
+    root.querySelector('#dpbx-skip').addEventListener('click', () => { _dpbSkip = true; _dpbxFinish(false); });
+    root.querySelector('#dpbx-speed').addEventListener('click', (e) => {
+      _dpbSpeed = _dpbSpeed >= 3 ? 1 : _dpbSpeed + 1;
+      e.currentTarget.textContent = `×${_dpbSpeed}`;
+    });
+    _dpbxKeyHandler = (e) => { if (e.key === 'Escape' || e.key === 'Enter') { _dpbSkip = true; _dpbxFinish(false); } };
+    window.addEventListener('keydown', _dpbxKeyHandler);
+
+    _dpbxSetBalance(0, 0);
+    _dpbxRun();
+  }
+
+  function _dpbxTeardown() {
+    if (_dpbxKeyHandler) window.removeEventListener('keydown', _dpbxKeyHandler);
+    _dpbxKeyHandler = null;
+    if (typeof CWDefileStage !== 'undefined') CWDefileStage.unmount();
+    document.getElementById('dpbx-root')?.remove();
+    _dpbxRoot = null;
+  }
+
+  /** Ferme la scène et affiche le résultat (avec un fondu quand le déroulé va jusqu'au bout) */
+  function _dpbxFinish(fade) {
+    if (_dpbxFinishing) return;
+    _dpbxFinishing = true;
+    const done = () => { _dpbxTeardown(); showScreen('defile-result'); };
+    if (fade && _dpbxAlive()) { _dpbxRoot.classList.add('leaving'); setTimeout(done, 550); }
+    else done();
+  }
+
+  // ─── PETITS OUTILS D'AFFICHAGE ─────────────────────────────────────────────────────────────
+
+  function _dpbxCaption(text) {
+    const el = _dpx('dpbx-caption');
+    if (el.textContent) _dpbxChronicle(el.textContent);   // la légende qui s'efface rejoint la chronique (pas de doublon)
+    el.classList.remove('show'); void el.offsetWidth;
+    el.textContent = text || '';
+    if (text) el.classList.add('show');
+  }
+
+  /** Chronique : les dernières étapes, en discret, au centre de la scène */
+  function _dpbxChronicle(text) {
+    const log = _dpx('dpbx-chronicle');
+    const line = document.createElement('div');
+    line.className = 'dpbx-chron-line'; line.textContent = text;
+    log.appendChild(line);
+    while (log.children.length > 24) log.removeChild(log.firstChild);
+  }
+
+  /** Compteur animé (ease-out), suit la vitesse ; se termine instantanément si on passe */
+  function _dpbxCount(id, from, to, dur, fmt = (v) => String(Math.round(v))) {
+    return new Promise(resolve => {
+      const el = document.getElementById(id);
+      if (!el) { resolve(); return; }
+      if (_dpbSkip || dur <= 0 || from === to) { el.textContent = fmt(to); resolve(); return; }
+      const t0 = performance.now(), d = dur / _dpbSpeed;
+      (function step(now) {
+        if (_dpbSkip || !_dpbxAlive()) { el.textContent = fmt(to); resolve(); return; }
+        const k = Math.min(1, (now - t0) / d), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = fmt(from + (to - from) * e);
+        if (k < 1) requestAnimationFrame(step); else resolve();
+      })(t0);
+    });
+  }
+
+  function _dpbxDelta(side, delta) {
+    if (_dpbSkip) return;
+    const el = _dpx(`dpbx-delta-${side}`);
+    el.className = 'dpbx-delta'; void el.offsetWidth;
+    el.textContent = (delta > 0 ? '+' : '−') + Math.abs(delta);
+    el.classList.add(delta > 0 ? 'plus' : 'minus', 'go');
+  }
+
+  /** Fait défiler un score jusqu'à sa nouvelle valeur (étincelles + variation flottante), puis marque une courte pause */
+  async function _dpbxScore(side, value, o = {}) {
+    const from = _dpbxScoreVal[side], target = Math.round(value);
+    _dpbxScoreVal[side] = target;
+    const box = _dpx(`dpbx-scorebox-${side}`);
+    box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+    if (target !== from) _dpbxDelta(side, target - from);
+    _dpbxBurst(`dpbx-scorebox-${side}`, _dpbxPal(side), { count: 14, speed: 170, life: 0.9 });
+    await _dpbxCount(`dpbx-score-${side}`, from, target, o.dur ?? 620);
+    await _dpbxWait(o.hold ?? 340);
+  }
+
+  /** Sceau runique du multiplicateur de type au-dessus de la carte */
+  async function _dpbxStamp(side, mult) {
+    if (mult == null) return;
+    const el = _dpx(`dpbx-stamp-${side}`);
+    const kind = mult >= 2 ? 'good' : mult <= 0.5 ? 'bad' : 'neutral';
+    el.className = 'dpbx-stamp'; void el.offsetWidth;
+    el.textContent = _formatAffinityMult(mult);
+    el.classList.add('show', kind);
+    if (kind === 'good') {
+      _dpbxBurst(`dpbx-stamp-${side}`, 'gold', { count: 30, speed: 300, size: 1.1 });
+      const c = _dpbxCenter(`dpbx-stamp-${side}`);
+      if (c && !_dpbSkip) CWDefileStage.ring(c.x, c.y, { pal: 'gold', size: 120 });
+    } else if (kind === 'bad') {
+      _dpbxBurst(`dpbx-stamp-${side}`, 'violet', { count: 18, speed: 120, gravity: 200, angle: Math.PI / 2, spread: 2.2 });
+    }
+    await _dpbxWait(280);
+  }
+
+  /** Bannière de sort au centre de la scène (Talents, annulations, Retournement) */
+  async function _dpbxBanner(text, o = {}) {
+    const zone = _dpx('dpbx-banner-zone');
+    if (_dpbSkip || !_dpbxAlive()) return null;
+    const side = o.side || (/\(toi\)/.test(text) ? 'player' : /\(adversaire\)/.test(text) ? 'enemy' : 'neutral');
+    const b = document.createElement('div');
+    b.className = `dpbx-banner ${o.kind || 'talent'} ${side}`;
+    b.innerHTML = '<span class="dpbx-banner-sigil">✦</span><span class="dpbx-banner-text"></span>';
+    b.querySelector('.dpbx-banner-text').textContent = text;
+    zone.appendChild(b);
+    const r = b.getBoundingClientRect();
+    CWDefileStage.burst(r.left + r.width / 2, r.top + r.height / 2, { pal: _dpbxPal(side), count: 30, speed: 280 });
+    CWDefileStage.ring(r.left + r.width / 2, r.top + r.height / 2, { pal: _dpbxPal(side), size: 170 });
+    if (o.keep) return b;
+    await _dpbxWait(o.hold ?? 1500);
+    b.classList.add('out');
+    await _dpbxWait(280);
+    b.remove();
+    return null;
+  }
+
+  /** Les événements de Talent d'une étape donnée, un par un (jamais deux en même temps) */
+  async function _dpbxStageEvents(l, stage) {
+    for (const evt of l.events.filter(e => e.stage === stage)) {
+      if (_dpbSkip) return;
+      const text = String(evt.text || evt).replace(/<[^>]+>/g, '');
+      _dpbxChronicle(text);
+      if (evt.reversed && l.reversalInfo) {
+        await _dpbxAmazone(text, l.reversalInfo.beneficiaryName);
+      } else {
+        CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileTalent);
+        await _dpbxBanner(text);
+      }
+      if (evt.playerScoreAfter != null) await _dpbxScore('player', evt.playerScoreAfter);
+      if (evt.enemyScoreAfter  != null) await _dpbxScore('enemy',  evt.enemyScoreAfter);
+      await _dpbxWait(200);
+    }
+  }
+
+  /** Talent contré par Élégance (Rectification) : apparaît, puis se brise et tombe */
+  async function _dpbxCancelled(name, side) {
+    const b = await _dpbxBanner(`${name} (${side === 'player' ? 'toi' : 'adversaire'}) — annulé`, { kind: 'cancel', side, keep: true });
+    if (!b) return;
+    await _dpbxWait(1000);
+    b.classList.add('fall');
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileRoundLose);
+    await _dpbxWait(520);
+    b.remove();
+  }
+
+  /** Chorégraphie du Retournement d'Amazone : le sort contré, un éclair, le Retournement, puis le bénéficiaire réel */
+  async function _dpbxAmazone(text, beneficiaryName) {
+    if (_dpbSkip) return;
+    const amazoneName = CWGameDatabase.getDefileTalentDisplay('Amazone', CWGameState.get().config.combat)?.name || 'Retournement';
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileTalent);
+    const original = await _dpbxBanner(text, { keep: true });
+    await _dpbxWait(500);
+    const flash = document.createElement('div');
+    flash.className = 'dpbx-flash';
+    _dpbxRoot?.appendChild(flash);
+    await _dpbxWait(240);
+    flash.remove();
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileTalent);
+    const overlay = await _dpbxBanner(`${amazoneName} !`, { kind: 'amazone', side: 'neutral', keep: true });
+    await _dpbxWait(1200);
+    overlay?.remove();
+    if (original) {
+      const spin = document.createElement('div');
+      spin.className = 'dpbx-spin'; spin.textContent = '✦';
+      original.appendChild(spin);
+    }
+    await _dpbxWait(1300);
+    _dpbxCaption(`Talent contré, il s'active pour ${beneficiaryName} !`);
+    await _dpbxWait(950);
+    original?.remove();
+  }
+
+  /** Barre de Forme (Endurance) sous une carte */
+  function _dpbxSetForme(side, max, pct) {
+    if (max == null || pct == null) { _dpx(`dpbx-form-${side}`).classList.add('empty'); return; }
+    _dpx(`dpbx-form-${side}`).classList.remove('empty', 'draining');
+    _dpx(`dpbx-form-fill-${side}`).style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    _dpx(`dpbx-form-text-${side}`).textContent = `Forme ${Math.round(max * pct / 100)}/${max}`;
+  }
+  function _dpbxDrainForme(side, max, fromPct, toPct) {
+    return new Promise(resolve => {
+      if (max == null || fromPct == null || toPct == null || _dpbSkip) { resolve(); return; }
+      _dpx(`dpbx-form-${side}`).classList.add('draining');
+      const fill = _dpx(`dpbx-form-fill-${side}`);
+      fill.style.transition = `width ${900 / _dpbSpeed}ms ease-in-out`;
+      fill.style.width = `${Math.max(0, Math.min(100, toPct))}%`;
+      const t0 = performance.now(), d = 900 / _dpbSpeed;
+      (function step(now) {
+        const k = Math.min(1, (now - t0) / d);
+        _dpx(`dpbx-form-text-${side}`).textContent = `Forme ${Math.round(max * (fromPct + (toPct - fromPct) * k) / 100)}/${max}`;
+        if (k < 1 && _dpbxAlive() && !_dpbSkip) requestAnimationFrame(step);
+        else { fill.style.transition = ''; _dpx(`dpbx-form-${side}`).classList.remove('draining'); resolve(); }
+      })(t0);
+    });
+  }
+
+  /** Jauge d'équilibre des deux totaux (haut de la scène) */
+  function _dpbxSetBalance(p, e) {
+    const pct = (p + e) > 0 ? Math.max(8, Math.min(92, (p / (p + e)) * 100)) : 50;
+    _dpx('dpbx-bal-p').style.width = `${pct}%`;
+    _dpx('dpbx-root').style.setProperty('--bal', `${pct}%`);
+  }
+
+  /** Le score d'un tournage s'envole vers le total cumulé de son camp */
+  async function _dpbxFlyToTotal(side, amount, totals) {
+    const from = totals[side], to = from + amount;
+    totals[side] = to;
+    const a = _dpbxCenter(`dpbx-scorebox-${side}`), b = _dpbxCenter(`dpbx-total-${side}`);
+    if (a && b && !_dpbSkip) CWDefileStage.trail(a.x, a.y, b.x, b.y, { pal: _dpbxPal(side), count: 16, duration: 0.6 / _dpbSpeed });
+    await _dpbxWait(520);
+    _dpx(`dpbx-total-${side}`).classList.remove('bump'); void _dpx(`dpbx-total-${side}`).offsetWidth;
+    _dpx(`dpbx-total-${side}`).classList.add('bump');
+    _dpbxBurst(`dpbx-total-${side}`, _dpbxPal(side), { count: 12, speed: 140, life: 0.8 });
+    await _dpbxCount(`dpbx-total-${side}`, from, to, 520, (v) => Math.round(v).toLocaleString('fr-FR'));
+  }
+
+  // ─── UN TOURNAGE ───────────────────────────────────────────────────────────────────────────────
+
+  async function _dpbxPlayRound(l, idx, totals) {
+    const state = CWGameState.get();
+    const type = state.types.find(tt => tt.id === l.typeId);
+
+    // Frise : le tournage courant s'illumine
+    document.querySelectorAll('#dpbx-root .dpbx-node.current').forEach(n => n.classList.remove('current'));
+    _dpx(`dpbx-tl-${idx}`).classList.add('current');
+
+    // Remise à zéro visuelle des deux cartes
+    _dpbxScoreVal = { player: 0, enemy: 0 };
+    const defs = { player: l.playerCharId ? CWGameState.getCharDef(l.playerCharId) : null,
+                   enemy:  l.enemyCharId  ? CWGameState.getCharDef(l.enemyCharId)  : null };
+    const names = { player: l.playerFighter, enemy: l.enemyFighter };
+    for (const k of ['player', 'enemy']) {
+      _dpx(`dpbx-side-${k}`).classList.remove('in', 'out', 'winner', 'loser');
+      _dpx(`dpbx-portrait-${k}`).innerHTML = defs[k] ? _detailPortraitImgHtml(defs[k]) : '';
+      _dpx(`dpbx-name-${k}`).textContent = names[k] || '?';
+      _dpx(`dpbx-types-${k}`).innerHTML = [defs[k]?.type1, defs[k]?.type2].filter(Boolean).map(id => {
+        const t = state.types.find(tt => tt.id === id);
+        return t ? `<span class="dpbx-typebadge" style="background:${t.color}" title="${t.name}">${t.icon}</span>` : '';
+      }).join('');
+      _dpx(`dpbx-stat-${k}`).className = 'dpbx-statchip'; _dpx(`dpbx-stat-${k}`).textContent = '';
+      _dpx(`dpbx-stamp-${k}`).className = 'dpbx-stamp'; _dpx(`dpbx-stamp-${k}`).textContent = '';
+      _dpx(`dpbx-delta-${k}`).className = 'dpbx-delta';
+      _dpx(`dpbx-score-${k}`).textContent = '—';
+      const max = l[`${k}EnduranceMax`];
+      const pct = l[`${k}EnduranceBefore`] ?? ((l[`${k}EnduranceRemaining`] != null && max) ? l[`${k}EnduranceRemaining`] / max * 100 : null);
+      _dpbxSetForme(k, max, pct);
+    }
+    _dpbxCaption('');
+
+    // Titre du tournage + thème (stat jugée, type du passage)
+    const stat = _dpbxStatParts(l.stat);
+    _dpx('dpbx-round-num').textContent = l.round;
+    _dpx('dpbx-theme').innerHTML = `
+      <span class="dpbx-theme-sigil">${stat.icon}</span>
+      <span class="dpbx-theme-stat">${stat.word}</span>
+      <span class="dpbx-theme-type" style="--tc:${type?.color || '#a78bfa'}">${type?.icon || ''} ${type?.name || l.typeId}</span>`;
+    const title = _dpx('dpbx-roundtitle'), theme = _dpx('dpbx-theme');
+    title.classList.remove('show'); theme.classList.remove('show'); void title.offsetWidth;
+    title.classList.add('show'); theme.classList.add('show');
+    await _dpbxWait(1000);
+    if (_dpbSkip) return;
+
+    // Présentation : la première participante entre, puis la seconde
+    for (const k of ['player', 'enemy']) {
+      _dpbxCaption(`Présentation — ${names[k] || '?'}`);
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileReveal);
+      _dpx(`dpbx-side-${k}`).classList.add('in');
+      const cw = _dpx(`dpbx-side-${k}`).querySelector('.dpbx-cardwrap');
+      const r = cw.getBoundingClientRect();
+      if (!_dpbSkip) CWDefileStage.burst(r.left + r.width / 2, r.top + r.height / 2, { pal: _dpbxPal(k), count: 34, speed: 320, size: 1.2 });
+      await _dpbxWait(k === 'player' ? 800 : 1000);
+    }
+
+    // Talents de tout début de tournage (avant toute stat)
+    await _dpbxStageEvents(l, 0);
+    if (l.cancelledTalent) { await _dpbxCancelled(l.cancelledTalent.name, l.cancelledTalent.side); await _dpbxWait(250); }
+    if (_dpbSkip) return;
+
+    // Épreuve : la stat jugée apparaît sous chaque carte (elle peut différer d'un camp à l'autre avec Diva)
+    for (const k of ['player', 'enemy']) {
+      const s = _dpbxStatParts(l[`${k}JudgedStat`] || l.stat);
+      _dpx(`dpbx-stat-${k}`).textContent = `${s.icon} ${s.word}`;
+      _dpx(`dpbx-stat-${k}`).classList.add('show');
+    }
+    _dpbxCaption(`Épreuve de ce tournage : ${stat.word}`);
+    _dpbxBurst('dpbx-theme', 'gold', { count: 22, speed: 200 });
+    await _dpbxWait(950);
+
+    // Score de base (valeur brute), révélé pour la participante d'abord, puis pour l'adversaire
+    for (const k of ['player', 'enemy']) {
+      const w = _dpbxStatParts(l[`${k}JudgedStat`] || l.stat).word;
+      _dpbxCaption(`Score de base (${w}) — ${names[k] || '?'}`);
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileScoreTick);
+      await _dpbxScore(k, l[`${k}StatValue`] ?? 0);
+    }
+
+    // Modificateurs de stat (Passion, Idole, Enchanteresse…)
+    await _dpbxStageEvents(l, 1);
+    if (l.playerStatAfterMods != null) await _dpbxScore('player', l.playerStatAfterMods, { hold: 200 });
+    if (l.enemyStatAfterMods  != null) await _dpbxScore('enemy',  l.enemyStatAfterMods,  { hold: 200 });
+    if (_dpbSkip) return;
+
+    // Multiplicateur de type : sceau runique, puis score recalculé
+    for (const k of ['player', 'enemy']) {
+      const mult = l[`${k}Mult`];
+      _dpbxCaption(`Multiplicateur de type ${mult != null ? _formatAffinityMult(mult) : ''} — ${names[k] || '?'}`);
+      if (mult != null) CWAudioSystem.playSfx(mult >= 2 ? CWAudioSystem.SFX_KEYS.defileTypeGood : mult <= 0.5 ? CWAudioSystem.SFX_KEYS.defileTypeBad : null);
+      await _dpbxStamp(k, mult);
+      await _dpbxScore(k, l[`${k}AfterType`] ?? l[`${k}StatValue`]);
+    }
+
+    // Modificateurs de score (Charme, Sale Rumeur, Retournement…)
+    await _dpbxStageEvents(l, 3);
+    if (l.playerScoreBeforeForme != null) await _dpbxScore('player', l.playerScoreBeforeForme, { hold: 200 });
+    if (l.enemyScoreBeforeForme  != null) await _dpbxScore('enemy',  l.enemyScoreBeforeForme,  { hold: 200 });
+    if (_dpbSkip) return;
+
+    // Bonus de Forme (Endurance restante)
+    for (const k of ['player', 'enemy']) {
+      if (l[`${k}EnduranceBonusPct`] == null) continue;
+      _dpbxCaption(`Bonus de Forme — ${names[k] || '?'}`);
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileEndurance);
+      _dpx(`dpbx-form-${k}`).classList.add('glow');
+      _dpbxBurst(`dpbx-form-${k}`, 'aqua', { count: 16, speed: 150 });
+      await _dpbxScore(k, l[`${k}AfterEndurance`] ?? l[`${k}ScoreBeforeForme`]);
+      _dpx(`dpbx-form-${k}`).classList.remove('glow');
+    }
+
+    // Score final du tournage
+    for (const k of ['player', 'enemy']) {
+      _dpbxCaption(`Score final du tournage — ${names[k] || '?'}`);
+      await _dpbxScore(k, l[`${k}Score`]);
+    }
+    if (_dpbSkip) return;
+
+    // La gagnante du tournage : la carte s'illumine, l'autre s'efface ; pluie de pétales
+    if (l.playerScore !== l.enemyScore) {
+      const pw = l.playerScore > l.enemyScore, w = pw ? 'player' : 'enemy', lo = pw ? 'enemy' : 'player';
+      _dpbxCaption(`${pw ? l.playerFighter : l.enemyFighter} remporte le tournage !`);
+      _dpx(`dpbx-side-${w}`).classList.add('winner'); _dpx(`dpbx-side-${lo}`).classList.add('loser');
+      const cw = _dpx(`dpbx-side-${w}`).querySelector('.dpbx-cardwrap').getBoundingClientRect();
+      if (!_dpbSkip) {
+        CWDefileStage.burst(cw.left + cw.width / 2, cw.top + cw.height / 2, { pal: 'gold', count: 46, speed: 380, size: 1.3 });
+        CWDefileStage.ring(cw.left + cw.width / 2, cw.top + cw.height / 2, { pal: 'gold', size: 260, width: 6 });
+        CWDefileStage.rain({ count: 26, pal: pw ? 'rose' : 'blue' });
+      }
+      const sfx = pw ? CWAudioSystem.SFX_KEYS.defileRoundWin : CWAudioSystem.SFX_KEYS.defileRoundLose;
+      await Promise.all([_dpbxWait(1200), _dpbSkip ? Promise.resolve() : CWAudioSystem.playSfxAwait(sfx)]);
+    } else {
+      _dpbxCaption('Égalité sur ce tournage');
+      await _dpbxWait(800);
+    }
+    if (_dpbSkip) return;
+
+    // La journée se termine : la Forme redescend sous chaque carte
+    const drains = [];
+    for (const k of ['player', 'enemy']) {
+      if (l[`${k}Walked`] && l[`${k}EnduranceBefore`] != null) {
+        drains.push(_dpbxDrainForme(k, l[`${k}EnduranceMax`], l[`${k}EnduranceBefore`], l[`${k}EnduranceAfter`]));
+      }
+    }
+    if (drains.length) { await Promise.all(drains); await _dpbxWait(250); }
+
+    // Le score du tournage rejoint le total cumulé
+    _dpbxCaption('Ajout au score total cumulé');
+    await Promise.all([_dpbxFlyToTotal('player', l.playerScore, totals), _dpbxFlyToTotal('enemy', l.enemyScore, totals)]);
+    _dpbxSetBalance(totals.player, totals.enemy);
+    const node = _dpx(`dpbx-tl-${idx}`);
+    node.classList.remove('current');
+    node.classList.add(l.playerScore > l.enemyScore ? 'won' : l.enemyScore > l.playerScore ? 'lost' : 'tied');
+    await _dpbxWait(450);
+
+    // Sortie de scène
+    for (const k of ['player', 'enemy']) { _dpx(`dpbx-side-${k}`).classList.remove('in'); _dpx(`dpbx-side-${k}`).classList.add('out'); }
+    await _dpbxWait(500);
+  }
+
+  // ─── FINALE ────────────────────────────────────────────────────────────────────────────────────
+
+  /** Effets de fin de défilé (bonus de sets/passifs) : le total final affiché est bien celui du résultat */
+  async function _dpbxFinale(result, totals) {
+    const bonusP = Math.max(0, result.playerTotal - totals.player);
+    const bonusE = Math.max(0, result.enemyTotal  - totals.enemy);
+    if (bonusP > 0 || bonusE > 0) {
+      _dpbxCaption('Effets de fin de défilé');
+      const jobs = [];
+      if (bonusP > 0) jobs.push(_dpbxFlyToTotal('player', bonusP, totals));
+      if (bonusE > 0) jobs.push(_dpbxFlyToTotal('enemy',  bonusE, totals));
+      await Promise.all(jobs);
+      _dpbxSetBalance(totals.player, totals.enemy);
+      await _dpbxWait(500);
+    }
+    _dpbxCaption('Le défilé s\'achève…');
+    if (!_dpbSkip) CWDefileStage.rain({ count: 40, pal: 'gold' });
+    await _dpbxWait(1500);
+  }
+
+  async function _dpbxRun() {
+    const result = _defileLastResult;
+    const totals = { player: 0, enemy: 0 };
+    try {
+      await _dpbxWait(700);                                    // lever de rideau
+      for (let i = 0; i < result.log.length; i++) {
+        if (_dpbSkip || !_dpbxAlive()) break;
+        await _dpbxPlayRound(result.log[i], i, totals);
+      }
+      if (!_dpbSkip && _dpbxAlive()) await _dpbxFinale(result, totals);
+    } catch (err) {
+      console.error('[Défilé] Erreur pendant le déroulé :', err);   // on ne bloque jamais le joueur sur cet écran
+    }
+    _dpbxFinish(!_dpbSkip);
+  }
+
   function renderDefilePlayback() {
     const el = document.getElementById('screen-defile-playback');
     if (!el || !_defileLastResult) return;
+    if (_dpbxEnabled()) { _renderDefilePlaybackStage(el); return; }   // PC : scène plein écran (defile-stage.js)
+    const state = CWGameState.get();
     _dpbSkip = false;
     _dpbSpeed = 1;
 
     el.innerHTML = `
       <div class="dpb-screen">
+        <div class="dpb-timeline" id="dpb-timeline">
+          ${_defileLastResult.log.map((l, idx) => {
+            const t = state.types.find(tt => tt.id === l.typeId);
+            return `<div class="dpb-timeline-node" id="dpb-tl-${idx}" title="Tournage ${l.round} — ${STAT_LABELS_SHORT[l.stat]}">
+              <span class="dpb-timeline-icon" style="background:${t?.color || '#888'}">${t?.icon || ''}</span>
+            </div>`;
+          }).join('')}
+        </div>
         <div class="dpb-totals">
           <div class="dpb-total-block player">
             <span class="dpb-total-label">Toi</span>
@@ -7110,6 +8369,11 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       _animateCountUp('dpb-total-player', totalPBefore, totalPBefore + l.playerScore, 700),
       _animateCountUp('dpb-total-enemy',  totalEBefore,  totalEBefore  + l.enemyScore,  700),
     ]);
+
+    // Révèle le résultat de CE tournage sur la timeline, seulement maintenant qu'il est joué
+    const tlNode = document.getElementById(`dpb-tl-${l.round - 1}`);
+    if (tlNode) tlNode.classList.add(l.playerScore > l.enemyScore ? 'won' : l.enemyScore > l.playerScore ? 'lost' : 'tied');
+
     await _sleep(1200);
   }
 
@@ -7446,7 +8710,10 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     if (result.winner === 'player') reputationScore = Math.round(reputationScore * (1 + winBonusPct / 100));
     else if (result.winner === 'enemy') reputationScore = Math.round(reputationScore * (1 - loseMalusPct / 100));
 
-    return { charXp, playerXp, gold, affinityGains: enemyRoundsWon, reputationScore };
+    const houseGains = CWGameState.processDefileHouseGains(result, playerAssignment);
+    const houseEvents = houseGains.flatMap(h => h.tierEvents);
+
+    return { charXp, playerXp, gold, affinityGains: enemyRoundsWon, reputationScore, houseGains, houseEvents };
   }
 
   // ─── ÉCRAN AFFINITÉS (remplace le Gacha) ────────────────────────────────────
@@ -7456,6 +8723,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   async function renderDefileRewards() {
     const el = document.getElementById('screen-defile-rewards');
     if (!el || !_defileRewardsPlan) { _defileInProgress = false; _showCombatSelect(); return; }
+    if (_dpbxEnabled()) { _renderDefileRewardsStage(el); return; }   // PC : scène plein écran
     const plan = _defileRewardsPlan;
     const state = CWGameState.get();
 
@@ -7501,6 +8769,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       document.getElementById('rewards-affinity-title').style.display = '';
       await _animateDefileAffinityGains(plan.affinityGains);
     }
+    if (plan.houseEvents?.length) await _announceHouseTierEvents(plan.houseEvents);
 
     // Phase 3 — argent + XP joueur (discrets, appliqués en une fois)
     if (plan.gold > 0) CWGameState.modifyResources({ gold: plan.gold });
@@ -8026,13 +9295,19 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         text = '✨ Quelque chose se passe...'; // filet de sécurité : on affiche quand même quelque chose plutôt que rien
         break;
     }
-    if (result.type === 'gamble') text = (result.success ? '🎲 Pari réussi ! ' : '🎲 Pari perdu... ') + text;
+    let verdict = '';
+    if (result.type === 'gamble') {
+      verdict = result.success
+        ? `<div class="fw-resolve-verdict fw-resolve-verdict-success">✅ Pari réussi !</div>`
+        : `<div class="fw-resolve-verdict fw-resolve-verdict-fail">❌ Pari raté...</div>`;
+    }
 
     const overlay = document.createElement('div');
     overlay.className = `fw-resolve-overlay ${result.type === 'gamble' && !result.success ? 'fw-tone-fail' : 'fw-tone-success'}`;
     overlay.style.pointerEvents = 'auto';
     overlay.innerHTML = `
       <div class="fw-resolve-caption">
+        ${verdict}
         <div class="fw-resolve-outcome">${text}</div>
         ${detail ? `<div class="fw-resolve-detail">${detail}</div>` : ''}
       </div>`;
@@ -8050,13 +9325,12 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   function _fwOpenShopModal(layerIdx, nodeIdx, node, cfg) {
     const modal = document.getElementById('modal');
     modal.style.display = 'block';
-    let activeTab = 'items';
+    let activeTab = 'recruit';
 
     const render = () => {
       const state = CWGameState.get();
       const run = state.player.fashionWeekRun;
       const TABS = [
-        { id: 'items', label: '🧪 Objets' },
         { id: 'recruit', label: '✨ Recruter' },
         { id: 'evolve', label: '🦋 Évoluer' },
         { id: 'buffs', label: '🌟 Bonus' },
@@ -8064,13 +9338,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       ];
 
       let contentHtml = '';
-      if (activeTab === 'items') {
-        contentHtml = cfg.shopItems.map(item => `
-          <div class="fw-shop-item-row">
-            <div class="fw-shop-item-label">${item.label}</div>
-            <button class="btn-secondary fw-shop-buy-btn" data-item="${item.id}" ${run.currencyThisRun < item.cost ? 'disabled' : ''}>${item.cost} ${cfg.currencyIcon}</button>
-          </div>`).join('');
-      } else if (activeTab === 'recruit') {
+      if (activeTab === 'recruit') {
         const cost = cfg.shopRecruitCost ?? 60;
         contentHtml = `
           <p class="defile-help">Recrute une personnage inconnue au hasard (lignée pas encore dans ton équipe).</p>
@@ -8133,13 +9401,6 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
       modal.querySelectorAll('.fw-shop-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => { activeTab = btn.dataset.tab; render(); });
       });
-      modal.querySelectorAll('.fw-shop-buy-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const result = CWGameState.buyFashionWeekRunItem(btn.dataset.item);
-          if (result?.error === 'insufficient') { _showToast('Pas assez de Jetons.', 'error'); return; }
-          if (result?.success) { _showToast(`Acheté : ${result.item.label}`, 'success'); render(); }
-        });
-      });
       document.getElementById('fw-shop-recruit-btn')?.addEventListener('click', () => {
         const result = CWGameState.buyFashionWeekShopRecruit();
         if (result?.error === 'insufficient') { _showToast('Pas assez de Jetons.', 'error'); return; }
@@ -8151,12 +9412,18 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         }
       });
       modal.querySelectorAll('.fw-shop-evolve-card').forEach(card => {
-        card.addEventListener('click', () => {
+        card.addEventListener('click', async () => {
+          const member = run.roster.find(m => m.originalInstanceId === card.dataset.instance);
+          const prevDef = member ? CWGameState.getCharDef(member.currentCharId) : null;
           const result = CWGameState.buyFashionWeekShopEvolve(card.dataset.instance);
           if (result?.error === 'insufficient') { _showToast('Pas assez de Jetons.', 'error'); return; }
           if (result?.success) {
-            const def = CWGameState.getCharDef(result.newCharId);
-            _showToast(`🦋 Évolution ! ${def?.name || ''}`, 'success');
+            const nextDef = CWGameState.getCharDef(result.newCharId);
+            if (prevDef && nextDef && _dpbxEnabled()) {
+              await _powPlayEvolution(prevDef, nextDef, { level: member.level, awakening: member.awakening }, null);
+            } else {
+              _showToast(`🦋 Évolution ! ${nextDef?.name || ''}`, 'success');
+            }
             render();
           }
         });
@@ -8224,18 +9491,24 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
               }).join('')}
             </div>
           ` : `<p class="empty-msg">Personne n'est éligible pour l'instant (déjà au stade final).</p>`}
-          <button class="admin-btn admin-btn-secondary" id="fw-evolve-skip" style="width:100%;margin-top:12px;">Passer</button>
+          <button class="btn-secondary" id="fw-evolve-skip" style="width:100%;margin-top:12px;">Passer</button>
         </div>
       </div>`;
 
     modal.querySelectorAll('.defile-picker-card:not(.exhausted)').forEach(card => {
-      card.addEventListener('click', () => {
+      card.addEventListener('click', async () => {
+        const member = run.roster.find(m => m.originalInstanceId === card.dataset.instance);
+        const prevDef = member ? CWGameState.getCharDef(member.currentCharId) : null;
         const result = CWGameState.resolveFashionWeekEvolveNode(layerIdx, nodeIdx, card.dataset.instance);
         if (result?.error === 'insufficient') { _showToast(`⚠️ Pas assez de ${cfg.currencyName}.`, 'error'); return; }
         _closeModal();
         if (result?.type === 'evolve') {
-          const def = CWGameState.getCharDef(result.newCharId);
-          _showToast(`🦋 Évolution ! ${def?.name || ''}`, 'success');
+          const nextDef = CWGameState.getCharDef(result.newCharId);
+          if (prevDef && nextDef && _dpbxEnabled()) {
+            await _powPlayEvolution(prevDef, nextDef, { level: member.level, awakening: member.awakening }, null);
+          } else {
+            _showToast(`🦋 Évolution ! ${nextDef?.name || ''}`, 'success');
+          }
         }
         renderFashionWeekMap();
       });
@@ -8279,7 +9552,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
                 </div>`;
             }).join('')}
           </div>
-          <button class="admin-btn admin-btn-secondary" id="fw-enc-decline" style="width:100%;margin-top:12px;">Ne recruter personne</button>
+          <button class="btn-secondary" id="fw-enc-decline" style="width:100%;margin-top:12px;">Ne recruter personne</button>
         </div>
       </div>`;
 
@@ -8361,6 +9634,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     const el = document.getElementById('screen-fashion-week-defile-rewards');
     if (!el) return;
     if (!_fwPendingRewardData) { showScreen('fashion-week-day'); return; }
+    if (_dpbxEnabled()) { _renderFashionWeekRewardsStage(el); return; }   // PC : même scène plein écran que le Défilé classique
     const { outcome, won, isBoss } = _fwPendingRewardData;
 
     const state = CWGameState.get();
@@ -8590,6 +9864,37 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   }
 
   /** Anime les jauges d'affinité gagnées, lignée par lignée */
+  /**
+   * [Provisoire — écrans dédiés à venir] Notifie chaque palier de Maison franchi après un Défilé
+   * (un toast par palier, léger décalage entre chacun si plusieurs franchis d'un coup ou sur
+   * plusieurs Maisons). Sert aussi bien la scène desktop que l'écran mobile.
+   */
+  async function _announceHouseTierEvents(events) {
+    for (const evt of events) {
+      const house = CWGameDatabase.FASHION_HOUSES.find(h => h.id === evt.typeId);
+      const houseName = house?.name || evt.typeId;
+      const equipName = _describeHouseEquipment(evt.equipment);
+      const unlocks = [];
+      if (evt.unlocksShop) unlocks.push('sa Boutique');
+      if (evt.unlocksRarity) unlocks.push(`les équipements ${evt.unlocksRarity}`);
+      if (evt.unlocksElixir) unlocks.push('son élixir exclusif');
+      const unlockTxt = unlocks.length ? ` (débloque ${unlocks.join(' et ')})` : '';
+      _showToast(`🏛️ ${houseName} — Palier ${evt.tier} atteint !${equipName ? ` ${equipName} obtenu.` : ''}${unlockTxt}`, 'success');
+      await _rewardSleep(650);
+    }
+  }
+
+  /** Petit nom lisible pour un équipement fraîchement gagné (slot + type verrouillé le cas
+   *  échéant + rareté) — les pièces gagnées via les Maisons n'ont pas de nom fixe en catalogue,
+   *  contrairement aux anciens objets de Boutique, puisqu'elles sont générées à la volée. */
+  function _describeHouseEquipment(won) {
+    if (!won?.instance) return '';
+    const slotLabel = (EQUIP_SLOT_LABELS[won.slot] || won.slot).replace(/^\S+\s/, ''); // retire l'icône
+    const typeLabel = won.typeId ? ` ${won.typeId}` : '';
+    const goddessName = CWGameDatabase.getEquipmentDisplayName(won.slot, won.typeId, won.rarity);
+    return goddessName || `${slotLabel}${typeLabel} (${CWGameDatabase.EQUIPMENT_RARITY_NAMES[won.rarity] || won.rarity})`;
+  }
+
   async function _animateDefileAffinityGains(affinityGains) {
     const grouped = {};
     affinityGains.forEach(g => {
@@ -8624,6 +9929,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         const res = CWGameState.registerAffinityGain(g.evolutionLine, g.rarity, g.evolutionStage);
         if (!res) break;
         if (res.unlocked) unlocked = res.unlocked;
+        if (res.crit) _showToast(`💘 Coup de cœur avec ${g.enemyName} !`, 'success');
         document.getElementById(`affinity-reward-bar-${lineageId}`).style.width = `${res.current}%`;
         document.getElementById(`affinity-reward-pct-${lineageId}`).textContent = `${res.current}%`;
         await _rewardSleep(450);
@@ -8633,8 +9939,16 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
         const baseChar = CWGameState.get().characters.find(c => c.evolutionLine === lineageId && c.evolutionStage === 0);
         const portraitEl = document.getElementById(`affinity-reward-portrait-${lineageId}`);
         if (portraitEl && baseChar) portraitEl.innerHTML = _combatPortraitImgHtml(baseChar);
-        _showToast(`💞 L'affinité avec ${g.enemyName} a atteint 100% — elle rejoint ta collection !`, 'success');
-        await _rewardSleep(700);
+        if (unlocked.isNew) {
+          _showToast(`💞 L'affinité avec ${g.enemyName} a atteint 100% — elle rejoint ta collection !`, 'success');
+          await _rewardSleep(700);
+        } else if (baseChar && unlocked.instance && _dpbxEnabled()) {
+          const afterCount = unlocked.instance.awakening || 0;
+          await _powPlaySublimation(baseChar, Math.max(0, afterCount - 1), afterCount, { level: unlocked.instance.level });
+        } else {
+          _showToast(`✨ L'affinité avec ${g.enemyName} a atteint 100% — Sublimation +1 !`, 'success');
+          await _rewardSleep(700);
+        }
       }
     }
   }
@@ -8644,6 +9958,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   function renderCasting() {
     const el = document.getElementById('screen-casting');
     if (!el) return;
+    if (_dpbxEnabled()) { _renderCastingStage(el); return; }   // PC : salle des ventes plein écran
     const state = CWGameState.get();
     const player = state.player;
     const casting = player.currentCasting;
@@ -8877,9 +10192,111 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
 
   const RARITY_ORDER_INDEX = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
 
+  // ═══ AFFINITÉS — GALERIE DESKTOP (≥ 900px) ═════════════════════════════════════════════════════
+  // Deux sections : les rencontres à conquérir (lignées pas encore possédées, mystère jusqu'à 100%)
+  // et les Sublimations en cours (lignées déjà possédées, TOUJOURS affichées même à 0%).
+
+  function _affCardHtml(p, kind) {
+    // kind: 'meet' (rencontre, mystère tant que 0%) | 'sublim' (déjà possédée, toujours connue)
+    const rd = CWGameDatabase.RARITIES[p.baseChar.rarity] || {};
+    const known = kind === 'sublim' || p.percent > 0;
+    const nearComplete = kind === 'meet' && p.percent >= 80;
+    const def = kind === 'sublim' ? p.currentDef : p.baseChar;
+    const isMax = kind === 'sublim' && p.awakening >= p.maxLevel;
+    const ringPct = kind === 'sublim' ? (isMax ? 100 : p.percent) : p.percent;
+
+    return `
+      <div class="aff-card ${nearComplete ? 'near-complete' : ''} ${isMax ? 'is-max' : ''}" style="--rc:${rd.color};--rc-rgb:${_hexToRgb(rd.color) || '167,139,250'}">
+        <div class="aff-ring" style="--pct:${ringPct}">
+          <div class="aff-ring-portrait-wrap">
+            ${known ? _combatPortraitImgHtml(def) : `<div class="aff-mystery">?</div>`}
+          </div>
+        </div>
+        <div class="aff-name">${known ? def.name : '???'}</div>
+        <div class="aff-rarity-badge" style="background:${rd.color}">${rd.name || '?'}</div>
+        ${kind === 'meet'
+          ? `<div class="aff-percent">${p.percent}%</div>`
+          : isMax
+            ? `<div class="aff-sublim-max">★ MAX ×${p.awakening}</div>`
+            : `<div class="aff-sublim-counter">★ ×${p.awakening} <span class="aff-sublim-next">— ${p.percent}% vers la suivante</span></div>`
+        }
+      </div>`;
+  }
+
+  function _renderAffinityGallery(el) {
+    const state = CWGameState.get();
+    let meet = CWGameState.getAllAffinityProgress();
+    if (_affinityHideUndiscovered) meet = meet.filter(p => p.percent > 0);
+    meet = [...meet].sort((a, b) => {
+      if (_affinitySortMode === 'name')    return a.baseChar.name.localeCompare(b.baseChar.name);
+      if (_affinitySortMode === 'percent') return b.percent - a.percent;
+      return (RARITY_ORDER_INDEX[b.baseChar.rarity] ?? 0) - (RARITY_ORDER_INDEX[a.baseChar.rarity] ?? 0);
+    });
+
+    let sublim = CWGameState.getAllSublimationProgress();
+    sublim = [...sublim].sort((a, b) => (RARITY_ORDER_INDEX[b.baseChar.rarity] ?? 0) - (RARITY_ORDER_INDEX[a.baseChar.rarity] ?? 0));
+
+    el.innerHTML = `
+      <div class="aff-gallery">
+        <div class="aff-gallery-header">
+          <div>
+            <div class="aff-kicker">Cœurs à conquérir</div>
+            <h1 class="aff-title">Affinités</h1>
+          </div>
+          <button class="aff-casting-btn" id="btn-goto-casting">
+            🎬 Voir le Grand Casting ${state.player.currentCasting ? '<span class="aff-casting-live">● Casting ouvert</span>' : ''}
+          </button>
+        </div>
+
+        <div class="aff-section">
+          <div class="aff-section-head">
+            <h2>💞 Nouvelles rencontres</h2>
+            <p>Chaque tournage de Défilé gagné contre une lignée fait grimper son affinité — à 100%, elle rejoint ta collection.</p>
+          </div>
+          <div class="aff-controls">
+            <select id="affinity-sort-select" class="aff-select">
+              <option value="rarity"  ${_affinitySortMode === 'rarity'  ? 'selected' : ''}>Trier par rareté</option>
+              <option value="name"    ${_affinitySortMode === 'name'    ? 'selected' : ''}>Trier par nom</option>
+              <option value="percent" ${_affinitySortMode === 'percent' ? 'selected' : ''}>Trier par taux d'affinité</option>
+            </select>
+            <label class="aff-toggle">
+              <input type="checkbox" id="affinity-hide-toggle" ${_affinityHideUndiscovered ? 'checked' : ''} />
+              Masquer les non-affinées
+            </label>
+          </div>
+          ${meet.length === 0 ? `
+            <p class="aff-empty">${_affinityHideUndiscovered ? 'Aucune lignée avec de l\'affinité pour l\'instant.' : 'Toutes les lignées disponibles ont déjà rejoint ta collection !'}</p>
+          ` : `<div class="aff-grid">${meet.map(p => _affCardHtml(p, 'meet')).join('')}</div>`}
+        </div>
+
+        <div class="aff-section">
+          <div class="aff-section-head">
+            <h2>⭐ Sublimations en cours</h2>
+            <p>Tes personnages déjà recrutées continuent de gagner en affinité — chaque palier de 100% leur offre une Sublimation de plus.</p>
+          </div>
+          ${sublim.length === 0 ? `
+            <p class="aff-empty">Ta collection est encore vide — recrute ta première actrice pour commencer.</p>
+          ` : `<div class="aff-grid">${sublim.map(p => _affCardHtml(p, 'sublim')).join('')}</div>`}
+        </div>
+      </div>`;
+
+    document.getElementById('btn-goto-casting')?.addEventListener('click', () => showScreen('casting'));
+    document.getElementById('affinity-sort-select')?.addEventListener('change', (e) => {
+      _affinitySortMode = e.target.value;
+      renderAffinity();
+    });
+    document.getElementById('affinity-hide-toggle')?.addEventListener('change', (e) => {
+      _affinityHideUndiscovered = e.target.checked;
+      renderAffinity();
+    });
+  }
+
+
+
   function renderAffinity() {
     const el = document.getElementById('screen-affinity');
     if (!el) return;
+    if (_dpbxEnabled()) { _renderAffinityGallery(el); return; }
     const state = CWGameState.get();
     let progress = CWGameState.getAllAffinityProgress();
 
@@ -8952,9 +10369,1508 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     });
   }
 
+  // ═══ DÉFILÉ — RÉSULTAT & RÉCOMPENSES EN MODE ÉCRAN (même ambiance féerique) ═════════════════════
+  // Réutilise _dpbxEnabled()/CWDefileStage/les décors .dpbx-bg déjà en place pour le déroulé animé.
+  // Sous 900px, les écrans d'origine (renderDefileResult/renderDefileRewards ci-dessous) sont conservés.
+
+  let _dprRoot = null, _dpwRoot = null, _dcRoot = null;
+  const _dpwSleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  /** Un seul décor plein écran actif à la fois (déroulé, résultat OU récompenses) : on ferme les autres */
+  function _dpFullscreenTeardownAll() {
+    _dpbxTeardown();
+    if (_dprRoot) { _dprRoot.remove(); _dprRoot = null; }
+    if (_dpwRoot) { _dpwRoot.remove(); _dpwRoot = null; }
+    if (_dcRoot) { _dcRoot.remove(); _dcRoot = null; }
+  }
+
+  function _dprBgHtml() {
+    return `
+      <div class="dpbx-bg">
+        <div class="dpbx-aurora a1"></div><div class="dpbx-aurora a2"></div>
+        <div class="dpbx-moon"></div><div class="dpbx-rays"></div><div class="dpbx-floor"></div>
+      </div>
+      <canvas class="dpbx-fx back" id="dpr-fx-back"></canvas>
+      <canvas class="dpbx-fx" id="dpr-fx"></canvas>`;
+  }
+
+  // ─── ÉCRAN DE RÉSULTAT ──────────────────────────────────────────────────────────────────────────
+
+  function _dprRoundCardHtml(l, idx) {
+    const pDef = l.playerCharId ? CWGameState.getCharDef(l.playerCharId) : null;
+    const eDef = l.enemyCharId  ? CWGameState.getCharDef(l.enemyCharId)  : null;
+    const state = CWGameState.get();
+    const type = state.types.find(tt => tt.id === l.typeId);
+    const stat = _dpbxStatParts(l.stat);
+    const pWin = l.playerScore > l.enemyScore, eWin = l.enemyScore > l.playerScore;
+    const multTag = (m) => m == null ? '' : `<span class="dpr-mult ${m >= 2 ? 'good' : m <= 0.5 ? 'bad' : ''}">${_formatAffinityMult(m)}</span>`;
+    const side = (def, name, score, mult, win, judgedStat, side) => `
+      <div class="dpr-fside ${side} ${win ? 'win' : 'lose'}">
+        <div class="dpr-fportrait">${def ? _combatPortraitImgHtml(def) : ''}</div>
+        <div class="dpr-finfo">
+          <div class="dpr-fname">${name || '?'}</div>
+          <div class="dpr-fscore">${score}${multTag(mult)}</div>
+          <div class="dpr-fstat">${STAT_LABELS_SHORT[judgedStat || l.stat] || ''}</div>
+        </div>
+      </div>`;
+    return `
+      <div class="dpr-round ${pWin ? 'p-won' : eWin ? 'e-won' : 'tied'}" style="--i:${idx}">
+        <div class="dpr-round-badge" style="--tc:${type?.color || '#a78bfa'}" title="${type?.name || ''}">
+          <span class="dpr-round-n">${l.round}</span><span class="dpr-round-icon">${type?.icon || '✦'}</span>
+        </div>
+        ${side(pDef, l.playerFighter, l.playerScore, l.playerMult, pWin, l.playerJudgedStat, 'player')}
+        <div class="dpr-round-mid">
+          <div class="dpr-round-stat">${stat.icon} ${stat.word}</div>
+          <div class="dpr-round-vs">VS</div>
+        </div>
+        ${side(eDef, l.enemyFighter, l.enemyScore, l.enemyMult, eWin, l.enemyJudgedStat, 'enemy')}
+        ${l.events.length ? `<div class="dpr-round-events">${l.events.map(e => (e.text || e).replace(/<[^>]+>/g, '')).join(' · ')}</div>` : ''}
+      </div>`;
+  }
+
+  function _renderDefileResultStage(el) {
+    _dpFullscreenTeardownAll();
+    const r = _defileLastResult;
+    const won = r.winner === 'player', tie = r.winner === 'tie';
+    CWAudioSystem.playSfx(won ? CWAudioSystem.SFX_KEYS.defileVictory : tie ? null : CWAudioSystem.SFX_KEYS.defileDefeat);
+    el.innerHTML = '';
+
+    const root = document.createElement('div');
+    root.id = 'dpr-root';
+    root.className = `dpr ${won ? 'win' : tie ? 'tie' : 'lose'}`;
+    root.innerHTML = `
+      ${_dprBgHtml()}
+      <div class="dpr-ui">
+        <div class="dpr-banner">
+          <div class="dpr-banner-ring"></div>
+          <div class="dpr-kicker">${won ? 'Victoire' : tie ? 'Égalité' : 'Défaite'}</div>
+          <h1 class="dpr-title">${won ? 'Défilé remporté !' : tie ? 'Un défilé à égalité' : 'Défilé perdu'}</h1>
+        </div>
+        <div class="dpr-scorewrap">
+          <div class="dpr-pillar player ${won ? 'winner' : ''}">
+            ${won ? '<div class="dpr-crown">👑</div>' : ''}
+            <div class="dpr-pillar-label">Toi</div>
+            <div class="dpr-pillar-value" id="dpr-total-player">0</div>
+          </div>
+          <div class="dpr-vs-medal">VS</div>
+          <div class="dpr-pillar enemy ${r.winner === 'enemy' ? 'winner' : ''}">
+            ${r.winner === 'enemy' ? '<div class="dpr-crown">👑</div>' : ''}
+            <div class="dpr-pillar-label">Adversaire</div>
+            <div class="dpr-pillar-value" id="dpr-total-enemy">0</div>
+          </div>
+        </div>
+        <div class="dpr-rounds" id="dpr-rounds">
+          ${r.log.map((l, i) => _dprRoundCardHtml(l, i)).join('')}
+        </div>
+        <button class="dpr-cta" id="dpr-continue">Voir les récompenses ›</button>
+      </div>`;
+    document.body.appendChild(root);
+    _dprRoot = root;
+    CWDefileStage.mount(root.querySelector('#dpr-fx'), root.querySelector('#dpr-fx-back'));
+
+    requestAnimationFrame(() => requestAnimationFrame(async () => {
+      root.classList.add('show');
+      await _dpwSleep(500);
+      _dprCount('dpr-total-player', r.playerTotal);
+      _dprCount('dpr-total-enemy', r.enemyTotal);
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const c = _dpbxCenter(won ? 'dpr-total-player' : r.winner === 'enemy' ? 'dpr-total-enemy' : 'dpr-vs-medal');
+        if (c) {
+          if (won || r.winner === 'enemy') CWDefileStage.ring(c.x, c.y, { pal: won ? 'gold' : 'blue', size: 220, width: 6 });
+          if (won) CWDefileStage.rain({ count: 46, pal: 'gold' });
+          else if (r.winner === 'enemy') CWDefileStage.rain({ count: 20, pal: 'blue' });
+        }
+      }
+    }));
+
+    root.querySelector('#dpr-continue').addEventListener('click', () => {
+      _dpFullscreenTeardownAll();
+      if (_defileLastResult?.fwContext) { _fwApplyDefileResultAndContinue(); return; }
+      showScreen('defile-rewards');
+    });
+  }
+
+  function _dprCount(id, to) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const t0 = performance.now(), dur = 1100;
+    (function step(now) {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(to * e).toLocaleString('fr-FR');
+      if (k < 1) requestAnimationFrame(step); else el.textContent = to.toLocaleString('fr-FR');
+    })(t0);
+  }
+
+  // ─── ÉCRAN DE RÉCOMPENSES ───────────────────────────────────────────────────────────────────────
+
+  function _renderDefileRewardsStage(el) {
+    _dpFullscreenTeardownAll();
+    const plan = _defileRewardsPlan;
+    const state = CWGameState.get();
+    el.innerHTML = '';
+
+    const root = document.createElement('div');
+    root.id = 'dpw-root'; root.className = 'dpw';
+    root.innerHTML = `
+      ${_dprBgHtml().replace(/dpr-fx/g, 'dpw-fx')}
+      <div class="dpw-ui">
+        <div class="dpw-banner"><div class="dpw-kicker">Le rideau retombe</div><h1 class="dpw-title">Récompenses</h1></div>
+        <div class="dpw-quad-grid">
+          <div class="dpw-quad" id="dpw-quad-resources">
+            <div class="dpw-quad-title">💰 Ressources</div>
+            <div class="dpw-resource-list" id="dpw-resource-list"></div>
+          </div>
+          <div class="dpw-quad" id="dpw-quad-xp" style="display:none">
+            <div class="dpw-quad-title">✨ Expérience</div>
+            <div class="dpw-xp-grid" id="dpw-xp-list"></div>
+          </div>
+          <div class="dpw-quad" id="dpw-quad-houses" style="display:none">
+            <div class="dpw-quad-title">🏛️ Maisons</div>
+            <div class="dpw-ring-grid" id="dpw-house-list"></div>
+          </div>
+          <div class="dpw-quad" id="dpw-quad-affinity" style="display:none">
+            <div class="dpw-quad-title">💞 Affinité</div>
+            <div class="dpw-ring-grid" id="dpw-affinity-list"></div>
+          </div>
+        </div>
+        <button class="dpw-cta" id="dpw-done" style="display:none;">Terminer</button>
+      </div>`;
+    document.body.appendChild(root);
+    _dpwRoot = root;
+    CWDefileStage.mount(root.querySelector('#dpw-fx'), root.querySelector('#dpw-fx-back'));
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('show')));
+
+    root.querySelector('#dpw-done').addEventListener('click', () => {
+      _dpFullscreenTeardownAll();
+      _defileInProgress = false;
+      CWAudioSystem.playGlobal();
+      _showCombatSelect();
+    });
+
+    _dpwRunSequence(plan, state);
+  }
+
+  /**
+   * Les 4 quadrants (Ressources / Expérience / Maisons / Affinité) se peuplent et s'animent
+   * TOUS EN PARALLÈLE — l'objectif est que tout soit visible sur le même écran, sans succession
+   * de phases bloquantes. Seules les Évolutions/Sublimations (plein écran, exclusives) restent
+   * mises en file après coup, pour ne jamais se superposer entre elles.
+   */
+  async function _dpwRunSequence(plan, state) {
+    await _dpwSleep(400);
+    if (!_dpwRoot) return;
+
+    // Chaque quadrant se joue ENTIÈREMENT avant le suivant, dans l'ordre : Ressources, Maisons,
+    // Expérience, Affinité. Les Évolutions (déclenchées par l'XP) sont mises en scène juste après
+    // le quadrant Expérience ; les Sublimations (déclenchées par l'Affinité) jouent au sein même
+    // du quadrant Affinité, au moment exact où la jauge atteint 100%.
+    await _dpwRevealResources(plan);
+    if (!_dpwRoot) return;
+    await _dpwSleep(300);
+
+    await _dpwRevealHouses(plan);
+    if (!_dpwRoot) return;
+    await _dpwSleep(300);
+
+    const evolutions = await _dpwRevealXp(plan, state);
+    if (!_dpwRoot) return;
+    if (evolutions?.length) {
+      for (let i = 0; i < evolutions.length; i++) {
+        const nextDef = evolutions[i];
+        const prevDef = CWGameState.get().characters.find(c => c.evolvesTo === nextDef.id) || nextDef;
+        const stepInfo = evolutions.length > 1 ? { index: i + 1, total: evolutions.length } : null;
+        await _powPlayEvolution(prevDef, nextDef, null, stepInfo);
+        if (!_dpwRoot) return;
+      }
+    }
+    await _dpwSleep(300);
+
+    await _dpwRevealAffinity(plan);
+    if (!_dpwRoot) return;
+
+    document.getElementById('dpw-done').style.display = '';
+  }
+
+  /**
+   * Zoom en plein écran, bref, sur UN élément déjà affiché (anneau de Maison au palier franchi,
+   * carte de personnage qui monte de niveau) : le clone, l'agrandit au centre le temps d'un
+   * instant fort, puis le fait disparaître — l'original reste en place en dessous, inchangé.
+   */
+  async function _dpwSpotlight(sourceEl, opts = {}) {
+    if (!sourceEl || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await opts.onZoomed?.(sourceEl); // pas de zoom, mais l'action (remplissage, stats) se joue quand même, sur place
+      await _dpwSleep(150);
+      return;
+    }
+    const rect = sourceEl.getBoundingClientRect();
+    // --u s'exprime en unités de CONTENEUR (cqw/cqh), qui n'existent que DANS le conteneur qui
+    // les définit. Le clone sera posé directement sur <body>, hors de ce conteneur : copier la
+    // valeur brute de --u ne suffit pas (les cqw/cqh y resteraient irrésolues et toute taille qui
+    // en dépend — le portrait compris — s'effondrerait à zéro). On mesure donc sa valeur RÉELLE en
+    // pixels avec une sonde temporaire placée dans le MÊME conteneur que la source, puis on la
+    // réinjecte sur l'overlay comme un simple nombre de pixels, valable n'importe où.
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:calc(var(--u)*100);height:0;';
+    sourceEl.appendChild(probe); // toujours DANS le même arbre que la source : hérite du bon --u en cascade
+    const uPx = probe.getBoundingClientRect().width / 100;
+    probe.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'dpw-spotlight-overlay';
+    if (uPx > 0) overlay.style.setProperty('--u', `${uPx}px`);
+    const clone = sourceEl.cloneNode(true);
+    clone.className += ' dpw-spotlight-clone';
+    clone.style.setProperty('--from-x', `${rect.left + rect.width / 2}px`);
+    clone.style.setProperty('--from-y', `${rect.top + rect.height / 2}px`);
+    clone.style.setProperty('--from-w', `${rect.width}px`);
+    clone.style.setProperty('--from-h', `${rect.height}px`);
+    overlay.appendChild(clone);
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('show'));
+    if (opts.label) {
+      const lab = document.createElement('div');
+      lab.className = 'dpw-spotlight-label';
+      lab.textContent = opts.label;
+      overlay.appendChild(lab);
+    }
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
+    await _dpwSleep(550); // laisse le temps au zoom d'arriver au centre avant de jouer l'action dessus
+    // L'action (remplissage de barre/anneau, révélation des stats...) se joue SUR LE CLONE agrandi,
+    // bien visible — jamais sur l'original déjà réduit à sa petite case derrière l'overlay.
+    await opts.onZoomed?.(clone);
+    await _dpwSleep(opts.holdMs ?? 700);
+    overlay.classList.remove('show');
+    await _dpwSleep(350);
+    overlay.remove();
+  }
+
+  /** Quadrant Ressources : Or, XP du Séducteur, Réputation — révélés ensemble, comptés en direct. */
+  async function _dpwRevealResources(plan) {
+    if (plan.gold > 0) CWGameState.modifyResources({ gold: plan.gold });
+    if (plan.playerXp > 0) CWGameState.addXpToPlayer(plan.playerXp);
+    const repResult = CWGameState.registerReputationGain(plan.reputationScore || 0);
+
+    const list = document.getElementById('dpw-resource-list');
+    const pieces = [];
+    if (plan.gold > 0) pieces.push(`<div class="dpw-res-line"><span class="dpw-res-icon">💵</span><span class="dpw-res-value" id="dpw-gold-val">0</span><span class="dpw-res-label">Or</span></div>`);
+    if (plan.playerXp > 0) pieces.push(`<div class="dpw-res-line"><span class="dpw-res-icon">⭐</span><span class="dpw-res-value" id="dpw-pxp-val">0</span><span class="dpw-res-label">XP Agence</span></div>`);
+    if (repResult.gain > 0) pieces.push(`<div class="dpw-res-line"><span class="dpw-res-icon">🎭</span><span class="dpw-res-value" id="dpw-rep-val">0</span><span class="dpw-res-label">Réputation</span></div>`);
+    list.innerHTML = pieces.length ? pieces.join('') : `<p class="empty-msg" style="margin:0;font-size:.75rem;">Rien à récolter cette fois.</p>`;
+    if (pieces.length) {
+      _dpbxBurst('dpw-quad-resources', 'gold', { count: 18, speed: 160 });
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileScoreTick);
+      if (plan.gold > 0) _dprCount('dpw-gold-val', plan.gold);
+      if (plan.playerXp > 0) _dprCount('dpw-pxp-val', plan.playerXp);
+      if (repResult.gain > 0) _dprCount('dpw-rep-val', repResult.gain);
+    }
+    await _dpwSleep(700);
+    if (repResult.castingOpened) _showToast('🎬 Un nouveau Grand Casting vient de s\'ouvrir !', 'success');
+  }
+
+  /** Quadrant Maisons : jusqu'à 11 Maisons touchées ce Défilé, une par une, anneau qui se remplit
+   *  depuis zéro jusqu'à la progression réelle dans le palier courant. Zoom plein écran si palier franchi. */
+  async function _dpwRevealHouses(plan) {
+    if (!plan.houseGains?.length) return;
+    document.getElementById('dpw-quad-houses').style.display = '';
+    const listEl = document.getElementById('dpw-house-list');
+    for (const h of plan.houseGains) {
+      if (!_dpwRoot) return;
+      const leveledUp = h.tierEvents.length > 0;
+      const finalPct = Math.round(((h.xp - h.prevTierXp) / Math.max(1, h.nextTierXp - h.prevTierXp)) * 100);
+      // Si un palier est franchi, l'anneau démarre à 0% (symbolise l'élan vers ce nouveau palier)
+      // pour pouvoir se remplir jusqu'à 100% PENDANT le zoom, sous les yeux du joueur.
+      const card = document.createElement('div');
+      card.innerHTML = _dpwHouseRingHtml(h, leveledUp ? 0 : finalPct);
+      const el = card.firstElementChild;
+      listEl.appendChild(el);
+      await _dpwSleep(120);
+      if (!_dpwRoot) return;
+      _dpbxBurst(`dpw-house-${h.house.id}`, leveledUp ? 'gold' : 'violet', { count: leveledUp ? 20 : 8, speed: leveledUp ? 200 : 100 });
+      if (leveledUp) {
+        await _dpwSleep(300);
+        if (!_dpwRoot) return;
+        await _dpwSpotlight(el, {
+          label: `${h.house.name} — Palier ${h.tierAfter} !`,
+          holdMs: 900,
+          onZoomed: (clone) => _dpwPlayHouseTierInClone(clone, h),
+        });
+        for (const evt of h.tierEvents) {
+          if (evt.equipment?.instance) await _showEquipmentRevealModal(evt.equipment.instance);
+        }
+      } else {
+        const ring = el.querySelector('.dpw-ring');
+        if (ring) ring.style.setProperty('--pct', finalPct);
+        await _dpwSleep(280);
+      }
+    }
+    if (!_dpwRoot) return;
+    if (plan.houseEvents?.length) await _announceHouseTierEvents(plan.houseEvents);
+  }
+
+  /** Quadrant Expérience : jusqu'à 9 personnages, une carte à la fois, barre qui se remplit avec
+   *  mention du niveau et des stats si montée de niveau — zoom plein écran dans ce cas précis.
+   *  Les Évolutions sont collectées et renvoyées à l'appelant (jouées juste après ce quadrant). */
+  async function _dpwRevealXp(plan, state) {
+    if (!plan.charXp.length) return [];
+    document.getElementById('dpw-quad-xp').style.display = '';
+    const listEl = document.getElementById('dpw-xp-list');
+    const evolutions = [];
+    for (const c of plan.charXp) {
+      if (!_dpwRoot) return evolutions;
+      const inst = CWGameState.getPlayerChar(c.instanceId);
+      const def  = inst ? CWGameState.getCharDef(inst.charId) : null;
+      const startNeeded = inst ? CWGameDatabase.xpForLevel(inst.level + 1, state.config.level) : 1;
+      const startPct = inst ? Math.min(100, (inst.xp / startNeeded) * 100) : 0;
+      const card = document.createElement('div');
+      card.innerHTML = _dpwXpMiniCardHtml(c, inst, def, startPct);
+      const el = card.firstElementChild;
+      listEl.appendChild(el);
+      await _dpwSleep(100);
+      if (!_dpwRoot) return evolutions;
+      const result = await _dpwAnimateCharXpMini(c, state.config.level);
+      if (result?.evolved) evolutions.push(result.evolved);
+      if (result?.leveledUp && !result?.evolved) {
+        await _dpwSleep(200);
+        if (!_dpwRoot) return evolutions;
+        await _dpwShowLevelUpScene(c, result);
+      } else {
+        await _dpwSleep(180);
+      }
+    }
+    return evolutions;
+  }
+
+  /** Quadrant Affinité : jusqu'à 9 lignées touchées ce Défilé, une par une, anneau de progression
+   *  autour du portrait (mystère tant que non découverte). Sublimations/déblocages jouent en direct. */
+  async function _dpwRevealAffinity(plan) {
+    if (!plan.affinityGains.length) return;
+    document.getElementById('dpw-quad-affinity').style.display = '';
+    const grouped = {};
+    plan.affinityGains.forEach(g => { (grouped[g.evolutionLine] ??= { ...g, occurrences: 0 }).occurrences++; });
+    const listEl = document.getElementById('dpw-affinity-list');
+    for (const lineageId of Object.keys(grouped)) {
+      if (!_dpwRoot) return;
+      const g = grouped[lineageId];
+      const rd = CWGameDatabase.RARITIES[g.rarity] || {};
+      const startPercent = CWGameState.getAffinityPercent(lineageId);
+      const baseCharNow = CWGameState.get().characters.find(c => c.evolutionLine === lineageId && c.evolutionStage === 0);
+      const card = document.createElement('div');
+      card.innerHTML = _dpwAffinityRingHtml(lineageId, g, rd, startPercent, baseCharNow);
+      listEl.appendChild(card.firstElementChild);
+      await _dpwSleep(150);
+      if (!_dpwRoot) return;
+      // Pas de zoom ici — l'anneau se remplit directement sur place, dans sa case. Seule la
+      // Sublimation (ou le recrutement à 100%) mérite une scène plein écran, gérée juste après.
+      const { unlocked } = await _dpwAnimateAffinityRing(lineageId, g);
+      if (!_dpwRoot) return;
+      await _dpwFinishAffinityUnlock(lineageId, g, unlocked);
+      await _dpwSleep(200);
+    }
+  }
+
+    /** Carte compacte d'XP (quadrant Expérience) — pensée pour tenir en grille jusqu'à 9 personnages. */
+  function _dpwXpMiniCardHtml(c, inst, def, startPct) {
+    return `
+      <div class="dpw-mini-card" id="dpw-card-${c.instanceId}">
+        <div class="dpw-mini-portrait">${def ? _combatPortraitImgHtml(def) : ''}</div>
+        <div class="dpw-mini-body">
+          <div class="dpw-mini-head">
+            <span class="dpw-mini-name">${c.name}</span>
+            <span class="dpw-mini-level" id="dpw-level-${c.instanceId}">Niv.${inst?.level ?? '?'}</span>
+          </div>
+          <div class="dpw-mini-bar-track"><div class="dpw-mini-bar-fill" id="dpw-bar-${c.instanceId}" style="width:${startPct}%"></div></div>
+          <div class="dpw-mini-gain">+${c.xpAmount} XP</div>
+        </div>
+      </div>`;
+  }
+
+  /**
+   * Anime UNE carte d'XP compacte (appelée en parallèle pour toutes les personnages du plan).
+   * Ne joue PLUS l'Évolution en direct : la renvoie à l'appelant, qui les met en file une par une
+   * une fois tous les quadrants stabilisés (jamais deux scènes plein écran en même temps).
+   */
+  async function _dpwAnimateCharXpMini(c, levelCfg) {
+    const inst = CWGameState.getPlayerChar(c.instanceId);
+    const barEl = document.getElementById(`dpw-bar-${c.instanceId}`);
+    if (!inst || !barEl) return null;
+    const startLevel = inst.level;
+    const def = CWGameState.getCharDef(inst.charId);
+    const result = CWGameState.addXpToCharacter(c.instanceId, c.xpAmount); // applique réellement le gain
+
+    if (result.levelUps.length === 0) {
+      // Pas de montée de niveau : la jauge se remplit sur place, bien visible dans sa case —
+      // inutile de zoomer pour un simple gain d'XP.
+      _dpbxBurst(`dpw-card-${c.instanceId}`, 'gold', { count: 8, speed: 100, life: 0.6 });
+      const finalNeeded = CWGameDatabase.xpForLevel(startLevel + 1, levelCfg);
+      barEl.style.width = `${Math.min(100, (inst.xp / finalNeeded) * 100)}%`;
+      return { evolved: null, leveledUp: false, finalLevel: startLevel };
+    }
+
+    // Montée de niveau : on NE touche PAS à l'affichage de la petite carte — l'appelant va jouer
+    // une scène dédiée séparée avec le portrait GRAND FORMAT, pas un simple agrandissement de
+    // cette mini-carte (trop petite, recadrée en rond pour le combat).
+    return {
+      evolved: result.evolved || null, leveledUp: true, finalLevel: inst.level, startLevel, def,
+      statsOld: result.statsOld, statsNew: result.statsNew,
+      finalPct: Math.min(100, (inst.xp / CWGameDatabase.xpForLevel(inst.level + 1, levelCfg)) * 100),
+    };
+  }
+
+  /**
+   * Scène dédiée de montée de niveau : GRAND portrait (le même format que l'Évolution —
+   * _detailPortraitImgHtml, pas le petit cercle de combat de la mini-carte), jauge qui se
+   * remplit en direct, niveau qui change, puis les 4 stats qui apparaissent avec leur delta
+   * (déjà calculées par addXpToCharacter — result.statsOld/statsNew, rien à recalculer).
+   */
+  async function _dpwShowLevelUpScene(c, result) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { await _dpwSleep(200); return; }
+    const overlay = document.createElement('div');
+    overlay.className = 'dpw-spotlight-overlay';
+    overlay.innerHTML = `
+      <div class="dpw-lvlup-card">
+        <div class="dpw-lvlup-kicker">Montée de niveau</div>
+        <div class="dpw-lvlup-portrait">${result.def ? _detailPortraitImgHtml(result.def) : ''}</div>
+        <div class="dpw-lvlup-name">${c.name}</div>
+        <div class="dpw-lvlup-level">Niveau ${result.startLevel} → <strong id="dpw-lvlup-tolevel"></strong></div>
+        <div class="dpw-lvlup-bar-track"><div class="dpw-lvlup-bar-fill" id="dpw-lvlup-bar"></div></div>
+        <div class="dpw-lvlup-stats" id="dpw-lvlup-stats"></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('show'));
+    await _dpwSleep(500);
+    if (!_dpwRoot) { overlay.remove(); return; }
+
+    const barEl = overlay.querySelector('#dpw-lvlup-bar');
+    const levelEl = overlay.querySelector('#dpw-lvlup-tolevel');
+    const statsEl = overlay.querySelector('#dpw-lvlup-stats');
+    if (barEl) barEl.style.width = '100%';
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
+    await _dpwSleep(950);
+    if (levelEl) {
+      levelEl.textContent = result.finalLevel;
+      levelEl.classList.remove('pop'); void levelEl.offsetWidth; levelEl.classList.add('pop');
+    }
+    if (barEl) {
+      barEl.style.transition = 'none'; barEl.style.width = '0%'; void barEl.offsetWidth;
+      barEl.style.transition = 'width 600ms cubic-bezier(.3,.9,.4,1)'; barEl.style.width = `${result.finalPct}%`;
+    }
+    await _dpwSleep(450);
+    if (statsEl && result.statsOld && result.statsNew) {
+      const STAT_ICONS = { atk: '✨', def: '🌹', spd: '🦢', hp: '💗' };
+      const STAT_NAMES = { atk: 'Charisme', def: 'Prestance', spd: 'Grâce', hp: 'Endurance' };
+      statsEl.innerHTML = Object.keys(STAT_ICONS).map(key => {
+        const before = Math.round(result.statsOld[key] || 0), after = Math.round(result.statsNew[key] || 0);
+        if (after === before) return '';
+        return `<div class="dpw-lvlup-stat-row"><span>${STAT_ICONS[key]}</span><span class="dpw-lvlup-stat-label">${STAT_NAMES[key]}</span><span class="dpw-lvlup-stat-before">${before}</span><span>→</span><span class="dpw-lvlup-stat-after">${after}</span></div>`;
+      }).join('');
+    }
+    await _dpwSleep(1500);
+    overlay.classList.remove('show');
+    await _dpwSleep(350);
+    overlay.remove();
+  }
+
+  /**
+   * Joue, À L'INTÉRIEUR DU CLONE agrandi par le zoom, le remplissage de l'anneau de 0% à 100%
+   * (le palier franchi), puis fait apparaître le nouveau numéro de palier — bien visible en
+   * grand, plutôt que déjà rempli dans la petite case avant le zoom.
+   */
+  async function _dpwPlayHouseTierInClone(clone, h) {
+    const ring = clone.querySelector('.dpw-ring');
+    const tierEl = clone.querySelector('.dpw-ring-tier');
+    if (ring) ring.style.setProperty('--pct', 100);
+    await _dpwSleep(650);
+    if (tierEl) {
+      tierEl.textContent = h.tierAfter;
+      tierEl.classList.remove('pop'); void tierEl.offsetWidth; tierEl.classList.add('pop');
+    }
+  }
+
+  /** Anneau de progression d'une Maison (quadrant Maisons) — même langage visuel que la galerie
+   *  dédiée (écran Affinités), mais compact pour tenir à plusieurs par écran (jusqu'à 11). */
+  function _dpwHouseRingHtml(h, initialPct = null) {
+    const pct = initialPct ?? Math.round(((h.xp - h.prevTierXp) / Math.max(1, h.nextTierXp - h.prevTierXp)) * 100);
+    const leveledUp = h.tierEvents.length > 0;
+    // Si un palier est franchi, affiche encore l'ANCIEN numéro — le nouveau n'apparaît qu'une
+    // fois l'anneau rempli, pendant le zoom (cf. _dpwPlayHouseTierInClone).
+    const displayedTier = leveledUp ? h.tierBefore : h.tierAfter;
+    return `
+      <div class="dpw-ring-card ${leveledUp ? 'leveled-up' : ''}" id="dpw-house-${h.house.id}" style="--rc:${h.house.color}">
+        <div class="dpw-ring" style="--pct:${pct}">
+          <div class="dpw-ring-inner dpw-ring-tier">${displayedTier}</div>
+        </div>
+        <div class="dpw-ring-name">${h.house.name}</div>
+        <div class="dpw-ring-sub">+${h.xpGained} XP${leveledUp ? ' · Palier ! 🎉' : ''}</div>
+      </div>`;
+  }
+
+  /** Anneau de progression d'une lignée (quadrant Affinité) — portrait mystère tant qu'inconnue,
+   *  révélé si l'affinité vient d'atteindre 100%. */
+  function _dpwAffinityRingHtml(lineageId, g, rd, startPercent, baseCharNow) {
+    const known = startPercent > 0 && baseCharNow;
+    return `
+      <div class="dpw-ring-card" id="dpw-aff-${lineageId}" style="--rc:${rd.color}">
+        <div class="dpw-ring" style="--pct:${startPercent}" id="dpw-aff-ring-${lineageId}">
+          <div class="dpw-ring-portrait" id="dpw-aff-portrait-${lineageId}">
+            ${known ? _combatPortraitImgHtml(baseCharNow) : '<div class="dpw-ring-mystery">?</div>'}
+          </div>
+        </div>
+        <div class="dpw-ring-name" id="dpw-aff-name-${lineageId}">${known ? baseCharNow.name : '???'}</div>
+        <div class="dpw-ring-sub" id="dpw-aff-pct-${lineageId}">${startPercent}%</div>
+      </div>`;
+  }
+
+  /** Anime UNE lignée d'affinité (appelée en parallèle pour toutes les lignées touchées ce Défilé). */
+  /**
+   * Anime UNE lignée d'affinité (remplissage + éventuels coups de cœur + révélation du mystère) —
+   * joué DANS LE CLONE agrandi par le zoom (scopeEl), donc toujours sélectionné par CLASSE et
+   * jamais par ID (le clone partage les mêmes ID que l'original, encore présent derrière
+   * l'overlay). Ne gère PAS la Sublimation : rendue à l'appelant via la valeur `unlocked`, pour
+   * être jouée après la fermeture du zoom (jamais deux scènes plein écran superposées).
+   */
+  async function _dpwAnimateAffinityRing(lineageId, g) {
+    let unlocked = null;
+    let revealed = CWGameState.getAffinityPercent(lineageId) > 0; // déjà connue avant ce Défilé ?
+    for (let i = 0; i < g.occurrences; i++) {
+      if (!_dpwRoot) return { unlocked };
+      const res = CWGameState.registerAffinityGain(g.evolutionLine, g.rarity, g.evolutionStage);
+      if (!res) break;
+      if (res.unlocked) unlocked = res.unlocked;
+      const ring = document.getElementById(`dpw-aff-ring-${lineageId}`);
+      const pctEl = document.getElementById(`dpw-aff-pct-${lineageId}`);
+      if (ring) ring.style.setProperty('--pct', Math.min(100, res.current));
+      if (pctEl) pctEl.textContent = `${res.current}%`;
+      // Dès que l'affinité dépasse 0% pour la première fois, le mystère se lève — inutile
+      // d'attendre les 100% (qui ne signifient de toute façon qu'un palier de Sublimation ici).
+      if (!revealed && res.current > 0) {
+        revealed = true;
+        const baseChar = CWGameState.get().characters.find(c => c.evolutionLine === lineageId && c.evolutionStage === 0);
+        const portraitEl = document.getElementById(`dpw-aff-portrait-${lineageId}`);
+        const nameEl = document.getElementById(`dpw-aff-name-${lineageId}`);
+        if (portraitEl && baseChar) portraitEl.innerHTML = _combatPortraitImgHtml(baseChar);
+        if (nameEl && baseChar) nameEl.textContent = baseChar.name;
+      }
+      if (res.crit) {
+        _dpbxBurst(`dpw-aff-${lineageId}`, 'rose', { count: 22, speed: 200, life: 0.8 });
+        _showToast(`💘 Coup de cœur avec ${g.enemyName} !`, 'success');
+      } else {
+        _dpbxBurst(`dpw-aff-${lineageId}`, 'rose', { count: 6, speed: 90, life: 0.6 });
+      }
+      await _dpwSleep(320);
+    }
+    return { unlocked };
+  }
+
+  /** Révèle la lignée (portrait + nom) sur la carte D'ORIGINE (dans la grille, pas le clone déjà
+   *  disparu) une fois le zoom refermé, et enchaîne sur la Sublimation si déjà possédée. */
+  async function _dpwFinishAffinityUnlock(lineageId, g, unlocked) {
+    if (!unlocked) return;
+    const baseChar = CWGameState.get().characters.find(c => c.evolutionLine === lineageId && c.evolutionStage === 0);
+    const portraitEl = document.getElementById(`dpw-aff-portrait-${lineageId}`);
+    const nameEl = document.getElementById(`dpw-aff-name-${lineageId}`);
+    const pctEl = document.getElementById(`dpw-aff-pct-${lineageId}`);
+    const ring = document.getElementById(`dpw-aff-ring-${lineageId}`);
+    if (ring) ring.style.setProperty('--pct', 100);
+    if (pctEl) pctEl.textContent = '100%';
+    if (portraitEl && baseChar) portraitEl.innerHTML = _combatPortraitImgHtml(baseChar);
+    if (nameEl && baseChar) nameEl.textContent = baseChar.name;
+    _dpbxBurst(`dpw-aff-${lineageId}`, 'gold', { count: 26, speed: 220 });
+    const cc = _dpbxCenter(`dpw-aff-${lineageId}`);
+    if (cc) CWDefileStage.ring(cc.x, cc.y, { pal: 'gold', size: 120 });
+    if (unlocked.isNew) {
+      _showToast(`✨ L'affinité avec ${g.enemyName} a atteint 100% — elle rejoint ta collection !`, 'success');
+    } else if (baseChar && unlocked.instance) {
+      const afterCount = unlocked.instance.awakening || 0;
+      await _powPlaySublimation(baseChar, Math.max(0, afterCount - 1), afterCount, { level: unlocked.instance.level });
+      if (!_dpwRoot) return;
+    }
+  }
+
+function _dpfwCardHtml(r, startPct) {
+    const def = CWGameState.getCharDef(r.charId);
+    return `
+      <div class="dpw-card" id="dpfw-card-${r.instanceId}">
+        <div class="dpw-card-portrait">${def ? _combatPortraitImgHtml(def) : ''}</div>
+        <div class="dpw-card-body">
+          <div class="dpw-card-head">
+            <span class="dpw-card-name">${r.name}</span>
+            <span class="dpw-card-level" id="dpfw-level-${r.instanceId}">Niv. ${r.startLevel}</span>
+          </div>
+          <div class="dpw-bar-track"><div class="dpw-bar-fill" id="dpfw-bar-${r.instanceId}" style="width:${startPct}%"></div></div>
+          <div class="dpw-card-foot">
+            <span class="dpw-card-gain">+${r.xpGained} XP</span>
+            <span class="dpw-card-stats" id="dpfw-stats-${r.instanceId}"></span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function _renderFashionWeekRewardsStage(el) {
+    if (!_fwPendingRewardData) { showScreen('fashion-week-day'); return; }
+    _dpFullscreenTeardownAll();
+    const { outcome, won, isBoss } = _fwPendingRewardData;
+    const state = CWGameState.get();
+    const cfg = state.config.fashionWeek || CWGameDatabase.DEFAULT_CONFIG.fashionWeek;
+    const formCost = won ? (cfg.teamFormWinCost ?? 12) : cfg.teamFormDefileLossPenalty;
+    const title = won ? (isBoss ? 'Boss remporté !' : 'Défilé remporté !') : (isBoss ? 'Défaite face au Boss…' : 'Défilé perdu…');
+    el.innerHTML = '';
+
+    const root = document.createElement('div');
+    root.id = 'dpw-root'; root.className = `dpw ${won ? 'win' : 'lose'}`;
+    root.innerHTML = `
+      ${_dprBgHtml().replace(/dpr-fx/g, 'dpw-fx')}
+      <div class="dpw-ui">
+        <div class="dpw-banner"><div class="dpw-kicker">${won ? 'Victoire' : 'Défaite'}</div><h1 class="dpw-title">${title}</h1></div>
+        <div class="dpw-scroll" id="dpw-scroll">
+          <div class="dpw-section" id="dpw-xp-section">
+            <div class="dpw-section-title">✨ Expérience</div>
+            <div id="dpfw-xp-list"></div>
+          </div>
+          <div class="dpw-currency" id="dpw-currency" style="display:none"></div>
+        </div>
+        <button class="dpw-cta" id="dpfw-done" style="display:none;">Continuer</button>
+      </div>`;
+    document.body.appendChild(root);
+    _dpwRoot = root;
+    CWDefileStage.mount(root.querySelector('#dpw-fx'), root.querySelector('#dpw-fx-back'));
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('show')));
+
+    document.getElementById('dpfw-done').addEventListener('click', () => {
+      _dpFullscreenTeardownAll();
+      _fwPendingRewardData = null;
+      if (outcome.gameOver) { showScreen('fashion-week-gala'); return; }
+      const freshRun = CWGameState.get().player.fashionWeekRun;
+      if (won && freshRun?.pendingBossBuffChoice) { _fwShowBossBuffChoice(); return; }
+      showScreen('fashion-week-day');
+    });
+
+    _dpfwRunSequence(outcome, won, formCost, cfg, state);
+  }
+
+  async function _dpfwRunSequence(outcome, won, formCost, cfg, state) {
+    await _dpwSleep(600);
+
+    const xpList = document.getElementById('dpfw-xp-list');
+    for (const r of outcome.memberResults) {
+      if (!_dpwRoot) return;
+      const startNeeded = CWGameDatabase.xpForLevel(r.startLevel + 1, state.config.level);
+      const startPct = Math.min(100, (r.startXp / startNeeded) * 100);
+      const card = document.createElement('div');
+      card.innerHTML = _dpfwCardHtml(r, startPct);
+      xpList.appendChild(card.firstElementChild);
+      await _dpwSleep(200);
+      await _dpfwAnimateMemberXp(r, state.config.level);
+      await _dpwSleep(250);
+    }
+    if (!_dpwRoot) return;
+
+    // Coût en Forme d'équipe : petite ligne discrète, dans le ton du résultat
+    const formLine = document.createElement('div');
+    formLine.className = 'dpw-section-title';
+    formLine.style.marginTop = '4px';
+    formLine.textContent = `💔 -${formCost} Forme d'équipe`;
+    document.getElementById('dpw-scroll').insertBefore(formLine, document.getElementById('dpw-currency'));
+
+    CWAudioSystem.playSfx(won ? CWAudioSystem.SFX_KEYS.defileVictory : CWAudioSystem.SFX_KEYS.defileRoundLose);
+
+    if (won && outcome.ticketsGained > 0) {
+      const cur = document.getElementById('dpw-currency');
+      cur.innerHTML = `<div class="dpw-coin gold"><span class="dpw-coin-icon">${cfg.currencyIcon}</span><span class="dpw-coin-value" id="dpfw-tickets-val">0</span><span class="dpw-coin-suffix">${cfg.currencyName}</span></div>`;
+      cur.style.display = ''; cur.classList.add('show');
+      _dpbxBurst('dpw-currency', 'gold', { count: 26, speed: 220 });
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) CWDefileStage.rain({ count: 30, pal: 'gold' });
+      _dprCount('dpfw-tickets-val', outcome.ticketsGained);
+      await _dpwSleep(900);
+    }
+
+    if (!_dpwRoot) return;
+    document.getElementById('dpfw-done').style.display = '';
+    document.getElementById('dpw-scroll').scrollTo({ top: document.getElementById('dpw-scroll').scrollHeight, behavior: 'smooth' });
+  }
+
+  /** Comme _fwAnimateMemberXp, mais dessine dans les éléments .dpfw-* et déclenche des éclats de particules */
+  async function _dpfwAnimateMemberXp(r, levelCfg) {
+    const barEl = document.getElementById(`dpfw-bar-${r.instanceId}`);
+    const levelEl = document.getElementById(`dpfw-level-${r.instanceId}`);
+    const statsEl = document.getElementById(`dpfw-stats-${r.instanceId}`);
+    if (!barEl) return;
+    _dpbxBurst(`dpfw-card-${r.instanceId}`, 'gold', { count: 10, speed: 120, life: 0.7 });
+
+    let level = r.startLevel;
+    for (let i = 0; i < r.levelsGained; i++) {
+      barEl.style.width = '100%';
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
+      _dpbxBurst(`dpfw-card-${r.instanceId}`, 'gold', { count: 24, speed: 220 });
+      await _dpwSleep(600);
+      level++;
+      levelEl.textContent = `Niv. ${level}`;
+      levelEl.classList.remove('pop'); void levelEl.offsetWidth; levelEl.classList.add('pop');
+      barEl.style.transition = 'none'; barEl.style.width = '0%'; void barEl.offsetWidth;
+      barEl.style.transition = 'width 650ms ease';
+      await _dpwSleep(150);
+    }
+    const finalNeeded = CWGameDatabase.xpForLevel(level + 1, levelCfg);
+    barEl.style.width = `${Math.min(100, (r.endXp / finalNeeded) * 100)}%`;
+    await _dpwSleep(600);
+
+    if (statsEl && r.levelsGained > 0) {
+      const STAT_ICONS = { atk: '✨', def: '🌹', spd: '🕊️', hp: '💗' };
+      const STAT_NAMES = { atk: 'Charisme', def: 'Prestance', spd: 'Grâce', hp: 'Endurance' };
+      const rows = Object.keys(STAT_ICONS).map(key => {
+        const before = Math.round(r.statsBefore[key] || 0), after = Math.round(r.statsAfter[key] || 0);
+        return after === before ? '' : `<div class="dpw-stat-row">${STAT_ICONS[key]} ${STAT_NAMES[key]} ${before} → <strong>${after}</strong></div>`;
+      }).join('');
+      statsEl.innerHTML = rows;
+    }
+  }
+
+  // ═══ GRAND CASTING — SALLE DES VENTES EN PLEIN ÉCRAN (≥ 900px) ═══════════════════════════════════
+  // Réutilise le décor et les utilitaires déjà en place pour le Défilé (CWDefileStage, _dpbxBurst,
+  // _dprCount, _dpwSleep) : même univers visuel, ambiance réchauffée pour une salle des ventes.
+  let _dcBusy = false; // un seul tour d'enchère à la fois — protège aussi contre le double-clic
+
+  function _dcTeardown() {
+    if (typeof CWDefileStage !== 'undefined' && CWDefileStage.isMounted()) CWDefileStage.unmount();
+    document.getElementById('dc-root')?.remove();
+    _dcRoot = null;
+    _dcBusy = false;
+  }
+
+  function _dcBgHtml() {
+    return `
+      <div class="dpbx-bg dc-warm">
+        <div class="dpbx-aurora a1"></div><div class="dpbx-aurora a2"></div>
+        <div class="dpbx-moon"></div><div class="dpbx-rays"></div><div class="dpbx-floor"></div>
+        <div class="dc-curtain left"></div><div class="dc-curtain right"></div>
+      </div>
+      <canvas class="dpbx-fx back" id="dc-fx-back"></canvas>
+      <canvas class="dpbx-fx" id="dc-fx"></canvas>`;
+  }
+
+  function _dcRivalLogeHtml(rival, casting, activeCandidateId) {
+    const inactive = !(casting.candidates.find(c => c.id === activeCandidateId)?.activeRivals || []).includes(rival.id)
+      && casting.candidates.find(c => c.id === activeCandidateId)?.status === 'active';
+    const interest = activeCandidateId ? CWGameState.getCastingRivalInterest(rival.id, activeCandidateId) : null;
+    const INTEREST_LABEL = { low: 'Intérêt faible', medium: 'Intérêt modéré', high: 'Intérêt élevé', 'very-high': 'Très intéressée' };
+    return `
+      <div class="dc-loge ${inactive ? 'dropped' : ''}" id="dc-loge-${rival.id}" style="--rc:${rival.color};--rc-rgb:${_hexToRgb(rival.color)}">
+        <div class="dc-loge-icon">${rival.icon}</div>
+        <div class="dc-loge-name">${rival.name}</div>
+        <div class="dc-loge-tagline">${rival.tagline}</div>
+        ${interest ? `<div class="dc-loge-interest dc-interest-${interest}">${INTEREST_LABEL[interest]}</div>` : '<div class="dc-loge-interest"></div>'}
+        <div class="dc-loge-paddle" id="dc-paddle-${rival.id}">✋</div>
+      </div>`;
+  }
+
+  /** Découpe la file de candidates en deux moitiés (gauche/droite) — JAMAIS en bas de l'écran,
+   *  pour ne plus jamais chevaucher les boutons Enchérir/Se retirer du stage central, même
+   *  lorsque le portrait de la candidate en vedette est grand. */
+  function _dcLineupHalvesHtml(casting) {
+    const mid = Math.ceil(casting.candidates.length / 2);
+    const left = casting.candidates.slice(0, mid).map((c, i) => _dcLineupChipHtml(c, casting, i)).join('');
+    const right = casting.candidates.slice(mid).map((c, i) => _dcLineupChipHtml(c, casting, i + mid)).join('');
+    return { left, right };
+  }
+  function _dcRefreshLineup(casting) {
+    const { left, right } = _dcLineupHalvesHtml(casting);
+    const leftEl = document.getElementById('dc-lineup-left'), rightEl = document.getElementById('dc-lineup-right');
+    if (leftEl) leftEl.innerHTML = left;
+    if (rightEl) rightEl.innerHTML = right;
+  }
+
+  function _dcLineupChipHtml(c, casting, index) {
+    const isActive = index === (casting.activeIndex ?? 0);
+    if (index > (casting.activeIndex ?? 0)) {
+      return `<div class="dc-lineup-chip locked"><div class="dc-lineup-silhouette">?</div></div>`;
+    }
+    const def = CWGameState.getCharDef(c.charId);
+    const rd = CWGameDatabase.RARITIES[c.rarity] || {};
+    const resolved = c.status !== 'active';
+    return `
+      <div class="dc-lineup-chip ${isActive ? 'active' : ''} ${resolved ? 'resolved-' + (c.status === 'won_player' ? 'won' : 'lost') : ''}" style="--rc:${rd.color}">
+        <div class="dc-lineup-portrait">${def ? _combatPortraitImgHtml(def) : ''}</div>
+        ${resolved ? `<div class="dc-lineup-badge">${c.status === 'won_player' ? '✔' : '✖'}</div>` : ''}
+        ${c.isOwnedLineage ? `<div class="dc-lineup-sublim">✨</div>` : ''}
+      </div>`;
+  }
+
+  function _dcTensionTier(candidate) {
+    const ratio = candidate.currentBid / Math.max(1, candidate.basePrice);
+    if (ratio >= 2.6) return 'critical';
+    if (ratio >= 1.6) return 'tense';
+    return 'calm';
+  }
+
+  function _dcStageHtml(c, casting, state) {
+    const def = CWGameState.getCharDef(c.charId);
+    const rd = CWGameDatabase.RARITIES[c.rarity] || {};
+    const cfg = state.config.combat;
+    const conviction = CWGameState.getCastingConvictionBonus(c.charId);
+    const baseIncrementPct = cfg.castingBidIncrement ?? 10;
+    const effectiveIncrementPct = baseIncrementPct * (1 - conviction / 100);
+    const nextBidPreview = Math.ceil(c.currentBid * (1 + effectiveIncrementPct / 100));
+    const leaderName = c.currentLeader === 'player' ? 'Toi'
+      : c.currentLeader ? (casting.rivals.find(r => r.id === c.currentLeader)?.name || '—')
+      : 'Personne encore';
+    const resolved = c.status !== 'active';
+    const inst = c.isOwnedLineage ? state.player.collection.find(i => CWGameState.getCharDef(i.charId)?.evolutionLine === def?.evolutionLine) : null;
+    return `
+      <div class="dc-candidate-tag ${c.isOwnedLineage ? 'sublim' : 'new'}">
+        ${c.isOwnedLineage ? `✨ Opportunité de Sublimation${inst ? ` — actuellement ×${inst.awakening || 0}` : ''}` : '🆕 Nouvelle recrue'}
+      </div>
+      <div class="dc-stage-portrait-wrap">
+        <div class="dc-stage-aura" style="--rc:${rd.color}"></div>
+        <div class="dc-stage-portrait">${def ? _detailPortraitImgHtml(def) : ''}</div>
+        <div class="dc-stage-rarity" style="background:${rd.color}">${rd.name}</div>
+      </div>
+      <div class="dc-stage-name">${def?.name || '?'}</div>
+      <div class="dc-stage-priceblock ${resolved ? 'resolved' : _dcTensionTier(c)}" id="dc-priceblock">
+        <div class="dc-stage-price-label">Enchère actuelle</div>
+        <div class="dc-stage-price" id="dc-price-value">${c.currentBid.toLocaleString('fr-FR')}</div>
+        <div class="dc-stage-leader">meneuse : <span id="dc-leader-value">${leaderName}</span></div>
+      </div>
+      ${conviction > 0 ? `<div class="dc-conviction">💞 Bonus de conviction — l'enchère ne monte que de ${effectiveIncrementPct.toFixed(1)}% au lieu de ${baseIncrementPct}%</div>` : ''}
+      ${resolved ? `<div class="dc-stage-result ${c.status === 'won_player' ? 'is-won' : 'is-lost'}" id="dc-stage-result"></div>` : `
+        <div class="dc-stage-actions">
+          <button class="dc-bid-btn" id="dc-bid-btn">Enchérir <strong>${nextBidPreview.toLocaleString('fr-FR')}</strong> <span class="dc-bid-icon">🎬</span></button>
+          <button class="dc-pass-btn" id="dc-pass-btn">Se retirer</button>
+        </div>
+      `}`;
+  }
+
+  function _dcFullHtml(casting, state) {
+    const activeCandidate = casting.candidates[casting.activeIndex ?? 0];
+    const { left: lineupLeft, right: lineupRight } = _dcLineupHalvesHtml(casting);
+    return `
+      ${_dcBgHtml()}
+      <div class="dc-ui">
+        <div class="dc-header">
+          <div class="dc-title-block">
+            <div class="dc-kicker">Salle des ventes</div>
+            <h1 class="dc-title">Grand Casting</h1>
+          </div>
+          <div class="dc-rep-jewel">
+            <span class="dc-rep-icon">🎬</span>
+            <span class="dc-rep-value" id="dc-rep-value">${(state.player.reputation || 0).toLocaleString('fr-FR')}</span>
+            <span class="dc-rep-label">Réputation</span>
+          </div>
+        </div>
+        <div class="dc-stage-row" id="dc-stage-row">
+          <div class="dc-loge-col" id="dc-loge-col-left">
+            ${casting.rivals.slice(0, 2).map(r => _dcRivalLogeHtml(r, casting, activeCandidate?.id)).join('')}
+            <div class="dc-lineup dc-lineup-left" id="dc-lineup-left">${lineupLeft}</div>
+          </div>
+          <div class="dc-stage" id="dc-stage">
+            ${activeCandidate ? _dcStageHtml(activeCandidate, casting, state) : ''}
+          </div>
+          <div class="dc-loge-col" id="dc-loge-col-right">
+            ${casting.rivals.slice(2, 4).map(r => _dcRivalLogeHtml(r, casting, activeCandidate?.id)).join('')}
+            <div class="dc-lineup dc-lineup-right" id="dc-lineup-right">${lineupRight}</div>
+          </div>
+        </div>
+        <div class="dc-chronicle" id="dc-chronicle"></div>
+      </div>
+      <div class="dc-gavel-overlay" id="dc-gavel-overlay"></div>`;
+  }
+
+  function _renderCastingStage(el) {
+    const state = CWGameState.get();
+    const casting = state.player.currentCasting;
+    _dpFullscreenTeardownAll();
+    el.innerHTML = '';
+
+    if (!casting) {
+      const root = document.createElement('div');
+      root.id = 'dc-root'; root.className = 'dc dc-empty';
+      root.innerHTML = `
+        ${_dcBgHtml()}
+        <div class="dc-ui dc-empty-ui">
+          <div class="dc-kicker">Salle des ventes</div>
+          <h1 class="dc-title">Grand Casting</h1>
+          <p class="dc-empty-msg">Aucun Casting ouvert pour l'instant — continue à enchaîner les Défilés pour faire grimper ta Réputation et ta notoriété.</p>
+          <button class="dc-bid-btn" id="dc-debug-force" style="max-width:420px;">✨ [TEST] +10 000 Réputation et ouvrir un Casting</button>
+        </div>`;
+      document.body.appendChild(root);
+      _dcRoot = root;
+      CWDefileStage.mount(root.querySelector('#dc-fx'), root.querySelector('#dc-fx-back'));
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('show')));
+      document.getElementById('dc-debug-force')?.addEventListener('click', () => {
+        CWGameState.debugForceCasting();
+        _renderCastingStage(el);
+      });
+      return;
+    }
+
+    const root = document.createElement('div');
+    root.id = 'dc-root'; root.className = 'dc';
+    root.innerHTML = _dcFullHtml(casting, state);
+    document.body.appendChild(root);
+    _dcRoot = root;
+    CWDefileStage.mount(root.querySelector('#dc-fx'), root.querySelector('#dc-fx-back'));
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('show')));
+
+    _dcBindStageEvents();
+  }
+
+  function _dcBindStageEvents() {
+    document.getElementById('dc-bid-btn')?.addEventListener('click', () => _dcHandleBid(true));
+    document.getElementById('dc-pass-btn')?.addEventListener('click', () => _dcHandleBid(false));
+  }
+
+  function _dcChronicle(text) {
+    const log = _dx('dc-chronicle');
+    const line = document.createElement('div');
+    line.className = 'dc-chron-line'; line.textContent = text;
+    log.appendChild(line);
+    while (log.children.length > 6) log.removeChild(log.firstChild);
+  }
+
+  /** Élément de la scène par id — un élément factice si la scène a déjà été fermée (jamais de plantage) */
+  function _dx(id) { return document.getElementById(id) || document.createElement('div'); }
+
+  async function _dcHandleBid(playerBids) {
+    if (_dcBusy || !_dcRoot) return;
+    _dcBusy = true;
+    const btnBid = document.getElementById('dc-bid-btn'), btnPass = document.getElementById('dc-pass-btn');
+    if (btnBid) btnBid.disabled = true; if (btnPass) btnPass.disabled = true;
+
+    const casting = CWGameState.get().player.currentCasting;
+    const candidate = casting.candidates[casting.activeIndex ?? 0];
+    const result = CWGameState.placeCastingBid(candidate.id, playerBids);
+    if (!result) { _dcBusy = false; return; }
+    if (result.error === 'insufficient') {
+      _showToast('⚠️ Réputation insuffisante pour cette enchère.', 'error');
+      if (btnBid) btnBid.disabled = false; if (btnPass) btnPass.disabled = false;
+      _dcBusy = false;
+      return;
+    }
+
+    const playerEvt = result.log.find(e => e.type === 'player_bid' || e.type === 'player_pass');
+    if (playerEvt?.type === 'player_bid') {
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileScoreTick);
+      await _dcGavelTap();
+      await _dcUpdatePrice(playerEvt.bid, 'Toi');
+      _dcChronicle(`Toi — ${playerEvt.bid.toLocaleString('fr-FR')} 🎬`);
+      await _dpwSleep(400);
+    } else if (playerEvt?.type === 'player_pass') {
+      _dcChronicle('Tu te retires de cette enchère.');
+      await _dpwSleep(350);
+    }
+    if (!_dcRoot) return;
+
+    for (const evt of result.log) {
+      if (!_dcRoot) return;
+      if (evt.type === 'rival_raises') {
+        await _dcRivalPaddle(evt.name, true);
+        CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileTypeGood);
+        await _dcUpdatePrice(evt.bid, evt.name);
+        _dcChronicle(`${evt.name} — ${evt.bid.toLocaleString('fr-FR')} 🎬`);
+        await _dpwSleep(380);
+      } else if (evt.type === 'rival_drops') {
+        await _dcRivalPaddle(evt.name, false);
+        CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileTypeBad);
+        _dcChronicle(`${evt.name} se retire…`);
+        _dcFadeLoge(evt.name);
+        await _dpwSleep(380);
+      }
+    }
+    if (!_dcRoot) return;
+
+    if (candidate.status !== 'active') {
+      await _dcResolveCandidate(candidate, casting, result.unlocked);
+    } else {
+      if (btnBid) btnBid.disabled = false; if (btnPass) btnPass.disabled = false;
+    }
+    _dcBusy = false;
+  }
+
+  /** Petit coup de marteau : choc + flash discret sur le bloc de prix */
+  function _dcGavelTap() {
+    return new Promise(resolve => {
+      const el = _dx('dc-priceblock');
+      el.classList.add('dc-gavel-hit');
+      setTimeout(() => { el.classList.remove('dc-gavel-hit'); resolve(); }, 300);
+    });
+  }
+
+  /** Anime le prix affiché jusqu'à la nouvelle valeur, met à jour la meneuse et le ton de tension */
+  function _dcUpdatePrice(target, leaderName) {
+    return new Promise(resolve => {
+      const priceEl = document.getElementById('dc-price-value');
+      const leaderEl = document.getElementById('dc-leader-value');
+      const blockEl = _dx('dc-priceblock');
+      if (!priceEl) { resolve(); return; }
+      const from = parseInt(priceEl.textContent.replace(/\D/g, ''), 10) || 0;
+      const duration = 420, start = performance.now();
+      priceEl.classList.add('dc-price-pulse');
+      (function step(now) {
+        const t = Math.min(1, (now - start) / duration), eased = 1 - Math.pow(1 - t, 2);
+        priceEl.textContent = Math.round(from + (target - from) * eased).toLocaleString('fr-FR');
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          priceEl.textContent = target.toLocaleString('fr-FR');
+          priceEl.classList.remove('dc-price-pulse');
+          if (leaderEl) leaderEl.textContent = leaderName;
+          const casting = CWGameState.get().player.currentCasting;
+          const candidate = casting?.candidates[casting.activeIndex ?? 0];
+          if (candidate && blockEl) {
+            blockEl.classList.remove('calm', 'tense', 'critical');
+            blockEl.classList.add(_dcTensionTier(candidate));
+          }
+          if (candidate) _dcRefreshBidButton(candidate);
+          resolve();
+        }
+      })(start);
+    });
+  }
+
+  /** Remet à jour le montant affiché sur le bouton "Enchérir X" après chaque tour (sinon il reste
+   *  figé sur l'aperçu du tout premier tour, bien en-dessous de l'enchère réelle en cours). */
+  function _dcRefreshBidButton(candidate) {
+    const btn = document.getElementById('dc-bid-btn');
+    if (!btn || candidate.status !== 'active') return;
+    const state = CWGameState.get();
+    const conviction = CWGameState.getCastingConvictionBonus(candidate.charId);
+    const baseIncrementPct = state.config.combat.castingBidIncrement ?? 10;
+    const effectiveIncrementPct = baseIncrementPct * (1 - conviction / 100);
+    const nextBidPreview = Math.ceil(candidate.currentBid * (1 + effectiveIncrementPct / 100));
+    const strong = btn.querySelector('strong');
+    if (strong) strong.textContent = nextBidPreview.toLocaleString('fr-FR');
+  }
+
+  /** Une rivale lève (ou baisse) sa palette, visible un court instant */
+  function _dcRivalPaddle(rivalName, raises) {
+    return new Promise(resolve => {
+      const casting = CWGameState.get().player.currentCasting;
+      const rival = casting?.rivals.find(r => r.name === rivalName);
+      const paddle = rival ? document.getElementById(`dc-paddle-${rival.id}`) : null;
+      const loge = rival ? document.getElementById(`dc-loge-${rival.id}`) : null;
+      if (!paddle || !loge) { resolve(); return; }
+      loge.classList.add(raises ? 'dc-loge-raises' : 'dc-loge-drops');
+      if (raises && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const r = loge.getBoundingClientRect();
+        CWDefileStage.burst(r.left + r.width / 2, r.top + 20, { pal: 'gold', count: 12, speed: 130, life: 0.6 });
+      }
+      setTimeout(() => { loge.classList.remove('dc-loge-raises', 'dc-loge-drops'); resolve(); }, 500);
+    });
+  }
+
+  function _dcFadeLoge(rivalName) {
+    const casting = CWGameState.get().player.currentCasting;
+    const rival = casting?.rivals.find(r => r.name === rivalName);
+    const loge = rival ? document.getElementById(`dc-loge-${rival.id}`) : null;
+    loge?.classList.add('dropped');
+  }
+
+  /** Dénouement d'une candidate : "une fois... deux fois... adjugé !", éclat, puis passe à la suivante */
+  async function _dcResolveCandidate(candidate, casting, unlocked = null) {
+    const won = candidate.status === 'won_player';
+    const overlay = _dx('dc-gavel-overlay');
+    const stageRect = _dx('dc-stage').getBoundingClientRect();
+    const cx = stageRect.left + stageRect.width / 2, cy = stageRect.top + stageRect.height / 2;
+
+    for (const beat of ['Une fois…', 'Deux fois…']) {
+      overlay.textContent = beat;
+      overlay.className = 'dc-gavel-overlay show';
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileScoreTick);
+      await _dpwSleep(650);
+      overlay.className = 'dc-gavel-overlay';
+      await _dpwSleep(180);
+    }
+    overlay.textContent = 'Adjugé !';
+    overlay.className = 'dc-gavel-overlay show final';
+    CWAudioSystem.playSfx(won ? CWAudioSystem.SFX_KEYS.defileVictory : CWAudioSystem.SFX_KEYS.defileDefeat);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      CWDefileStage.burst(cx, cy, { pal: won ? 'gold' : 'violet', count: won ? 46 : 22, speed: won ? 340 : 180, size: won ? 1.3 : 1 });
+      CWDefileStage.ring(cx, cy, { pal: won ? 'gold' : 'violet', size: 220, width: 6 });
+      if (won) CWDefileStage.rain({ count: 30, pal: 'gold' });
+    }
+    await _dpwSleep(900);
+    overlay.className = 'dc-gavel-overlay';
+
+    const def = CWGameState.getCharDef(candidate.charId);
+    const resultEl = document.getElementById('dc-stage-result');
+    if (resultEl) {
+      resultEl.textContent = won
+        ? (candidate.isOwnedLineage ? `✨ Sublimation réussie pour ${def?.name || 'elle'} !` : `🎉 ${def?.name || 'Elle'} rejoint ton agence !`)
+        : `Recrutée par ${casting.rivals.find(r => r.id === candidate.currentLeader)?.name || 'une agence rivale'}.`;
+    }
+    if (!won) {
+      _showToast('💔 Une agence rivale a remporté cette candidate.', 'error');
+    } else if (!(candidate.isOwnedLineage && unlocked?.instance)) {
+      _showToast(`🎉 ${def?.name || 'La candidate'} rejoint ton agence !`, 'success');
+    }
+    _dcChronicle(won ? `${def?.name || 'Elle'} — adjugée à toi !` : `${def?.name || 'Elle'} — perdue…`);
+
+    document.querySelectorAll('.dc-loge').forEach(l => l.classList.remove('dropped'));
+    _dcRefreshLineup(casting);
+
+    if (won && candidate.isOwnedLineage && unlocked?.instance && def) {
+      const afterCount = unlocked.instance.awakening || 0;
+      if (_dpbxEnabled()) {
+        await _powPlaySublimation(def, Math.max(0, afterCount - 1), afterCount, { level: unlocked.instance.level });
+        if (!_dcRoot) return;
+      } else {
+        _showToast(`✨ Sublimation +1 pour ${def.name} !`, 'success');
+      }
+    }
+
+    await _dpwSleep(won && candidate.isOwnedLineage ? 400 : 1400);
+    if (!_dcRoot) return;
+
+    const freshCasting = CWGameState.get().player.currentCasting;
+    if (!freshCasting) { await _dcShowSummary(casting); return; }
+
+    const stageEl = _dx('dc-stage');
+    stageEl.classList.add('dc-stage-exit');
+    await _dpwSleep(350);
+    const nextCandidate = freshCasting.candidates[freshCasting.activeIndex ?? 0];
+    stageEl.innerHTML = _dcStageHtml(nextCandidate, freshCasting, CWGameState.get());
+    stageEl.classList.remove('dc-stage-exit');
+    stageEl.classList.add('dc-stage-enter');
+    document.getElementById('dc-loge-col-left').innerHTML = freshCasting.rivals.slice(0, 2).map(r => _dcRivalLogeHtml(r, freshCasting, nextCandidate?.id)).join('');
+    document.getElementById('dc-loge-col-right').innerHTML = freshCasting.rivals.slice(2, 4).map(r => _dcRivalLogeHtml(r, freshCasting, nextCandidate?.id)).join('');
+    setTimeout(() => stageEl.classList.remove('dc-stage-enter'), 500);
+    _dcBindStageEvents();
+  }
+
+  /** Écran de bilan, une fois toutes les candidates traitées */
+  async function _dcShowSummary(lastCasting) {
+    const won = lastCasting.candidates.filter(c => c.status === 'won_player');
+    const lost = lastCasting.candidates.filter(c => c.status === 'won_rival');
+    const totalSpent = won.reduce((s, c) => s + (c.finalCost || 0), 0);
+    const sublimations = won.filter(c => c.isOwnedLineage).length;
+    const signings = won.length - sublimations;
+
+    const ui = document.querySelector('.dc-ui');
+    if (!ui) return;
+    ui.innerHTML = `
+      <div class="dc-summary">
+        <div class="dc-kicker">Le marteau se repose</div>
+        <h1 class="dc-title">Casting terminé</h1>
+        <div class="dc-summary-grid">
+          <div class="dc-summary-stat"><span class="dc-summary-num">${signings}</span><span>nouvelle${signings > 1 ? 's' : ''} signature${signings > 1 ? 's' : ''}</span></div>
+          <div class="dc-summary-stat"><span class="dc-summary-num">${sublimations}</span><span>Sublimation${sublimations > 1 ? 's' : ''}</span></div>
+          <div class="dc-summary-stat"><span class="dc-summary-num">${lost.length}</span><span>perdue${lost.length > 1 ? 's' : ''} face aux rivales</span></div>
+          <div class="dc-summary-stat"><span class="dc-summary-num">${totalSpent.toLocaleString('fr-FR')}</span><span>Réputation dépensée</span></div>
+        </div>
+        <button class="dc-bid-btn" id="dc-summary-done" style="max-width:340px;">Terminer</button>
+      </div>`;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && won.length) CWDefileStage.rain({ count: 34, pal: 'gold' });
+    document.getElementById('dc-summary-done')?.addEventListener('click', () => {
+      _dcTeardown();
+      showScreen('combat-select');
+    });
+  }
+
+  // ═══ ÉVOLUTION & SUBLIMATION — SCÈNES PLEIN ÉCRAN GRANDIOSES ═══════════════════════════════════
+  // Overlays indépendants (PAS gérés par _dpFullscreenTeardownAll) : ils doivent pouvoir apparaître
+  // PAR-DESSUS n'importe quel autre écran (y compris une scène de récompenses déjà en cours), la
+  // mettre en pause visuellement, puis se refermer pour la laisser continuer. Même moteur de
+  // particules (CWDefileStage) et même langage visuel doré que tout le reste du jeu.
+  let _powRoot = null;
+
+  function _powTeardown() {
+    if (typeof CWDefileStage !== 'undefined' && CWDefileStage.isMounted()) CWDefileStage.unmount();
+    document.getElementById('pow-root')?.remove();
+    _powRoot = null;
+  }
+
+  function _powBgHtml(idPrefix) {
+    return `
+      <div class="dpbx-bg dc-warm">
+        <div class="dpbx-aurora a1"></div><div class="dpbx-aurora a2"></div>
+        <div class="dpbx-moon"></div><div class="dpbx-rays"></div><div class="dpbx-floor"></div>
+      </div>
+      <canvas class="dpbx-fx back" id="${idPrefix}-fx-back"></canvas>
+      <canvas class="dpbx-fx" id="${idPrefix}-fx"></canvas>`;
+  }
+
+  /** Élément de la scène par id — un élément factice si elle a déjà été fermée (jamais de plantage) */
+  function _pw(id) { return document.getElementById(id) || document.createElement('div'); }
+
+  /** Anime un nombre affiché DE `from` VERS `to` (contrairement à _dprCount, qui part toujours de
+   *  zéro — inadapté ici : un petit gain de Sublimation semblerait passer par une chute avant de
+   *  remonter). Retourne une Promise résolue en fin d'animation. */
+  function _powCount(id, from, to) {
+    return new Promise(resolve => {
+      const el = document.getElementById(id);
+      if (!el) { resolve(); return; }
+      const t0 = performance.now(), dur = 900;
+      (function step(now) {
+        const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = Math.round(from + (to - from) * e).toLocaleString('fr-FR');
+        if (k < 1) requestAnimationFrame(step); else { el.textContent = to.toLocaleString('fr-FR'); resolve(); }
+      })(t0);
+    });
+  }
+
+  const POW_STAT_META = {
+    atk: { icon: '✨', label: 'Charisme' }, def: { icon: '🌹', label: 'Prestance' },
+    spd: { icon: '🕊️', label: 'Grâce' },   hp:  { icon: '💗', label: 'Endurance' },
+  };
+
+  // ─── ÉVOLUTION — « MÉTAMORPHOSE » ───────────────────────────────────────────────────────────────
+
+  /**
+   * Joue la scène de métamorphose plein écran pour UNE évolution (portrait qui change de forme).
+   * @param {object} prevDef   Définition du personnage AVANT évolution
+   * @param {object} nextDef   Définition du personnage APRÈS évolution
+   * @param {object|null} statsCtx  { level } du personnage concerné, pour un comparatif de stats
+   *   fidèle au jeu réel (sinon, comparatif basé sur les stats de base de chaque stade)
+   * @param {{index:number,total:number}|null} stepInfo
+   * @returns {Promise<void>} résolue à la fermeture (clic ou délai automatique)
+   */
+  function _powPlayEvolution(prevDef, nextDef, statsCtx = null, stepInfo = null) {
+    return new Promise(resolve => {
+      _powTeardown();
+      const state = CWGameState.get();
+      const prevRd = CWGameDatabase.RARITIES[prevDef.rarity] || {};
+      const nextRd = CWGameDatabase.RARITIES[nextDef.rarity] || {};
+      const level = statsCtx?.level ?? 1;
+      const awk = statsCtx?.awakening ?? 0;
+      const statsBefore = CWGameDatabase.computeStats(prevDef, level, awk, state.config.awakening, prevDef.rarity, state.config.level);
+      const statsAfter  = CWGameDatabase.computeStats(nextDef, level, awk, state.config.awakening, nextDef.rarity, state.config.level);
+
+      const root = document.createElement('div');
+      root.id = 'pow-root'; root.className = 'pow pow-evo';
+      root.innerHTML = `
+        ${_powBgHtml('pow')}
+        <div class="pow-ui">
+          ${stepInfo && stepInfo.total > 1 ? `<div class="pow-step">${stepInfo.index} / ${stepInfo.total}</div>` : ''}
+          <div class="pow-kicker">Métamorphose</div>
+          <div class="pow-portrait-wrap" id="pow-portrait-wrap">
+            <div class="pow-rune-ring" id="pow-rune-ring"></div>
+            <div class="pow-aura" id="pow-aura" style="--rc:${prevRd.color}"></div>
+            <div class="pow-portrait-frame" id="pow-portrait-frame">
+              <div class="pow-portrait-layer" id="pow-portrait-prev">${_detailPortraitImgHtml(prevDef)}</div>
+              <div class="pow-portrait-layer pow-hidden" id="pow-portrait-next">${_detailPortraitImgHtml(nextDef)}</div>
+              <div class="pow-silhouette" id="pow-silhouette"></div>
+            </div>
+          </div>
+          <div class="pow-name" id="pow-name">${prevDef.name}</div>
+          <div class="pow-rarity-badge" id="pow-rarity-badge" style="background:${prevRd.color}">
+            ${'★'.repeat(prevRd.stars || 1)} ${prevRd.name || ''}
+          </div>
+          <div class="pow-stats" id="pow-stats">
+            ${Object.keys(POW_STAT_META).map(k => `
+              <div class="pow-stat-row">
+                <span class="pow-stat-icon">${POW_STAT_META[k].icon}</span>
+                <span class="pow-stat-label">${POW_STAT_META[k].label}</span>
+                <span class="pow-stat-before" id="pow-stat-before-${k}">${Math.round(statsBefore[k] || 0)}</span>
+                <span class="pow-stat-arrow">→</span>
+                <span class="pow-stat-after" id="pow-stat-after-${k}">${Math.round(statsBefore[k] || 0)}</span>
+              </div>`).join('')}
+          </div>
+          <button class="pow-cta" id="pow-cta" style="display:none">✨ Continuer</button>
+        </div>`;
+      document.body.appendChild(root);
+      _powRoot = root;
+      CWDefileStage.mount(root.querySelector('#pow-fx'), root.querySelector('#pow-fx-back'));
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('show')));
+
+      document.getElementById('pow-cta').addEventListener('click', () => { _powTeardown(); resolve(); });
+      _powRunEvolutionSequence(prevRd, nextRd, statsBefore, statsAfter);
+    });
+  }
+
+  async function _powRunEvolutionSequence(prevRd, nextRd, statsBefore, statsAfter) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wrapRect = () => _pw('pow-portrait-wrap').getBoundingClientRect();
+
+    // Acte 1 — le cocon : silhouette + anneau runique qui monte en tension
+    await _dpwSleep(500);
+    if (!_powRoot) return;
+    _pw('pow-silhouette').classList.add('pow-silhouette-in');
+    _pw('pow-rune-ring').classList.add('pow-rune-spin');
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileTalent);
+    await _dpwSleep(1400);
+    if (!_powRoot) return;
+
+    // Acte 2 — rupture : flash, gerbe massive, tremblement
+    _pw('pow-portrait-wrap').classList.add('pow-shake');
+    const r1 = wrapRect();
+    if (!reduced) {
+      CWDefileStage.burst(r1.left + r1.width / 2, r1.top + r1.height / 2, { pal: 'gold', count: 60, speed: 420, size: 1.4 });
+      CWDefileStage.ring(r1.left + r1.width / 2, r1.top + r1.height / 2, { pal: 'gold', size: 260, width: 8 });
+    }
+    _pw('pow-root').classList.add('pow-flash');
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.defileVictory);
+    await _dpwSleep(260);
+    if (!_powRoot) return;
+    _pw('pow-root').classList.remove('pow-flash');
+    _pw('pow-portrait-wrap').classList.remove('pow-shake');
+
+    // Acte 3 — révélation : le nouveau portrait remplace l'ancien, halo change de teinte
+    _pw('pow-silhouette').classList.remove('pow-silhouette-in'); // sinon elle reste opaque et cache tout pour la suite
+    _pw('pow-portrait-prev').classList.add('pow-hidden');
+    _pw('pow-portrait-next').classList.remove('pow-hidden');
+    _pw('pow-portrait-next').classList.add('pow-reveal');
+    _pw('pow-aura').style.setProperty('--rc', nextRd.color || '#fbbf24');
+    _pw('pow-rune-ring').classList.remove('pow-rune-spin');
+    _pw('pow-rune-ring').classList.add('pow-rune-fade');
+    await _dpwSleep(900);
+    if (!_powRoot) return;
+
+    // Acte 4 — le sacre : nouveau palier de rareté, étoiles qui s'allument
+    _pw('pow-rarity-badge').style.background = nextRd.color || '#fbbf24';
+    _pw('pow-rarity-badge').innerHTML = `${'★'.repeat(nextRd.stars || 1)} ${nextRd.name || ''}`;
+    _pw('pow-rarity-badge').classList.add('pow-badge-in');
+    CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
+    await _dpwSleep(700);
+    if (!_powRoot) return;
+
+    // Acte 5 — les statistiques défilent de l'ancienne à la nouvelle valeur
+    _pw('pow-stats').classList.add('pow-stats-in');
+    const jobs = Object.keys(POW_STAT_META).map(k => _powCount(`pow-stat-after-${k}`, Math.round(statsBefore[k] || 0), Math.round(statsAfter[k] || 0)));
+    await Promise.all(jobs);
+    await _dpwSleep(300);
+    if (!_powRoot) return;
+
+    const btn = document.getElementById('pow-cta');
+    if (btn) { btn.style.display = ''; btn.classList.add('pow-cta-in'); }
+    if (!reduced) CWDefileStage.rain({ count: 24, pal: 'gold' });
+  }
+
+  // ─── SUBLIMATION — « ASCENSION » ────────────────────────────────────────────────────────────────
+
+  /**
+   * Joue la scène d'ascension plein écran pour une Sublimation (le personnage garde sa forme,
+   * mais gagne en puissance — un nouveau sceau s'allume, jusqu'au maximum).
+   * @param {object} def  Définition du personnage concerné (forme ACTUELLE, inchangée)
+   * @param {number} beforeCount  Nombre de Sublimations avant ce gain
+   * @param {number} afterCount   Nombre de Sublimations après ce gain
+   * @param {object|null} statsCtx  { level } pour le comparatif de stats
+   * @returns {Promise<void>}
+   */
+  function _powPlaySublimation(def, beforeCount, afterCount, statsCtx = null) {
+    return new Promise(resolve => {
+      _powTeardown();
+      const state = CWGameState.get();
+      const rd = CWGameDatabase.RARITIES[def.rarity] || {};
+      const maxLevel = state.config.awakening?.maxLevel ?? 12;
+      const level = statsCtx?.level ?? 1;
+      const statsBefore = CWGameDatabase.computeStats(def, level, beforeCount, state.config.awakening, def.rarity, state.config.level);
+      const statsAfter  = CWGameDatabase.computeStats(def, level, afterCount,  state.config.awakening, def.rarity, state.config.level);
+      const isMax = afterCount >= maxLevel;
+
+      const seals = Array.from({ length: maxLevel }, (_, i) => {
+        const filled = i < beforeCount;
+        return `<div class="pow-seal ${filled ? 'filled' : ''}" id="pow-seal-${i}" style="--seal-angle:${(360 / maxLevel) * i}deg"><span>✦</span></div>`;
+      }).join('');
+
+      const root = document.createElement('div');
+      root.id = 'pow-root'; root.className = 'pow pow-sublim';
+      root.innerHTML = `
+        ${_powBgHtml('pow')}
+        <div class="pow-ui">
+          <div class="pow-kicker">Ascension</div>
+          <div class="pow-portrait-wrap pow-portrait-wrap-sublim" id="pow-portrait-wrap">
+            <div class="pow-seal-ring" id="pow-seal-ring">${seals}</div>
+            <div class="pow-aura" id="pow-aura" style="--rc:${rd.color}"></div>
+            <div class="pow-portrait-frame pow-portrait-frame-round" id="pow-portrait-frame">
+              <div class="pow-portrait-layer" id="pow-portrait-prev">${_detailPortraitImgHtml(def)}</div>
+              <div class="pow-surge" id="pow-surge"></div>
+            </div>
+          </div>
+          <div class="pow-name" id="pow-name">${def.name}</div>
+          <div class="pow-sublim-counter" id="pow-sublim-counter">
+            <span class="pow-sublim-star">★</span> Sublimation ×<span id="pow-sublim-value">${beforeCount}</span>
+            <span class="pow-sublim-max" id="pow-sublim-max-tag" style="display:none">MAX</span>
+          </div>
+          <div class="pow-stats" id="pow-stats">
+            ${Object.keys(POW_STAT_META).map(k => `
+              <div class="pow-stat-row">
+                <span class="pow-stat-icon">${POW_STAT_META[k].icon}</span>
+                <span class="pow-stat-label">${POW_STAT_META[k].label}</span>
+                <span class="pow-stat-before" id="pow-stat-before-${k}">${Math.round(statsBefore[k] || 0)}</span>
+                <span class="pow-stat-arrow">→</span>
+                <span class="pow-stat-after" id="pow-stat-after-${k}">${Math.round(statsBefore[k] || 0)}</span>
+              </div>`).join('')}
+          </div>
+          <button class="pow-cta" id="pow-cta" style="display:none">✨ Continuer</button>
+        </div>`;
+      document.body.appendChild(root);
+      _powRoot = root;
+      CWDefileStage.mount(root.querySelector('#pow-fx'), root.querySelector('#pow-fx-back'));
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('show')));
+
+      document.getElementById('pow-cta').addEventListener('click', () => { _powTeardown(); resolve(); });
+      _powRunSublimationSequence(beforeCount, afterCount, maxLevel, isMax, statsBefore, statsAfter);
+    });
+  }
+
+  async function _powRunSublimationSequence(beforeCount, afterCount, maxLevel, isMax, statsBefore, statsAfter) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    await _dpwSleep(500);
+    if (!_powRoot) return;
+
+    // Onde de lumière qui traverse le portrait, à chaque sceau gagné
+    for (let i = beforeCount; i < afterCount; i++) {
+      if (!_powRoot) return;
+      const surge = _pw('pow-surge');
+      surge.classList.remove('pow-surge-play'); void surge.offsetWidth; surge.classList.add('pow-surge-play');
+      const seal = document.getElementById(`pow-seal-${i}`);
+      seal?.classList.add('filled', 'pow-seal-pop');
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
+      if (!reduced) {
+        const wrap = _pw('pow-portrait-wrap').getBoundingClientRect();
+        CWDefileStage.burst(wrap.left + wrap.width / 2, wrap.top + wrap.height / 2, { pal: 'gold', count: 26, speed: 220 });
+      }
+      document.getElementById('pow-sublim-value').textContent = i + 1;
+      await _dpwSleep(500);
+    }
+    if (!_powRoot) return;
+
+    if (isMax) {
+      _pw('pow-sublim-max-tag').style.display = '';
+      _pw('pow-sublim-counter').classList.add('pow-sublim-max-glow');
+      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.evolution);
+      const wrap = _pw('pow-portrait-wrap').getBoundingClientRect();
+      if (!reduced) {
+        CWDefileStage.ring(wrap.left + wrap.width / 2, wrap.top + wrap.height / 2, { pal: 'gold', size: 260, width: 8 });
+        CWDefileStage.rain({ count: 34, pal: 'gold' });
+      }
+      await _dpwSleep(700);
+    }
+    if (!_powRoot) return;
+
+    _pw('pow-stats').classList.add('pow-stats-in');
+    const jobs = Object.keys(POW_STAT_META).map(k => _powCount(`pow-stat-after-${k}`, Math.round(statsBefore[k] || 0), Math.round(statsAfter[k] || 0)));
+    await Promise.all(jobs);
+    await _dpwSleep(300);
+    if (!_powRoot) return;
+
+    const btn = document.getElementById('pow-cta');
+    if (btn) { btn.style.display = ''; btn.classList.add('pow-cta-in'); }
+    if (!reduced && !isMax) CWDefileStage.rain({ count: 16, pal: 'gold' });
+  }
+
+  /** [TEST] Rejoue la scène de Métamorphose avec la première lignée évolutive trouvée, sans toucher
+   *  au jeu réel (aucun personnage ni aucune ressource n'est modifié — pur aperçu visuel). */
+  function debugPlayEvolution() {
+    const isDesktopEnough = typeof CWDefileStage !== 'undefined' && window.matchMedia('(min-width:900px)').matches;
+    if (!isDesktopEnough) { _showToast('⚠️ Cette scène ne s\'affiche qu\'à partir de 900px de large.', 'error'); return; }
+    const state = CWGameState.get();
+    const prevDef = state.characters.find(c => c.evolvesTo && c.evolutionStage === 0);
+    const nextDef = prevDef ? CWGameState.getCharDef(prevDef.evolvesTo) : null;
+    if (!prevDef || !nextDef) { _showToast('⚠️ Aucune lignée évolutive trouvée pour la démo.', 'error'); return; }
+    _powPlayEvolution(prevDef, nextDef, { level: 20, awakening: 3 }, null);
+  }
+
+  /** [TEST] Rejoue la scène d'Ascension avec le premier personnage trouvé, sans toucher au jeu réel. */
+  function debugPlaySublimation() {
+    const isDesktopEnough = typeof CWDefileStage !== 'undefined' && window.matchMedia('(min-width:900px)').matches;
+    if (!isDesktopEnough) { _showToast('⚠️ Cette scène ne s\'affiche qu\'à partir de 900px de large.', 'error'); return; }
+    const state = CWGameState.get();
+    const def = state.characters.find(c => c.evolutionStage === 0);
+    if (!def) { _showToast('⚠️ Aucun personnage trouvé pour la démo.', 'error'); return; }
+    _powPlaySublimation(def, 3, 4, { level: 20 });
+  }
+
   function renderDefileResult() {
     const el = document.getElementById('screen-defile-result');
     if (!el || !_defileLastResult) return;
+    if (_dpbxEnabled()) { _renderDefileResultStage(el); return; }   // PC : scène plein écran
     const r = _defileLastResult;
     const won = r.winner === 'player';
     CWAudioSystem.playSfx(won ? CWAudioSystem.SFX_KEYS.defileVictory : r.winner === 'tie' ? null : CWAudioSystem.SFX_KEYS.defileDefeat);
@@ -9458,5 +12374,6 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     _showStatDetail, _showTitleScreen, _runTutorial,
     renderStoryChapters, renderStoryChapter,
     _showEvolutionShowcase, _showPlayerLevelUpShowcase,
+    debugPlayEvolution, debugPlaySublimation,
   };
 })();
