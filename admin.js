@@ -156,7 +156,7 @@ const CWAdminPanel = (() => {
       #admin-overlay { position:absolute; inset:0; background:rgba(0,0,0,0.8); backdrop-filter:blur(2px); }
       #admin-container {
         position:relative; z-index:1; margin:auto;
-        width:95vw; max-width:1200px; height:92vh;
+        width:100vw; max-width:none; height:100vh; border-radius:0;
         background:#13111f; border:1px solid #2a2540; border-radius:14px;
         display:flex; flex-direction:column; overflow:hidden;
         box-shadow:0 0 60px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.04);
@@ -700,7 +700,7 @@ const CWAdminPanel = (() => {
     setTimeout(() => {
       try {
         switch (tabId) {
-          case 'characters': content.innerHTML = _renderCharactersTab(); break;
+          case 'characters': _editTags = []; content.innerHTML = _renderCharactersTab(); _refreshCharPreview(); break;
           case 'caracteres': content.innerHTML = _renderCaracteresTab(); break;
           case 'types':      content.innerHTML = _renderTypesTab();      break;
           case 'tags':       content.innerHTML = _renderTagsTab();       break;
@@ -745,6 +745,7 @@ const CWAdminPanel = (() => {
     const chars = state.characters;
     const types = state.types;
 
+    const caractereOptions = (window.CWCaracteres ? CWCaracteres.LIST : []).map(k => `<option value="${k.id}">${k.name} (+${CWCaracteres.STAT_LABEL[k.aimee]} / −${CWCaracteres.STAT_LABEL[k.detestee]})</option>`).join('');
     const typeOptions = types.map(t => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join('');
     const rarityOptions = RARITIES.map(r => `<option value="${r}">${RARITY_LABELS[r]}</option>`).join('');
 
@@ -774,25 +775,69 @@ const CWAdminPanel = (() => {
             </div>
             <div class="admin-field">
               <label>Rareté *</label>
-              <select id="char-rarity">${rarityOptions}</select>
+              <select id="char-rarity" onchange="CWAdminPanel._refreshCharPreview()">${rarityOptions}</select>
             </div>
             <div class="admin-field">
-              <label>Caractère</label>
-              <select id="char-caractere"><option value="">— Auto (selon le type) —</option>${(window.CWCaracteres?CWCaracteres.LIST:[]).map(k => `<option value="${k.id}">${k.name} (+${CWCaracteres.STAT_LABEL[k.aimee]} / −${CWCaracteres.STAT_LABEL[k.detestee]})</option>`).join('')}</select>
+              <label>Caractère *</label>
+              <select id="char-caractere" onchange="CWAdminPanel._refreshCharPreview()"><option value="">— Choisir —</option>${caractereOptions}</select>
             </div>
             <div class="admin-field">
-              <label>Type principal *</label>
-              <select id="char-type1"><option value="">— Choisir —</option>${typeOptions}</select>
-            </div>
-            <div class="admin-field">
-              <label>Type secondaire</label>
-              <select id="char-type2"><option value="">— Aucun —</option>${typeOptions}</select>
+              <label>Caractère secondaire <span style="color:#665;font-weight:400">(Légendaire / Mythique)</span></label>
+              <select id="char-caractere2" onchange="CWAdminPanel._refreshCharPreview()"><option value="">— Aucun —</option>${caractereOptions}</select>
             </div>
           </div>
         </div>
 
-        <!-- Évolution -->
+        <!-- Stats de gestion + Tags -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="admin-form-block">
+            <div class="admin-form-block-title">📊 Stats de gestion <span style="text-transform:none;letter-spacing:0;color:#665;font-weight:400">— calculées : 100 × rareté × niveau × caractère × tags</span></div>
+            <div id="char-stats-preview"></div>
+          </div>
+          <div class="admin-form-block">
+            <div class="admin-form-block-title">🏷️ Tags <span style="text-transform:none;letter-spacing:0;color:#665;font-weight:400">— cliquer pour ajouter / retirer</span></div>
+            <div id="char-tags-editor"></div>
+          </div>
+        </div>
+
+        <!-- Portrait -->
         <div class="admin-form-block">
+            <div class="admin-form-block-title">🖼 Portrait</div>
+            <div class="admin-field">
+              <label>URL ou base64</label>
+              <input type="text" id="char-portrait" placeholder="https://..." oninput="CWAdminPanel._previewPortrait(this.value)" />
+            </div>
+            <div id="char-portrait-preview-wrap" style="display:none;margin-top:10px">
+              <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+                <img id="char-portrait-preview" src="" alt="Aperçu"
+                     style="width:100px;height:150px;object-fit:cover;object-position:center 20%;
+                            border-radius:8px;border:1px solid #2a2540;flex-shrink:0;display:block" />
+                <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._openCropEditor()">
+                  ✂️ Recadrer
+                </button>
+              </div>
+            </div>
+          </div>
+
+        <!-- Anciennes données (inactives) -->
+        <details class="admin-legacy" style="margin-bottom:12px;">
+          <summary style="cursor:pointer;font-size:.74rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#665;padding:8px 2px;">⚙️ Anciennes données — types, évolution, stats de combat (inactif, grisé)</summary>
+          <div style="opacity:.45;filter:grayscale(1);">
+            <div class="admin-form-block" style="margin-bottom:8px">
+              <div class="admin-form-block-title">🔮 Types (remplacés par les caractères)</div>
+              <div class="admin-grid-5">
+                <div class="admin-field">
+                  <label>Type principal</label>
+                  <select id="char-type1"><option value="">— Aucun —</option>${typeOptions}</select>
+                </div>
+                <div class="admin-field">
+                  <label>Type secondaire</label>
+                  <select id="char-type2"><option value="">— Aucun —</option>${typeOptions}</select>
+                </div>
+              </div>
+            </div>
+        <!-- Évolution -->
+        <div class="admin-form-block" style="margin-bottom:8px">
           <div class="admin-form-block-title">🌀 Évolution</div>
           <div class="admin-grid-5">
             <div class="admin-field">
@@ -820,10 +865,7 @@ const CWAdminPanel = (() => {
             </div>
           </div>
         </div>
-
-        <!-- Stats & Portrait -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div class="admin-form-block">
+                      <div class="admin-form-block" style="margin-bottom:8px">
             <div class="admin-form-block-title">📊 Statistiques de base</div>
             <div class="admin-stats-grid">
               <div class="stat-row">
@@ -848,24 +890,10 @@ const CWAdminPanel = (() => {
               </div>
             </div>
           </div>
-          <div class="admin-form-block">
-            <div class="admin-form-block-title">🖼 Portrait</div>
-            <div class="admin-field">
-              <label>URL ou base64</label>
-              <input type="text" id="char-portrait" placeholder="https://..." oninput="CWAdminPanel._previewPortrait(this.value)" />
-            </div>
-            <div id="char-portrait-preview-wrap" style="display:none;margin-top:10px">
-              <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
-                <img id="char-portrait-preview" src="" alt="Aperçu"
-                     style="width:100px;height:150px;object-fit:cover;object-position:center 20%;
-                            border-radius:8px;border:1px solid #2a2540;flex-shrink:0;display:block" />
-                <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._openCropEditor()">
-                  ✂️ Recadrer
-                </button>
-              </div>
-            </div>
           </div>
-          <div class="admin-form-block" id="sprite-block">
+        </details>
+
+        <div class="admin-form-block" id="sprite-block" style="display:none" hidden>
             <div class="admin-form-block-title">🧍 Sprite pixel art</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._spriteGenerate()">✨ Générer depuis le portrait</button>
@@ -896,8 +924,6 @@ const CWAdminPanel = (() => {
               </div>
             </div>
           </div>
-        </div>
-
         <div class="admin-actions">
           <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveCharacter()">💾 Enregistrer</button>
           <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._clearCharForm()">🗑️ Vider</button>
@@ -910,7 +936,7 @@ const CWAdminPanel = (() => {
         <div class="admin-section-title" style="justify-content:space-between">
           <span>Liste des personnages <span class="count-badge">${chars.length}</span></span>
           <div style="display:flex;gap:8px;align-items:center">
-            <button class="admin-btn admin-btn-secondary" style="padding:3px 10px;font-size:.72rem" title="Génère un sprite (à valider) pour tous les personnages qui n'en ont pas" onclick="CWAdminPanel._spriteGenerateAll()">🧍 Sprites manquants</button>
+            <button class="admin-btn admin-btn-secondary" style="display:none;padding:3px 10px;font-size:.72rem" title="Génère un sprite (à valider) pour tous les personnages qui n'en ont pas" onclick="CWAdminPanel._spriteGenerateAll()">🧍 Sprites manquants</button>
             <select class="sort-select" id="char-list-sort" onchange="CWAdminPanel._sortCharList(this.value)">
               <option value="">Trier…</option>
               <option value="name">Nom A→Z</option>
@@ -1011,6 +1037,66 @@ const CWAdminPanel = (() => {
       </div>`;
   }
 
+  // ─── ÉDITEUR : tags + aperçu des stats de gestion ────────────────────────────
+  let _editTags = [];
+
+  function _toggleCharTag(tagId) {
+    const i = _editTags.indexOf(tagId);
+    if (i >= 0) _editTags.splice(i, 1); else _editTags.push(tagId);
+    _refreshCharPreview();
+  }
+
+  function _refreshCharPreview() {
+    const C = window.CWCaracteres; if (!C) return;
+    const state = CWGameState.get();
+    const rarity = document.getElementById('char-rarity')?.value || 'common';
+    const k1 = document.getElementById('char-caractere')?.value || '';
+    const k2sel = document.getElementById('char-caractere2');
+    const isTop = rarity === 'legendary' || rarity === 'mythic';
+    if (k2sel) { k2sel.disabled = !isTop; k2sel.style.opacity = isTop ? 1 : .4; if (!isTop) k2sel.value = ''; }
+    const k2 = k2sel?.value || '';
+    const all = state.tags || [], cats = state.tagCategories || [];
+    // Tags
+    const ed = document.getElementById('char-tags-editor');
+    if (ed) {
+      const L = C.STAT_LABEL;
+      const chip = t => {
+        const on = _editTags.includes(t.id);
+        const cat = cats.find(k => k.id === t.categoryId);
+        const col = t.color || cat?.color || '#6b7280';
+        const fx = C.tagEffet(t);
+        return `<button type="button" onclick="CWAdminPanel._toggleCharTag('${t.id}')" title="${fx ? `+5 % ${L[fx.plus]} / −5 % ${L[fx.moins]}` : 'Aucun effet de stat'}"
+          style="cursor:pointer;display:inline-flex;gap:5px;align-items:center;border-radius:12px;padding:3px 10px;font-size:.72rem;border:1px solid ${col}${on ? '' : '55'};background:${on ? col + '40' : 'transparent'};color:${on ? '#fff' : '#8b99a3'};font-weight:${on ? 700 : 500}">
+          ${on ? '✓' : '+'} ${t.name}${fx ? ` <span style="font-size:.64rem"><span style="color:#8FD0B0">+${L[fx.plus]}</span> <span style="color:#F08A84">−${L[fx.moins]}</span></span>` : ''}</button>`;
+      };
+      const groups = cats.map(cat => ({ cat, list: all.filter(t => t.categoryId === cat.id) })).filter(g => g.list.length);
+      const orphan = all.filter(t => !cats.some(k => k.id === t.categoryId));
+      if (orphan.length) groups.push({ cat: { name: 'Autres', icon: '🏷️', color: '#6b7280' }, list: orphan });
+      ed.innerHTML = groups.length ? groups.map(g => `<div style="margin-bottom:8px"><div style="font-size:.68rem;color:${g.cat.color};margin-bottom:4px">${g.cat.icon || ''} ${g.cat.name}</div><div style="display:flex;flex-wrap:wrap;gap:5px">${g.list.map(chip).join('')}</div></div>`).join('')
+        : '<span style="color:#665;font-size:.78rem">Aucun tag défini (onglet Tags).</span>';
+    }
+    // Stats de gestion
+    const pv = document.getElementById('char-stats-preview');
+    if (pv) {
+      if (!k1) { pv.innerHTML = '<span style="color:#665;font-size:.8rem">Choisis un caractère pour voir les stats.</span>'; return; }
+      const tagObjs = _editTags.map(id => all.find(t => t.id === id)).filter(Boolean);
+      const s1 = C.stats(rarity, k1, k2, tagObjs, 1), sc = C.stats(rarity, k1, k2, tagObjs, 'cap');
+      const R = C.RARETES[rarity] || C.RARETES.common, car = C.BY_ID[k1], car2 = C.BY_ID[k2];
+      const maxV = Math.max(...Object.values(sc), 1);
+      const rows = C.STATS.map(st => {
+        const tone = car.aimee === st ? '#8FD0B0' : car.detestee === st ? '#F08A84' : (car2 && car2.aimee === st ? '#E2C078' : '#a9bcc6');
+        const mark = car.aimee === st ? ' ▲' : car.detestee === st ? ' ▼' : (car2 && car2.aimee === st ? ' △' : '');
+        return `<div style="display:grid;grid-template-columns:96px 1fr 44px 52px;gap:8px;align-items:center;font-size:.76rem;margin-bottom:4px">
+          <span style="color:${C.STAT_COLOR[st]};font-weight:700">${C.STAT_ICON[st]} ${C.STAT_LABEL[st]}</span>
+          <div style="height:8px;background:#1c1730;border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.round(sc[st] / maxV * 100)}%;background:${C.STAT_COLOR[st]};opacity:.85"></div></div>
+          <span style="text-align:right;color:#8b99a3">${s1[st]}</span><span style="text-align:right;font-weight:700;color:${tone}">${sc[st]}${mark}</span></div>`;
+      }).join('');
+      pv.innerHTML = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">${C.emblem(k1, 40)}${car2 ? C.emblem(k2, 30) : ''}
+        <div style="font-size:.78rem"><strong style="color:${car.color}">${car.name}${car2 ? ' + ' + car2.name : ''}</strong><div style="color:#8b99a3;font-size:.7rem">× ${R.coef.toFixed(2)} · cap niveau ${R.cap} · passif <strong>${car.passif.nom}</strong></div>${car2 && (car2.aimee === car.detestee || car2.aimee === car.aimee) ? '<div style="color:#EBB174;font-size:.7rem">⚠️ Combinaison interdite : le secondaire ne doit aimer ni la stat aimée ni la stat détestée du principal.</div>' : ''}</div></div>
+        <div style="display:grid;grid-template-columns:96px 1fr 44px 52px;gap:8px;font-size:.62rem;color:#665;margin-bottom:3px;text-transform:uppercase"><span></span><span></span><span style="text-align:right">Niv. 1</span><span style="text-align:right">Niv. ${R.cap}</span></div>${rows}`;
+    }
+  }
+
   function _renderCharListItem(c) {
     const state = CWGameState.get();
     const types = state.types;
@@ -1019,7 +1105,7 @@ const CWAdminPanel = (() => {
     const rarityLabel = RARITY_LABELS[c.rarity] || c.rarity;
     const isEditing = c.id === _editingId;
     const car = window.CWCaracteres ? CWCaracteres.of(c) : null;
-    const carHtml = car ? `<span title="Caractère : aime ${CWCaracteres.STAT_LABEL[car.aimee]} (+20 %), déteste ${CWCaracteres.STAT_LABEL[car.detestee]} (−10 %)" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;background:${car.color}22;color:${car.color};padding:1px 8px 1px 2px;border-radius:12px;">${CWCaracteres.emblem(car.id, 18)} ${car.name}</span>` : '';
+    const carHtml = car ? `<span title="Caractère : aime ${CWCaracteres.STAT_LABEL[car.aimee]} (+20 %), déteste ${CWCaracteres.STAT_LABEL[car.detestee]} (−10 %)" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;background:${car.color}22;color:${car.color};padding:1px 8px 1px 2px;border-radius:12px;">${CWCaracteres.emblem(car.id, 18)} ${car.name}${c.caractere2 && CWCaracteres.BY_ID[c.caractere2] ? ' + ' + CWCaracteres.BY_ID[c.caractere2].name : ''}</span>` : '';
     const tagsHtml = _renderCharTagChips(c, state);
 
     return `
@@ -1086,6 +1172,7 @@ const CWAdminPanel = (() => {
     const type1    = document.getElementById('char-type1')?.value;
     const type2    = document.getElementById('char-type2')?.value || null;
     const caractere = document.getElementById('char-caractere')?.value || null;
+    const caractere2 = (['legendary','mythic'].includes(rarity) && document.getElementById('char-caractere2')?.value) || null;
     const portrait = document.getElementById('char-portrait')?.value.trim() || null;
     const evoLine  = document.getElementById('char-evo-line')?.value.trim() || `line_${id}`;
     const evoStage = parseInt(document.getElementById('char-evo-stage')?.value || '0');
@@ -1094,7 +1181,7 @@ const CWAdminPanel = (() => {
     const condVal   = parseInt(document.getElementById('char-evo-cond-value')?.value || '0');
 
     if (!name) { _notify('❌ Le nom est obligatoire.', 'error'); return; }
-    if (!type1) { _notify('❌ Le type principal est obligatoire.', 'error'); return; }
+    if (!caractere) { _notify('❌ Le caractère est obligatoire.', 'error'); return; }
 
     const charData = {
       id,
@@ -1103,9 +1190,11 @@ const CWAdminPanel = (() => {
       rarity,
       evolutionLine: evoLine,
       evolutionStage: evoStage,
-      type1,
+      type1: type1 || null,
       type2,
       caractere,
+      caractere2,
+      tags: [..._editTags],
       baseStats: {
         hp:  Math.min(99999, parseInt(document.getElementById('char-hp')?.value  || '350')),
         atk: Math.min(9999,  parseInt(document.getElementById('char-atk')?.value || '50')),
@@ -1298,7 +1387,10 @@ const CWAdminPanel = (() => {
     _setVal('char-rarity', c.rarity);
     _setVal('char-type1', c.type1);
     _setVal('char-type2', c.type2 || '');
-    _setVal('char-caractere', c.caractere || '');
+    _setVal('char-caractere', (window.CWCaracteres && CWCaracteres.of(c)?.id) || '');
+    _setVal('char-caractere2', c.caractere2 || '');
+    _editTags = [...(c.tags || [])];
+    _refreshCharPreview();
     _setVal('char-portrait', c.portrait || '');
     _setVal('char-evo-line', c.evolutionLine || '');
     _setVal('char-evo-stage', c.evolutionStage ?? 0);
@@ -1352,6 +1444,9 @@ const CWAdminPanel = (() => {
     _setVal('char-type1', '');
     _setVal('char-type2', '');
     _setVal('char-caractere', '');
+    _setVal('char-caractere2', '');
+    _editTags = [];
+    _refreshCharPreview();
     _setVal('char-evo-stage', '0');
     _setVal('char-hp', '350');
     _setVal('char-atk', '50');
@@ -8382,6 +8477,7 @@ const CWAdminPanel = (() => {
     // Méthodes appelées depuis le HTML (onclick)
     _previewPortrait,
     _openCropEditor, _cropZoom, _cropReset, _cropConfirm,
+    _toggleCharTag, _refreshCharPreview,
     _saveCharacter, _editCharacter, _deleteCharacter, _clearCharForm, _upgradeCharacter,
     _spriteGenerate, _spriteGenerateAll, _spriteFromFile, _spriteCreateManual, _spriteRemove, _spriteValidate, _spriteSet, _spriteFillForm,
     _saveType, _editType, _deleteType, _clearTypeForm,

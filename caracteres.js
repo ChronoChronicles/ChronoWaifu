@@ -47,6 +47,29 @@ const CWCaracteres = (() => {
   const TAG_STATS = Object.fromEntries(TAG_RAW.map(([n, plus, moins]) => [_norm(n), { plus, moins }]));
   const tagEffet = (tag) => (tag && (TAG_STATS[_norm(tag.name || tag.id)] || TAG_STATS[_norm(tag.id)])) || null;
 
+
+  // Raretés : coefficient et cap de niveau (+10 niveaux par rapport au doc initial)
+  const RARETES = { common: { coef: 1.00, cap: 50 }, uncommon: { coef: 1.15, cap: 60 }, rare: { coef: 1.35, cap: 70 }, epic: { coef: 1.60, cap: 80 }, legendary: { coef: 1.90, cap: 90 }, mythic: { coef: 2.30, cap: 100 } };
+  const GAIN_NIVEAU = 0.015, TAG_PCT = 0.05;
+  /** Stats de gestion (6 stats) d'un personnage. level = null → niveau 1 ; 'cap' → niveau maximal de la rareté. */
+  function stats(rarity, car1, car2, tagObjs, level) {
+    const R = RARETES[rarity] || RARETES.common;
+    const k1 = BY_ID[car1] || null;
+    const k2 = (rarity === 'legendary' || rarity === 'mythic') ? (BY_ID[car2] || null) : null;
+    const lv = level === 'cap' ? R.cap : Math.min(level || 1, R.cap);
+    const out = {};
+    STATS.forEach(st => {
+      let m = 1;
+      if (k1 && k1.aimee === st) m = BONUS.aimee;
+      else if (k2 && k2.aimee === st) m = 1.10;
+      else if (k1 && k1.detestee === st) m = BONUS.detestee;
+      let tag = 0;
+      (tagObjs || []).forEach(t => { const fx = tagEffet(t); if (fx) { if (fx.plus === st) tag += TAG_PCT; if (fx.moins === st) tag -= TAG_PCT; } });
+      out[st] = Math.round(100 * R.coef * (1 + GAIN_NIVEAU * (lv - 1)) * m * (1 + tag));
+    });
+    return out;
+  }
+
   // ─── Illustrations (viewBox 24×24, trait) ───
   const G = {
     crown:'<path d="M4 18l-1-10 5 4 4-8 4 8 5-4-1 10z" fill="currentColor" fill-opacity=".25"/>',
@@ -95,6 +118,6 @@ const CWCaracteres = (() => {
 </svg>`;
   }
 
-  return { STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, TAG_STATS, emblem };
+  return { RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, TAG_STATS, emblem };
 })();
 if (typeof window !== 'undefined') window.CWCaracteres = CWCaracteres;
