@@ -65,8 +65,11 @@ const CWAdminPanel = (() => {
     common: 'Commune', uncommon: 'Peu Commune', rare: 'Rare',
     epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique',
   };
-  const EQUIP_SLOT_LABELS = { weapon: '⚔️ Arme', armor: '🛡️ Armure', accessory: '💍 Accessoire' };
-  const EQUIP_SLOT_ORDER_ADMIN = ['weapon', 'armor', 'accessory'];
+  const EQUIP_SLOT_LABELS = {
+    hp: '🎩 Tête', atk: '🧥 Veste', def: '👗 Jupe', spd: '👠 Chaussures',
+    accessory1: '💍 Accessoire 1', accessory2: '💍 Accessoire 2',
+  };
+  const EQUIP_SLOT_ORDER_ADMIN = ['hp', 'atk', 'def', 'spd', 'accessory1', 'accessory2'];
 
   // ─── INITIALISATION ──────────────────────────────────────────────────────────
 
@@ -735,6 +738,7 @@ const CWAdminPanel = (() => {
   // ─── ONGLET PERSONNAGES ───────────────────────────────────────────────────────
 
   function _renderCharactersTab() {
+    _spriteStops.forEach(f => f && f()); _spriteStops = []; _spriteSheet = null;   // le formulaire est reconstruit
     const state = CWGameState.get();
     const chars = state.characters;
     const types = state.types;
@@ -855,6 +859,36 @@ const CWAdminPanel = (() => {
               </div>
             </div>
           </div>
+          <div class="admin-form-block" id="sprite-block">
+            <div class="admin-form-block-title">🧍 Sprite pixel art</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._spriteGenerate()">✨ Générer depuis le portrait</button>
+              <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._spriteCreateManual()">🛠 Créer à la main</button>
+              <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._spriteRemove()">🗑 Retirer le sprite</button>
+            </div>
+            <div id="sprite-status" style="font-size:.74rem;color:#887;margin-bottom:8px">Aucun sprite pour ce personnage.</div>
+            <div id="sprite-editor" style="display:none">
+              <div id="sprite-preview" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;background:#3a2a54;border-radius:10px;padding:12px;margin-bottom:12px">
+                <canvas id="sprite-cv-face"></canvas><canvas id="sprite-cv-side"></canvas><canvas id="sprite-cv-back"></canvas>
+              </div>
+              <div class="admin-form-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">
+                ${_spriteSelect('ethnie','Ethnie')}${_spriteSelect('morpho','Morphologie')}${_spriteSelect('poitrine','Poitrine')}
+                ${_spriteSelect('fessier','Fessier')}${_spriteSelect('taille','Taille')}${_spriteSelect('coupe','Coupe de la robe')}
+                ${_spriteColor('peau','Peau')}${_spriteColor('cheveux','Cheveux')}${_spriteColor('yeux','Yeux')}
+                ${_spriteColor('haut','Haut / robe')}${_spriteColor('bas','Bas (jupe)')}${_spriteColor('chaussures','Chaussures')}
+                <div class="admin-field"><label>Longueur de robe</label><input type="range" id="spr-longueurRobe" min="78" max="102" oninput="CWAdminPanel._spriteSet('longueurRobe',this.value)"></div>
+                <div class="admin-field"><label>Longueur des cheveux</label><input type="range" id="spr-longueurCheveux" min="30" max="70" oninput="CWAdminPanel._spriteSet('longueurCheveux',this.value)"></div>
+                <div class="admin-field"><label>Ondulation</label><input type="range" id="spr-ondulation" min="0" max="3" step="0.1" oninput="CWAdminPanel._spriteSet('ondulation',this.value)"></div>
+                <div class="admin-field"><label>Talons</label><select id="spr-talons" onchange="CWAdminPanel._spriteSet('talons',this.value==='1')"><option value="1">Escarpins</option><option value="0">Chaussures plates</option></select></div>
+                <div class="admin-field"><label>Boucles d'oreilles</label><div style="display:flex;gap:6px"><input type="color" id="spr-boucles" onchange="CWAdminPanel._spriteSet('boucles',this.value)"><button class="admin-btn admin-btn-secondary" style="padding:2px 8px" onclick="CWAdminPanel._spriteSet('boucles','');CWAdminPanel._spriteFillForm()">Aucune</button></div></div>
+                <div class="admin-field"><label>Vernis à ongles</label><div style="display:flex;gap:6px"><input type="color" id="spr-ongles" onchange="CWAdminPanel._spriteSet('ongles',this.value)"><button class="admin-btn admin-btn-secondary" style="padding:2px 8px" onclick="CWAdminPanel._spriteSet('ongles','');CWAdminPanel._spriteFillForm()">Aucun</button></div></div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+                <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._spriteValidate()">✅ Valider ce sprite</button>
+                <span style="font-size:.72rem;color:#665;align-self:center">Le sprite est enregistré avec le personnage (bouton « Enregistrer » ci-dessous).</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="admin-actions">
@@ -869,6 +903,7 @@ const CWAdminPanel = (() => {
         <div class="admin-section-title" style="justify-content:space-between">
           <span>Liste des personnages <span class="count-badge">${chars.length}</span></span>
           <div style="display:flex;gap:8px;align-items:center">
+            <button class="admin-btn admin-btn-secondary" style="padding:3px 10px;font-size:.72rem" title="Génère un sprite (à valider) pour tous les personnages qui n'en ont pas" onclick="CWAdminPanel._spriteGenerateAll()">🧍 Sprites manquants</button>
             <select class="sort-select" id="char-list-sort" onchange="CWAdminPanel._sortCharList(this.value)">
               <option value="">Trier…</option>
               <option value="name">Nom A→Z</option>
@@ -938,6 +973,7 @@ const CWAdminPanel = (() => {
             <span style="color:#443">ID:</span> ${c.id}
             ${c.evolutionLine ? ` · <span style="color:#443">Lignée:</span> ${c.evolutionLine} <span style="color:#443">Stade</span> ${c.evolutionStage ?? 0}` : ''}
             ${c.evolvesTo ? ` · <span style="color:#443">→</span> ${c.evolvesTo} <span style="color:#443">niv.</span>${c.evolutionCondition?.value || '?'}` : ''}
+            ${c.sprite ? ` · <span title="Sprite pixel art" style="color:${c.sprite.validated ? '#4ade80' : '#fbbf24'}">🧍 ${c.sprite.validated ? 'sprite ✓' : 'sprite à valider'}</span>` : ''}
           </div>
           <div class="stat-pills">
             <span class="stat-pill">♥ ${c.baseStats.hp}</span>
@@ -1007,6 +1043,7 @@ const CWAdminPanel = (() => {
       detailCrop:   _cropEditor.getDetailCrop(),
       combatCrop:   _cropEditor.getCombatCrop(),
     };
+    if (_spriteSheet) charData.sprite = { ..._spriteSheet };
 
     const existing = CWGameState.getCharDef(id);
     if (existing) {
@@ -1025,6 +1062,122 @@ const CWAdminPanel = (() => {
       list.innerHTML = chars.map(c => _renderCharListItem(c)).join('');
     }
     _scrollToListItem(id);
+  }
+
+
+  // ─── SPRITES PIXEL ART ──────────────────────────────────────────────────────
+  // Fiche de sprite stockée dans le personnage (champ `sprite`). Rendu : sprites.js (CWSprites).
+  let _spriteSheet = null;
+  let _spriteStops = [];
+
+  function _spriteSelect(key, label) {
+    const opts = (window.CWSprites?.OPTIONS?.[key] || []).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    return `<div class="admin-field"><label>${label}</label><select id="spr-${key}" onchange="CWAdminPanel._spriteSet('${key}',this.value)">${opts}</select></div>`;
+  }
+  function _spriteColor(key, label) {
+    return `<div class="admin-field"><label>${label}</label><input type="color" id="spr-${key}" onchange="CWAdminPanel._spriteSet('${key}',this.value)" oninput="CWAdminPanel._spriteSet('${key}',this.value)"></div>`;
+  }
+  function _spriteStopAll() { _spriteStops.forEach(f => f && f()); _spriteStops = []; }
+  function _spritePreview() {
+    _spriteStopAll();
+    const ed = document.getElementById('sprite-editor');
+    if (!ed) return;
+    if (!_spriteSheet || !window.CWSprites) { ed.style.display = 'none'; return; }
+    ed.style.display = 'block';
+    const hf = CWSprites.heightFactor(_spriteSheet);
+    ['face', 'side', 'back'].forEach(v => {
+      const cv = document.getElementById('sprite-cv-' + v); if (!cv) return;
+      _spriteStops.push(CWSprites.animate(cv, _spriteSheet, v, 2));
+      cv.style.width = Math.round(80 * 2 * hf) + 'px'; cv.style.height = Math.round(128 * 2 * hf) + 'px';
+    });
+    const st = document.getElementById('sprite-status');
+    if (st) st.innerHTML = _spriteSheet.validated
+      ? '<span style="color:#4ade80">✅ Sprite validé.</span> Face · profil · dos (animation 3 images).'
+      : '<span style="color:#fbbf24">⚠️ Sprite à vérifier</span> — ajuste les réglages puis clique sur « Valider ».';
+  }
+  function _spriteFillForm() {
+    const f = _spriteSheet; if (!f) return;
+    for (const k of ['ethnie', 'morpho', 'poitrine', 'fessier', 'taille', 'coupe', 'peau', 'cheveux', 'yeux', 'haut', 'bas', 'chaussures', 'longueurRobe', 'longueurCheveux', 'ondulation']) _setVal('spr-' + k, f[k]);
+    _setVal('spr-talons', f.talons ? '1' : '0');
+    _setVal('spr-boucles', f.boucles || '#f0c846'); _setVal('spr-ongles', f.ongles || '#c01830');
+  }
+  function _spriteLoad(sheet) {
+    _spriteSheet = sheet ? { ...sheet } : null;
+    if (_spriteSheet) _spriteFillForm();
+    else { const st = document.getElementById('sprite-status'); if (st) st.textContent = 'Aucun sprite pour ce personnage.'; }
+    _spritePreview();
+  }
+  function _spriteSet(key, val) {
+    if (!_spriteSheet) return;
+    _spriteSheet[key] = val;
+    _spriteSheet.validated = false;
+    if (key === 'ethnie') {   // préréglage de la peau et des yeux de l'ethnie (modifiables ensuite)
+      const E = CWSprites.ETH[val];
+      if (E) { _spriteSheet.peau = CWSprites.rgb2hex(E.skin); _spriteSheet.yeux = CWSprites.rgb2hex(E.iris); _spriteFillForm(); }
+    }
+    _spritePreview();
+  }
+  function _spriteCreateManual() {
+    if (!window.CWSprites) { _notify('❌ sprites.js non chargé.', 'error'); return; }
+    _spriteLoad(CWSprites.defaultSheet());
+  }
+  function _spriteRemove() {
+    const id = document.getElementById('char-id')?.value.trim();
+    const existing = id && CWGameState.getCharDef(id);
+    _spriteLoad(null);
+    if (existing && existing.sprite) { CWGameState.updateCharDef(id, { sprite: null }); _notify('Sprite retiré.'); }
+  }
+  function _spriteValidate() {
+    if (!_spriteSheet) return;
+    _spriteSheet.validated = true; _spritePreview();
+    const id = document.getElementById('char-id')?.value.trim();
+    if (id && CWGameState.getCharDef(id)) { CWGameState.updateCharDef(id, { sprite: { ..._spriteSheet } }); _notify('✅ Sprite validé et enregistré.'); }
+    else _notify('✅ Sprite validé — pense à enregistrer le personnage.');
+  }
+  function _spriteLoadImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img); img.onerror = () => reject(new Error('image'));
+      img.src = url;
+    });
+  }
+  /** Détecte les couleurs du portrait et crée/actualise la fiche (garde les réglages de corps déjà choisis). */
+  async function _spriteFromUrl(url, previous) {
+    const img = await _spriteLoadImage(url);
+    const det = CWSprites.detectFromImage(img);
+    const sheet = CWSprites.sheetFromDetection(det, previous?.ethnie);
+    if (previous) for (const k of ['ethnie', 'morpho', 'poitrine', 'fessier', 'taille', 'coupe', 'longueurRobe', 'longueurCheveux', 'ondulation', 'talons', 'boucles', 'ongles']) if (previous[k] !== undefined) sheet[k] = previous[k];
+    if (!det.hadLegs && !previous) sheet.bas = sheet.haut;      // portrait en buste : on imagine le bas dans la couleur du haut
+    return sheet;
+  }
+  async function _spriteGenerate() {
+    if (!window.CWSprites) { _notify('❌ sprites.js non chargé.', 'error'); return; }
+    const url = document.getElementById('char-portrait')?.value.trim();
+    if (!url) { _notify('❌ Saisis d\'abord l\'URL du portrait.', 'error'); return; }
+    try {
+      _spriteLoad(await _spriteFromUrl(url, _spriteSheet));
+      _notify('✨ Sprite généré — vérifie l\'ethnie, la morphologie et les couleurs.');
+    } catch (e) {
+      console.warn('[Sprite] lecture du portrait impossible', e);
+      if (!_spriteSheet) _spriteLoad(CWSprites.defaultSheet());
+      _notify('⚠️ Couleurs non lisibles (image protégée par CORS ?). Sprite créé avec des couleurs par défaut : règle-les à la main.', 'error');
+    }
+  }
+  /** Génère (à valider) un sprite pour chaque personnage qui n'en a pas encore. */
+  async function _spriteGenerateAll() {
+    if (!window.CWSprites) { _notify('❌ sprites.js non chargé.', 'error'); return; }
+    const todo = CWGameState.get().characters.filter(c => c.portrait && !c.sprite);
+    if (!todo.length) { _notify('Tous les personnages avec portrait ont déjà un sprite.'); return; }
+    if (!confirm(`Générer un sprite (à valider) pour ${todo.length} personnage(s) ?\nL'ethnie sera suggérée d'après la teinte de peau : à vérifier ensuite.`)) return;
+    let ok = 0, ko = 0;
+    for (const c of todo) {
+      try { const sheet = await _spriteFromUrl(c.portrait, null); sheet.auto = true; CWGameState.updateCharDef(c.id, { sprite: sheet }); ok++; }
+      catch (e) { ko++; }
+      if ((ok + ko) % 10 === 0) _notify(`🧍 ${ok + ko}/${todo.length}…`);
+    }
+    _notify(`🧍 ${ok} sprite(s) générés${ko ? `, ${ko} échec(s) (portrait illisible)` : ''}. Ils sont marqués « à valider ».`, ko ? 'error' : 'success');
+    const list = document.getElementById('char-list');
+    if (list) list.innerHTML = CWGameState.get().characters.map(c => _renderCharListItem(c)).join('');
   }
 
   /** Remplit le formulaire pour éditer un personnage */
@@ -1055,6 +1208,7 @@ const CWAdminPanel = (() => {
       _cropEditor.setCombatCrop(c.combatCrop || null);
     }
     _cropCurrentCharId = charId; // pour que Confirmer sauvegarde directement
+    _spriteLoad(c.sprite || null);
 
     // Bannière d'édition
     const banner = document.getElementById('char-edit-banner');
@@ -1097,6 +1251,7 @@ const CWAdminPanel = (() => {
     if (wrap) wrap.style.display = 'none';
     _cropEditor.reset();
     _cropCurrentCharId = null;
+    _spriteLoad(null);
     // Cacher le banner d'édition
     document.getElementById('char-edit-banner')?.classList.remove('visible');
     document.querySelectorAll('.admin-list-item.is-editing').forEach(el => el.classList.remove('is-editing'));
@@ -1924,11 +2079,38 @@ const CWAdminPanel = (() => {
 
   // ─── ONGLET ÉQUIPEMENTS ───────────────────────────────────────────────────────
 
+  let _equipAdminSubTab = 'items';
+  function _switchEquipAdminSubTab(id) { _equipAdminSubTab = id; switchTab('equipment'); }
+
   function _renderEquipmentTab() {
+    const SUB_TABS = [
+      { id: 'items',    label: '⚙️ Équipements' },
+      { id: 'statpass', label: '💍 Passifs de Stat' },
+      { id: 'accpass',  label: '🎁 Passifs d\'Accessoire' },
+      { id: 'sets',     label: '⚔️ Bonus d\'Ensemble' },
+      { id: 'settings', label: '🔧 Réglages' },
+    ];
+    const tabsHtml = `
+      <div class="fw-shop-tabs" style="margin-bottom:16px;">
+        ${SUB_TABS.map(t => `<button class="fw-shop-tab-btn ${_equipAdminSubTab === t.id ? 'active' : ''}" onclick="CWAdminPanel._switchEquipAdminSubTab('${t.id}')">${t.label}</button>`).join('')}
+      </div>`;
+
+    let body = '';
+    if (_equipAdminSubTab === 'items')         body = _renderEquipItemsSubTab();
+    else if (_equipAdminSubTab === 'statpass') body = _renderEquipStatPassivesSubTab();
+    else if (_equipAdminSubTab === 'accpass')  body = _renderEquipAccessoryPassivesSubTab();
+    else if (_equipAdminSubTab === 'sets')     body = _renderEquipSetBonusesSubTab();
+    else if (_equipAdminSubTab === 'settings') body = _renderEquipSettingsSubTab();
+
+    return `<div class="admin-section-title" style="margin-bottom:14px;">⚙️ Équipement</div>${tabsHtml}${body}`;
+  }
+
+  function _renderEquipItemsSubTab() {
     const state  = CWGameState.get();
     const equips = state.equipment;
     const rarityOptions = RARITIES.map(r => `<option value="${r}">${RARITY_LABELS[r]}</option>`).join('');
-    const slotLabel = (e) => EQUIP_SLOT_LABELS[CWGameDatabase.resolveEquipSlot(e)];
+    const slotLabel = (e) => EQUIP_SLOT_LABELS[CWGameDatabase.resolveEquipSlot(e)] || CWGameDatabase.resolveEquipSlot(e);
+    const isStatSlot = (e) => CWGameDatabase.EQUIP_STAT_SLOTS.includes(CWGameDatabase.resolveEquipSlot(e));
 
     const list = equips.map(e => `
       <div class="admin-list-item" draggable="true" data-drag-id="${e.id}"
@@ -1945,7 +2127,7 @@ const CWAdminPanel = (() => {
           </div>
           <div class="admin-list-item-sub">ID: ${e.id} | Slot: ${slotLabel(e)}</div>
           <div class="admin-list-item-sub">
-            PV:+${e.bonuses.hp} ATK:+${e.bonuses.atk} DEF:+${e.bonuses.def} VIT:+${e.bonuses.spd}
+            ${e.bonuses ? `PV:+${e.bonuses.hp||0} ATK:+${e.bonuses.atk||0} DEF:+${e.bonuses.def||0} VIT:+${e.bonuses.spd||0} (bonus fixe, ancien objet)` : 'Bonus calculé automatiquement (type × rareté à l\'obtention)'}
           </div>
         </div>
         <div class="admin-list-item-actions">
@@ -1959,33 +2141,24 @@ const CWAdminPanel = (() => {
     return `
       <div class="admin-section">
         <div class="admin-section-title">Créer / Modifier un équipement</div>
+        <p style="font-size:.78rem;color:#888;margin-bottom:10px;">
+          Sur les 4 emplacements de stat et les 2 accessoires, les bonus de stat
+          sont calculés automatiquement (type × rareté) à l'obtention de l'objet
+          — inutile de les saisir ici. Le champ "Bonus fixe" ci-dessous ne sert
+          qu'à la rétrocompatibilité avec d'anciens objets créés avant cette refonte.
+        </p>
         <div class="admin-grid">
+          <div class="admin-field"><label>ID</label><input type="text" id="eq-id" placeholder="equip_001" /></div>
+          <div class="admin-field"><label>Nom *</label><input type="text" id="eq-name" placeholder="Bracelet orné" /></div>
+          <div class="admin-field"><label>Rareté</label><select id="eq-rarity">${rarityOptions}</select></div>
           <div class="admin-field">
-            <label>ID</label>
-            <input type="text" id="eq-id" placeholder="equip_001" />
-          </div>
-          <div class="admin-field">
-            <label>Nom *</label>
-            <input type="text" id="eq-name" placeholder="Anneau de Rubis" />
-          </div>
-          <div class="admin-field">
-            <label>Rareté</label>
-            <select id="eq-rarity">${rarityOptions}</select>
-          </div>
-          <div class="admin-field">
-            <label>Slot</label>
+            <label>Emplacement</label>
             <select id="eq-slot">
-              <option value="weapon">⚔️ Arme</option>
-              <option value="armor">🛡️ Armure</option>
-              <option value="accessory">💍 Accessoire</option>
+              ${CWGameDatabase.EQUIP_SLOTS.map(s => `<option value="${s}">${EQUIP_SLOT_LABELS[s]}</option>`).join('')}
             </select>
           </div>
-          <div class="admin-field">
-            <label>Niveau max</label>
-            <input type="number" id="eq-maxlevel" value="10" min="1" max="100" />
-          </div>
         </div>
-        <p style="font-size:.8rem; color:#aaa; margin:12px 0 6px;">Bonus</p>
+        <p style="font-size:.8rem; color:#aaa; margin:12px 0 6px;">Bonus fixe (rétrocompatibilité uniquement — laisser à 0 pour un objet du nouveau système)</p>
         <div class="admin-grid">
           <div class="admin-field"><label>+PV</label><input type="number" id="eq-hp" value="0" min="0" /></div>
           <div class="admin-field"><label>+ATK</label><input type="number" id="eq-atk" value="0" min="0" /></div>
@@ -2005,7 +2178,7 @@ const CWAdminPanel = (() => {
             <option value="">Trier par...</option>
             <option value="name">Nom (A-Z)</option>
             <option value="rarity">Rareté</option>
-            <option value="slot">Type d'équipement</option>
+            <option value="slot">Emplacement</option>
           </select>
         </div>
         <div class="admin-list">${list}</div>
@@ -2014,6 +2187,206 @@ const CWAdminPanel = (() => {
   }
 
   /** Trie la liste des équipements par nom, rareté ou type de slot (persiste l'ordre) */
+  function _renderEquipStatPassivesSubTab() {
+    const cfg = CWGameDatabase.EQUIPMENT_STAT_PASSIVES;
+    const state = CWGameState.get();
+    const live = state.config.equipmentStatPassives || cfg;
+    const slotNames = { hp: '🎩 Tête', atk: '🧥 Veste', def: '👗 Jupe', spd: '👠 Chaussures' };
+    return `
+      <div class="admin-section">
+        <div class="admin-section-title">💍 Passifs des 4 équipements de stat</div>
+        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+          Le libellé et l'activation sont modifiables. La mécanique elle-même
+          (le "type" interne, non affiché ici) est câblée dans le moteur de
+          combat et ne peut pas être changée depuis l'admin.
+        </p>
+        ${Object.keys(cfg).map(slot => `
+          <div class="fw-scenario-subsection">
+            <div class="fw-scenario-subsection-title">${slotNames[slot]}</div>
+            ${cfg[slot].map((p, pi) => {
+              const l = (live[slot] && live[slot][pi]) || p;
+              return `
+              <div class="fw-simple-scenario-row">
+                <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="eqp-stat-${slot}-${pi}-enabled" ${l.enabled === false ? '' : 'checked'}></label>
+                <input type="text" id="eqp-stat-${slot}-${pi}-label" value="${l.label || p.label}" style="flex:1;">
+              </div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+        <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveEquipStatPassives()">💾 Sauver les passifs de stat</button></div>
+      </div>`;
+  }
+
+  function _saveEquipStatPassives() {
+    const state = CWGameState.get();
+    const cfg = CWGameDatabase.EQUIPMENT_STAT_PASSIVES;
+    const out = {};
+    Object.keys(cfg).forEach(slot => {
+      out[slot] = cfg[slot].map((p, pi) => ({
+        label: document.getElementById(`eqp-stat-${slot}-${pi}-label`)?.value || p.label,
+        enabled: document.getElementById(`eqp-stat-${slot}-${pi}-enabled`)?.checked !== false,
+      }));
+    });
+    state.config.equipmentStatPassives = out;
+    _autoSave();
+    _showToast('Passifs de stat sauvegardés', 'success');
+  }
+
+  function _renderEquipAccessoryPassivesSubTab() {
+    const pool = CWGameDatabase.EQUIPMENT_ACCESSORY_PASSIVES;
+    const state = CWGameState.get();
+    const live = state.config.equipmentAccessoryPassives || pool;
+    return `
+      <div class="admin-section">
+        <div class="admin-section-title">🎁 Passifs des 2 accessoires (universels)</div>
+        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">Même principe : libellé et activation modifiables, mécanique fixe.</p>
+        ${pool.map((p, pi) => {
+          const l = live[pi] || p;
+          return `
+          <div class="fw-simple-scenario-row">
+            <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="eqp-acc-${pi}-enabled" ${l.enabled === false ? '' : 'checked'}></label>
+            <input type="text" id="eqp-acc-${pi}-label" value="${l.label || p.label}" style="flex:1;">
+          </div>`;
+        }).join('')}
+        <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveEquipAccessoryPassives()">💾 Sauver les passifs d'accessoire</button></div>
+      </div>`;
+  }
+
+  function _saveEquipAccessoryPassives() {
+    const state = CWGameState.get();
+    const pool = CWGameDatabase.EQUIPMENT_ACCESSORY_PASSIVES;
+    state.config.equipmentAccessoryPassives = pool.map((p, pi) => ({
+      label: document.getElementById(`eqp-acc-${pi}-label`)?.value || p.label,
+      enabled: document.getElementById(`eqp-acc-${pi}-enabled`)?.checked !== false,
+    }));
+    _autoSave();
+    _showToast('Passifs d\'accessoire sauvegardés', 'success');
+  }
+
+  function _renderEquipSetBonusesSubTab() {
+    const cfg = CWGameDatabase.EQUIPMENT_SET_BONUSES;
+    const state = CWGameState.get();
+    const live = state.config.equipmentSetBonuses || {};
+    const typeIcons = { Charme:'⚪',Passion:'🔥',Elegance:'👗',Diva:'👠',naturerelle:'🌿',Rebelle:'😈',Idole:'✨',Amazone:'🥊',Mystique:'🪄',Enchant:'🧚‍♀️',Legende:'👑' };
+
+    const valueField = (id, def, val) => {
+      if (def.value !== undefined) return `<input type="number" id="${id}-value" value="${val?.value ?? def.value}" step="any" style="width:90px" title="Valeur (%)">`;
+      if (def.chance !== undefined) return `<input type="number" id="${id}-chance" value="${val?.chance ?? def.chance}" step="any" style="width:80px" title="Chance (%)"> ${def.mult !== undefined ? `<input type="number" id="${id}-mult" value="${val?.mult ?? def.mult}" step="any" style="width:70px" title="Multiplicateur">` : ''}`;
+      return '';
+    };
+
+    return `
+      <div class="admin-section">
+        <div class="admin-section-title">⚔️ Bonus d'ensemble par type (2 pièces / 4 pièces)</div>
+        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">Libellé et valeur numérique modifiables ; la mécanique elle-même est fixe.</p>
+        ${Object.entries(cfg).map(([typeId, def]) => `
+          <div class="fw-scenario-subsection">
+            <div class="fw-scenario-subsection-title">${typeIcons[typeId] || ''} ${typeId}</div>
+            <div class="fw-simple-scenario-row">
+              <span style="width:30px;font-size:.7rem;color:#888;">2p</span>
+              <input type="text" id="eqp-set-${typeId}-2p-label" value="${(live[typeId]?.twoPiece?.label) || def.twoPiece.label}" style="flex:1;">
+              ${valueField(`eqp-set-${typeId}-2p`, def.twoPiece, live[typeId]?.twoPiece)}
+            </div>
+            <div class="fw-simple-scenario-row">
+              <span style="width:30px;font-size:.7rem;color:#888;">4p</span>
+              <input type="text" id="eqp-set-${typeId}-4p-label" value="${(live[typeId]?.fourPiece?.label) || def.fourPiece.label}" style="flex:1;">
+              ${valueField(`eqp-set-${typeId}-4p`, def.fourPiece, live[typeId]?.fourPiece)}
+            </div>
+          </div>
+        `).join('')}
+        <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveEquipSetBonuses()">💾 Sauver les bonus d'ensemble</button></div>
+      </div>`;
+  }
+
+  function _saveEquipSetBonuses() {
+    const state = CWGameState.get();
+    const cfg = CWGameDatabase.EQUIPMENT_SET_BONUSES;
+    const out = {};
+    Object.entries(cfg).forEach(([typeId, def]) => {
+      const readTier = (tier, base) => {
+        const o = { label: document.getElementById(`eqp-set-${typeId}-${tier}-label`)?.value || base.label };
+        const valueEl = document.getElementById(`eqp-set-${typeId}-${tier}-value`);
+        const chanceEl = document.getElementById(`eqp-set-${typeId}-${tier}-chance`);
+        const multEl = document.getElementById(`eqp-set-${typeId}-${tier}-mult`);
+        if (valueEl) o.value = parseFloat(valueEl.value);
+        if (chanceEl) o.chance = parseFloat(chanceEl.value);
+        if (multEl) o.mult = parseFloat(multEl.value);
+        return o;
+      };
+      out[typeId] = { twoPiece: readTier('2p', def.twoPiece), fourPiece: readTier('4p', def.fourPiece) };
+    });
+    state.config.equipmentSetBonuses = out;
+    _autoSave();
+    _showToast('Bonus d\'ensemble sauvegardés', 'success');
+  }
+
+  function _renderEquipSettingsSubTab() {
+    const state = CWGameState.get();
+    const cfg = state.config;
+    const db = CWGameDatabase;
+    const field = (id, label, value) => `<div class="admin-field"><label>${label}</label><input type="number" id="${id}" value="${value}" step="any" style="width:100px"></div>`;
+    const countByRarity = cfg.equipmentPassiveCountByRarity || db.EQUIPMENT_PASSIVE_COUNT_BY_RARITY;
+    const ranges = cfg.equipmentPassiveValueRanges || db.EQUIPMENT_PASSIVE_VALUE_RANGES;
+    const statPct = cfg.equipmentStatPct || db.EQUIPMENT_STAT_PCT;
+    const accPct = cfg.equipmentAccessoryPct ?? db.EQUIPMENT_ACCESSORY_PCT;
+
+    return `
+      <div class="admin-section">
+        <div class="admin-section-title">🔧 Pourcentages de base</div>
+        <div class="admin-grid">
+          ${field('eqp-set-pct-main', 'Stat principale (%)', statPct.main * 100)}
+          ${field('eqp-set-pct-secondary', 'Stats secondaires (%)', statPct.secondary * 100)}
+          ${field('eqp-set-pct-accessory', 'Accessoires (%)', accPct * 100)}
+        </div>
+      </div>
+      <hr class="admin-sep" />
+      <div class="admin-section">
+        <div class="admin-section-title">🎲 Nombre de passifs par rareté</div>
+        <div class="admin-grid">
+          ${RARITIES.map(r => field(`eqp-count-${r}`, RARITY_LABELS[r] || r, countByRarity[r] ?? 0)).join('')}
+        </div>
+      </div>
+      <hr class="admin-sep" />
+      <div class="admin-section">
+        <div class="admin-section-title">📊 Plage de valeur (%) par rareté</div>
+        <div class="admin-grid">
+          ${RARITIES.map(r => `
+            <div class="admin-field">
+              <label>${RARITY_LABELS[r] || r}</label>
+              <div style="display:flex;gap:4px;">
+                <input type="number" id="eqp-range-${r}-min" value="${ranges[r]?.min ?? 1}" step="any" style="width:60px" title="min">
+                <input type="number" id="eqp-range-${r}-max" value="${ranges[r]?.max ?? 3}" step="any" style="width:60px" title="max">
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveEquipSettings()">💾 Sauver les réglages</button></div>
+      </div>`;
+  }
+
+  function _saveEquipSettings() {
+    const state = CWGameState.get();
+    const fv = (id, fallback) => { const el = document.getElementById(id); const v = parseFloat(el?.value); return isNaN(v) ? fallback : v; };
+    const db = CWGameDatabase;
+
+    state.config.equipmentStatPct = {
+      main: fv('eqp-set-pct-main', db.EQUIPMENT_STAT_PCT.main * 100) / 100,
+      secondary: fv('eqp-set-pct-secondary', db.EQUIPMENT_STAT_PCT.secondary * 100) / 100,
+    };
+    state.config.equipmentAccessoryPct = fv('eqp-set-pct-accessory', db.EQUIPMENT_ACCESSORY_PCT * 100) / 100;
+
+    const countByRarity = {}, ranges = {};
+    RARITIES.forEach(r => {
+      countByRarity[r] = Math.round(fv(`eqp-count-${r}`, db.EQUIPMENT_PASSIVE_COUNT_BY_RARITY[r] ?? 0));
+      ranges[r] = { min: fv(`eqp-range-${r}-min`, db.EQUIPMENT_PASSIVE_VALUE_RANGES[r]?.min ?? 1), max: fv(`eqp-range-${r}-max`, db.EQUIPMENT_PASSIVE_VALUE_RANGES[r]?.max ?? 3) };
+    });
+    state.config.equipmentPassiveCountByRarity = countByRarity;
+    state.config.equipmentPassiveValueRanges = ranges;
+
+    _autoSave();
+    _showToast('Réglages d\'équipement sauvegardés', 'success');
+  }
+
   function _sortEquipList(key) {
     if (!key) return;
     const state = CWGameState.get();
@@ -4102,6 +4475,15 @@ const CWAdminPanel = (() => {
           <button class="admin-btn" style="background:#1e3a5f;border:1px solid #3b82f6;color:#7dd3fc" onclick="CWAdminPanel._unlockAllForTesting()">
             🧪 Débloquer tout (test) — Tous persos Niv.100, Awakening max, 999 équipements mythiques
           </button>
+          <button class="admin-btn" style="background:#3a1e5f;border:1px solid #a855f7;color:#d8b4fe" onclick="CWGameUI.debugPlayEvolution()">
+            🦋 Tester la scène de Métamorphose (Évolution) — ≥900px, aucune donnée modifiée
+          </button>
+          <button class="admin-btn" style="background:#3a1e5f;border:1px solid #a855f7;color:#d8b4fe" onclick="CWGameUI.debugPlaySublimation()">
+            ⭐ Tester la scène d'Ascension (Sublimation) — ≥900px, aucune donnée modifiée
+          </button>
+          <button class="admin-btn" style="background:#5f1e1e;border:1px solid #f87171;color:#fca5a5" onclick="CWAdminPanel._clearAllEquipment()">
+            🗑️ Retirer tous les équipements — vide l'inventaire ET déséquipe toutes les personnages
+          </button>
         </div>
       </div>
     `;
@@ -4276,6 +4658,13 @@ const CWAdminPanel = (() => {
     player.team = [];
     CWGameState.updatePlayer(player);
     _notify('🗑️ Collection vidée.');
+    switchTab('player');
+  }
+
+  function _clearAllEquipment() {
+    if (!confirm("Retirer TOUS les équipements de l'inventaire et déséquiper toutes les personnages ?\n\nCette action est destinée aux tests uniquement.")) return;
+    const { removed } = CWGameState.clearAllEquipment();
+    _notify(`🗑️ ${removed} équipement${removed > 1 ? 's' : ''} retiré${removed > 1 ? 's' : ''}, toutes les personnages déséquipées.`);
     switchTab('player');
   }
 
@@ -5120,7 +5509,7 @@ const CWAdminPanel = (() => {
     cfg.dialogueScenarios = cfg.dialogueScenarios || [];
     cfg.dialogueScenarios.push({
       id: `dlg_custom_${Date.now()}`, title: 'Nouveau scénario', flavorText: '',
-      options: [{ label: 'Choix 1', outcome: { type: 'currencyGain', amount: 20 } }],
+      options: [{ label: 'Choix 1', outcome: { type: 'gamble', chance: 0.7, success: { type: 'currencyGain', amount: 20 }, fail: { type: 'formLoss', amount: 6 } } }],
     });
     switchTab('fashion-week');
   }
@@ -5133,7 +5522,10 @@ const CWAdminPanel = (() => {
     const state = CWGameState.get();
     const scenario = state.config.fashionWeek.dialogueScenarios[si];
     scenario.options = scenario.options || [];
-    scenario.options.push({ label: `Choix ${scenario.options.length + 1}`, outcome: { type: 'currencyGain', amount: 20 } });
+    scenario.options.push({
+      label: `Choix ${scenario.options.length + 1}`,
+      outcome: { type: 'gamble', chance: 0.7, success: { type: 'currencyGain', amount: 20 }, fail: { type: 'formLoss', amount: 6 } },
+    });
     switchTab('fashion-week');
   }
   function _fwRemoveDialogueOption(si, oi) {
@@ -5209,9 +5601,17 @@ const CWAdminPanel = (() => {
     return { [type]: numVal(`${prefix}-value`, 1) };
   }
 
+  let _fwAdminSubTab = 'general';
+
+  function _fwSwitchAdminSubTab(id) {
+    _fwAdminSubTab = id;
+    switchTab('fashion-week');
+  }
+
   function _renderFashionWeekTab() {
     const state = CWGameState.get();
     const cfg   = state.config.fashionWeek || CWGameDatabase.DEFAULT_CONFIG.fashionWeek;
+    const defaultFw = CWGameDatabase.DEFAULT_CONFIG.fashionWeek;
 
     const field = (id, label, value, hint = '') => `
       <div class="admin-field">
@@ -5219,172 +5619,240 @@ const CWAdminPanel = (() => {
         <input type="number" id="${id}" value="${value}" step="any" style="width:100px">
       </div>`;
 
-    return `
-      <div class="admin-section">
-        <div class="admin-section-title">🗓️ Semaine de Mode — Structure de la run</div>
-        <div class="admin-grid">
-          ${field('fw-daysPerWeek', 'Jours par semaine', cfg.daysPerWeek)}
-          ${field('fw-nodesPerDay', 'Paliers par jour', cfg.nodesPerDay)}
-          ${field('fw-nodeChoicesMin', 'Choix min par palier', cfg.nodeChoicesMin)}
-          ${field('fw-nodeChoicesMax', 'Choix max par palier', cfg.nodeChoicesMax)}
-          ${field('fw-startingTeamSize', 'Taille du roster de départ', cfg.startingTeamSize)}
-          ${field('fw-encounterChance', 'Chance de Rencontre par nœud', cfg.encounterChance, '0 à 1')}
-        </div>
-      </div>
+    const SUB_TABS = [
+      { id: 'general',    label: '⚙️ Général' },
+      { id: 'progression',label: '📈 Progression' },
+      { id: 'dialogues',  label: '💬 Dialogues' },
+      { id: 'buffs',      label: '🌟 Buffs de Boss' },
+      { id: 'shop',       label: '🛍️ Boutique' },
+      { id: 'scenarios',  label: '📖 Scénarios' },
+    ];
 
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">❤️ Forme d'équipe</div>
-        <div class="admin-grid">
-          ${field('fw-teamFormMax', 'Forme maximum', cfg.teamFormMax)}
-          ${field('fw-teamFormDefileLossPenalty', 'Perte si Défilé perdu', cfg.teamFormDefileLossPenalty)}
-          ${field('fw-teamFormWinCost', 'Coût si Défilé gagné', cfg.teamFormWinCost)}
-          ${field('fw-teamFormDialogueLossPenaltyDefault', 'Perte par défaut (Dialogue)', cfg.teamFormDialogueLossPenaltyDefault)}
-        </div>
-      </div>
+    let body = '';
 
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">📈 Progression &amp; récompenses</div>
-        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
-          L'XP d'un Défilé = score total du combat × 10 (par personnage, selon
-          son propre score). La conversion en niveaux utilise la MÊME courbe
-          que les personnages normaux (réglable dans l'onglet Personnages),
-          pas un taux séparé.
-        </p>
-        <div class="admin-grid">
-          ${field('fw-levelsPerDialogueLevelUpMin', 'Niveaux gagnés (Dialogue) — min', cfg.levelsPerDialogueLevelUpMin)}
-          ${field('fw-levelsPerDialogueLevelUpMax', 'Niveaux gagnés (Dialogue) — max', cfg.levelsPerDialogueLevelUpMax)}
-          ${field('fw-scoreToCurrencyRate', 'Score requis pour 1 Étoile de Scène', cfg.scoreToCurrencyRate)}
-          ${field('fw-difficultyScalingPerDay', 'Difficulté ennemie / jour', cfg.difficultyScalingPerDay, 'ex: 0.22 = +22%/jour')}
-          ${field('fw-bossDifficultyMultiplier', 'Multiplicateur spécifique au Boss', cfg.bossDifficultyMultiplier, 'ex: 0.85 = 15% plus doux, 1 = pareil qu\'un Défilé mineur')}
-          ${field('fw-rewardScalingPerDay', 'Récompenses / jour', cfg.rewardScalingPerDay, 'ex: 0.18 = +18%/jour')}
+    if (_fwAdminSubTab === 'general') {
+      body = `
+        <div class="admin-section">
+          <div class="admin-section-title">🗓️ Structure de la run</div>
+          <div class="admin-grid">
+            ${field('fw-daysPerWeek', 'Jours par semaine', cfg.daysPerWeek)}
+            ${field('fw-nodesPerDay', 'Paliers par jour', cfg.nodesPerDay)}
+            ${field('fw-nodeChoicesMin', 'Choix min par palier', cfg.nodeChoicesMin)}
+            ${field('fw-nodeChoicesMax', 'Choix max par palier', cfg.nodeChoicesMax)}
+            ${field('fw-startingTeamSize', 'Taille du roster de départ', cfg.startingTeamSize)}
+          </div>
         </div>
-      </div>
-
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">🏆 Gains de score par type de nœud</div>
-        <div class="admin-grid">
-          ${field('fw-score-nodeCompleted', 'Nœud passé (peu importe le résultat)', cfg.scoreRewards.nodeCompleted)}
-          ${field('fw-score-defileWin', 'Défilé mineur remporté', cfg.scoreRewards.defileWin)}
-          ${field('fw-score-bossWin', 'Boss remporté', cfg.scoreRewards.bossWin)}
-          ${field('fw-score-treasureBonus', 'Nœud Trésor', cfg.scoreRewards.treasureBonus)}
+        <hr class="admin-sep" />
+        <div class="admin-section">
+          <div class="admin-section-title">🎲 Probabilités d'apparition des cases</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+            Poids relatifs, tous dans le même panier (Rencontre incluse). Si tu
+            veux que les chiffres correspondent à un vrai pourcentage, fais-les
+            sommer à 100 — sinon seul le ratio entre eux compte, peu importe le total.
+            Rappel : les 3 premiers paliers garantissent toujours un Défilé, et le dernier
+            palier avant le Boss n'est toujours composé que de Repos + Shop.
+          </p>
+          <div class="admin-grid">
+            ${field('fw-catw-defile', 'Défilé', cfg.categoryWeights?.defile ?? 50)}
+            ${field('fw-catw-dialogue', 'Dialogue', cfg.categoryWeights?.dialogue ?? 25)}
+            ${field('fw-catw-heal', 'Repos', cfg.categoryWeights?.heal ?? 10)}
+            ${field('fw-catw-shop', 'Shop', cfg.categoryWeights?.shop ?? 5)}
+            ${field('fw-catw-treasure', 'Trésor', cfg.categoryWeights?.treasure ?? 3)}
+            ${field('fw-catw-evolve', 'Évolution', cfg.categoryWeights?.evolve ?? 4)}
+            ${field('fw-catw-encounter', 'Rencontre', cfg.categoryWeights?.encounter ?? 3)}
+          </div>
         </div>
-      </div>
-
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">💬 Scénarios de Dialogue</div>
-        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
-          Chaque scénario propose plusieurs choix ; chacun a sa propre issue,
-          entièrement réglable ci-dessous.
-        </p>
-        <div id="fw-dialogue-scenarios-list">
-          ${(cfg.dialogueScenarios || []).map((s, si) => `
-            <div class="fw-scenario-card">
-              <div class="fw-scenario-card-header">
-                <span>Scénario ${si + 1}</span>
-                <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveDialogueScenario(${si})">🗑️ Retirer ce scénario</button>
-              </div>
-              <div class="admin-field"><label>Titre</label><input type="text" id="fw-dlg-${si}-title" value="${s.title || ''}"></div>
-              <div class="admin-field"><label>Texte d'ambiance</label><textarea id="fw-dlg-${si}-flavor" rows="2">${s.flavorText || ''}</textarea></div>
-              <div class="fw-scenario-options">
-                ${(s.options || []).map((opt, oi) => `
-                  <div class="fw-option-block">
-                    <div class="fw-option-block-header">
-                      <span>Choix ${oi + 1}</span>
-                      <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveDialogueOption(${si},${oi})">✕</button>
+        <hr class="admin-sep" />
+        <div class="admin-section">
+          <div class="admin-section-title">❤️ Forme d'équipe</div>
+          <div class="admin-grid">
+            ${field('fw-teamFormMax', 'Forme maximum', cfg.teamFormMax)}
+            ${field('fw-teamFormDefileLossPenalty', 'Perte si Défilé perdu', cfg.teamFormDefileLossPenalty)}
+            ${field('fw-teamFormWinCost', 'Coût si Défilé gagné', cfg.teamFormWinCost)}
+            ${field('fw-teamFormDialogueLossPenaltyDefault', 'Perte par défaut (Dialogue)', cfg.teamFormDialogueLossPenaltyDefault)}
+          </div>
+        </div>`;
+    } else if (_fwAdminSubTab === 'progression') {
+      body = `
+        <div class="admin-section">
+          <div class="admin-section-title">📈 Progression &amp; récompenses</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+            L'XP d'un Défilé = score total du combat × 10 (par personnage, selon
+            son propre score). La conversion en niveaux utilise la MÊME courbe
+            que les personnages normaux (réglable dans l'onglet Personnages),
+            pas un taux séparé.
+          </p>
+          <div class="admin-grid">
+            ${field('fw-levelsPerDialogueLevelUpMin', 'Niveaux gagnés (Dialogue) — min', cfg.levelsPerDialogueLevelUpMin)}
+            ${field('fw-levelsPerDialogueLevelUpMax', 'Niveaux gagnés (Dialogue) — max', cfg.levelsPerDialogueLevelUpMax)}
+            ${field('fw-scoreToCurrencyRate', 'Score requis pour 1 Étoile de Scène', cfg.scoreToCurrencyRate)}
+            ${field('fw-difficultyScalingStart', 'Difficulté ennemie — Jour 1', cfg.difficultyScalingStart, 'ex: 0.85 = 85% de la force normale')}
+            ${field('fw-difficultyScalingEnd', 'Difficulté ennemie — dernier jour', cfg.difficultyScalingEnd, 'ex: 1.30 = 130% de la force normale')}
+            ${field('fw-bossDifficultyMultiplier', 'Multiplicateur spécifique au Boss', cfg.bossDifficultyMultiplier, 'ex: 0.85 = 15% plus doux')}
+            ${field('fw-rewardScalingPerDay', 'Récompenses / jour', cfg.rewardScalingPerDay, 'ex: 0.18 = +18%/jour')}
+          </div>
+        </div>
+        <hr class="admin-sep" />
+        <div class="admin-section">
+          <div class="admin-section-title">🏆 Gains de score par type de nœud</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+            Alimente uniquement les Étoiles de Scène (monnaie finale) — voir plus bas pour les
+            Jetons de Backstage (monnaie de run, dépensée en Boutique), volontairement séparés.
+          </p>
+          <div class="admin-grid">
+            ${field('fw-score-nodeCompleted', 'Nœud passé (peu importe le résultat)', cfg.scoreRewards.nodeCompleted)}
+            ${field('fw-score-defileWin', 'Défilé mineur remporté', cfg.scoreRewards.defileWin)}
+            ${field('fw-score-bossWin', 'Boss remporté', cfg.scoreRewards.bossWin)}
+            ${field('fw-score-treasureBonus', 'Nœud Trésor (score)', cfg.scoreRewards.treasureBonus)}
+          </div>
+        </div>
+        <hr class="admin-sep" />
+        <div class="admin-section">
+          <div class="admin-section-title">🎫 Jetons de Backstage gagnés en run</div>
+          <div class="admin-grid">
+            ${field('fw-ticket-defileWin', 'Défilé mineur remporté', cfg.ticketRewards.defileWin)}
+            ${field('fw-ticket-bossWin', 'Boss remporté', cfg.ticketRewards.bossWin)}
+            ${field('fw-ticket-treasureBonus', 'Nœud Trésor', cfg.ticketRewards.treasureBonus)}
+          </div>
+        </div>
+        <hr class="admin-sep" />
+        <div class="admin-section">
+          <div class="admin-section-title">⭐ Score de run — bonus d'état (à l'arrêt de la run)</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+            Calculés une seule fois, à l'arrêt de la run (volontaire, victoire ou défaite — traités
+            à l'identique, aucun malus de défaite), en plus du score événementiel ci-dessus.
+          </p>
+          <div class="admin-grid">
+            ${field('fw-scoreRunLevelPoints', 'Points par niveau (somme du roster)', cfg.scoreRunLevelPoints)}
+            ${field('fw-scoreRunEvolutionPoints', "Points par stade d'évolution (somme du roster)", cfg.scoreRunEvolutionPoints)}
+            ${field('fw-scoreWeekClearedBonus', 'Bonus semaine complétée (Boss du J.5 battu)', cfg.scoreWeekClearedBonus)}
+          </div>
+        </div>`;
+    } else if (_fwAdminSubTab === 'dialogues') {
+      body = `
+        <div class="admin-section">
+          <div class="admin-section-title">💬 Scénarios de Dialogue</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+            Chaque scénario propose plusieurs choix ; chacun a sa propre issue,
+            entièrement réglable ci-dessous (y compris les Paris : chance de
+            succès, gain, et sa contrepartie en cas d'échec).
+          </p>
+          <div id="fw-dialogue-scenarios-list">
+            ${(cfg.dialogueScenarios || []).map((s, si) => `
+              <div class="fw-scenario-card">
+                <div class="fw-scenario-card-header">
+                  <span>Scénario ${si + 1}</span>
+                  <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveDialogueScenario(${si})">🗑️ Retirer ce scénario</button>
+                </div>
+                <div class="admin-field"><label>Titre</label><input type="text" id="fw-dlg-${si}-title" value="${s.title || ''}"></div>
+                <div class="admin-field"><label>Texte d'ambiance</label><textarea id="fw-dlg-${si}-flavor" rows="2">${s.flavorText || ''}</textarea></div>
+                <div class="fw-scenario-options">
+                  ${(s.options || []).map((opt, oi) => `
+                    <div class="fw-option-block">
+                      <div class="fw-option-block-header">
+                        <span>Choix ${oi + 1}</span>
+                        <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveDialogueOption(${si},${oi})">✕</button>
+                      </div>
+                      <div class="admin-field"><label>Libellé du bouton</label><input type="text" id="fw-dlg-${si}-opt${oi}-label" value="${opt.label || ''}"></div>
+                      ${_fwOutcomeEditorHtml(`fw-dlg-${si}-opt${oi}`, opt.outcome, null)}
                     </div>
-                    <div class="admin-field"><label>Libellé du bouton</label><input type="text" id="fw-dlg-${si}-opt${oi}-label" value="${opt.label || ''}"></div>
-                    ${_fwOutcomeEditorHtml(`fw-dlg-${si}-opt${oi}`, opt.outcome, null)}
-                  </div>
-                `).join('')}
+                  `).join('')}
+                </div>
+                <button class="admin-btn admin-btn-secondary admin-btn-sm" onclick="CWAdminPanel._fwAddDialogueOption(${si})">➕ Ajouter un choix</button>
               </div>
-              <button class="admin-btn admin-btn-secondary admin-btn-sm" onclick="CWAdminPanel._fwAddDialogueOption(${si})">➕ Ajouter un choix</button>
-            </div>
-          `).join('')}
+            `).join('')}
+          </div>
+          <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._fwAddDialogueScenario()">➕ Ajouter un scénario de Dialogue</button>
+        </div>`;
+    } else if (_fwAdminSubTab === 'buffs') {
+      body = `
+        <div class="admin-section">
+          <div class="admin-section-title">🌟 Buffs de Boss (aussi utilisés pour le choix quotidien du Jour 1)</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">3 sont proposés au hasard après chaque victoire de Boss, et 3 dès le tout premier jour de la run.</p>
+          <div id="fw-buffs-list">
+            ${(cfg.bossBuffChoices || []).map((b, bi) => `
+              <div class="fw-scenario-card">
+                <div class="fw-scenario-card-header">
+                  <span>Buff ${bi + 1}</span>
+                  <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveBossBuff(${bi})">🗑️</button>
+                </div>
+                <div class="admin-field"><label>Libellé affiché au joueur</label><input type="text" id="fw-buff-${bi}-label" value="${b.label || ''}"></div>
+                <div class="admin-field">
+                  <label>Type de buff</label>
+                  ${_fwSelectHtml(`fw-buff-${bi}-type`, FW_BUFF_TYPES, _fwDetectBuffType(b), `CWAdminPanel._fwOnBuffTypeChange('fw-buff-${bi}')`)}
+                </div>
+                <div id="fw-buff-${bi}-fields" class="fw-outcome-fields">${_fwBuffFieldsHtml(`fw-buff-${bi}`, b)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._fwAddBossBuff()">➕ Ajouter un buff de Boss</button>
+        </div>`;
+    } else if (_fwAdminSubTab === 'shop') {
+      body = `
+        <div class="admin-section">
+          <div class="admin-section-title">✨ Recrutement &amp; 🦋 Évolution (en Boutique)</div>
+          <div class="admin-grid">
+            ${field('fw-shopRecruitCost', 'Coût du recrutement aléatoire', cfg.shopRecruitCost ?? 60)}
+            ${field('fw-shopEvolveCost', 'Coût pour faire évoluer une personnage', cfg.shopEvolveCost ?? 50)}
+            ${field('fw-shopSellBaseValue', 'Jetons par niveau à la vente', cfg.shopSellBaseValue ?? 15)}
+          </div>
         </div>
-        <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._fwAddDialogueScenario()">➕ Ajouter un scénario de Dialogue</button>
-      </div>
+        <hr class="admin-sep" />
+        <div class="admin-section">
+          <div class="admin-section-title">🌟 Bonus de run achetables directement en Boutique</div>
+          <div id="fw-shoprunbuffs-list">
+            ${(cfg.shopRunBuffChoices || []).map((b, bi) => `
+              <div class="fw-scenario-card">
+                <div class="fw-scenario-card-header">
+                  <span>Bonus ${bi + 1}</span>
+                  <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveShopRunBuff(${bi})">🗑️</button>
+                </div>
+                <div class="admin-field"><label>Libellé affiché au joueur</label><input type="text" id="fw-shopbuff-${bi}-label" value="${b.label || ''}"></div>
+                <div class="admin-field"><label>Coût (Jetons)</label><input type="number" id="fw-shopbuff-${bi}-cost" value="${b.cost ?? 50}" min="1"></div>
+                <div class="admin-field">
+                  <label>Type de buff</label>
+                  ${_fwSelectHtml(`fw-shopbuff-${bi}-type`, FW_BUFF_TYPES, _fwDetectBuffType(b), `CWAdminPanel._fwOnBuffTypeChange('fw-shopbuff-${bi}')`)}
+                </div>
+                <div id="fw-shopbuff-${bi}-fields" class="fw-outcome-fields">${_fwBuffFieldsHtml(`fw-shopbuff-${bi}`, b)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._fwAddShopRunBuff()">➕ Ajouter un bonus achetable</button>
+        </div>`;
+    } else if (_fwAdminSubTab === 'scenarios') {
+      body = `
+        <div class="admin-section">
+          <div class="admin-section-title">📖 Textes des catégories sans choix multiples</div>
+          <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
+            Juste un titre et un texte d'ambiance tirés au sort quand le nœud apparaît.
+          </p>
+          ${['defile','shop','heal','treasure','encounter','evolve'].map(cat => {
+            const labels = { defile:'🎭 Défilé mineur', shop:'🛍️ Shop (texte d\'ambiance à l\'arrivée)', heal:'💗 Repos', treasure:'💰 Trésor', encounter:'🌟 Rencontre (recrutement)', evolve:'🦋 Évolution' };
+            const list = cfg[`${cat}Scenarios`] || [];
+            return `
+              <div class="fw-scenario-subsection">
+                <div class="fw-scenario-subsection-title">${labels[cat]}</div>
+                <div id="fw-simple-${cat}-list">
+                  ${list.map((s, si) => `
+                    <div class="fw-simple-scenario-row">
+                      <input type="text" id="fw-simple-${cat}-${si}-title" value="${s.title || ''}" placeholder="Titre" style="width:160px;">
+                      <input type="text" id="fw-simple-${cat}-${si}-flavor" value="${s.flavorText || ''}" placeholder="Texte d'ambiance" style="flex:1;">
+                      <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveSimpleScenario('${cat}',${si})">✕</button>
+                    </div>
+                  `).join('')}
+                </div>
+                <button class="admin-btn admin-btn-secondary admin-btn-sm" onclick="CWAdminPanel._fwAddSimpleScenario('${cat}')">➕ Ajouter</button>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
 
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">🏆 Buffs de Boss</div>
-        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">3 sont proposés au hasard après chaque victoire de Boss.</p>
-        <div id="fw-buffs-list">
-          ${(cfg.bossBuffChoices || []).map((b, bi) => `
-            <div class="fw-scenario-card">
-              <div class="fw-scenario-card-header">
-                <span>Buff ${bi + 1}</span>
-                <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveBossBuff(${bi})">🗑️</button>
-              </div>
-              <div class="admin-field"><label>Libellé affiché au joueur</label><input type="text" id="fw-buff-${bi}-label" value="${b.label || ''}"></div>
-              <div class="admin-field">
-                <label>Type de buff</label>
-                ${_fwSelectHtml(`fw-buff-${bi}-type`, FW_BUFF_TYPES, _fwDetectBuffType(b), `CWAdminPanel._fwOnBuffTypeChange('fw-buff-${bi}')`)}
-              </div>
-              <div id="fw-buff-${bi}-fields" class="fw-outcome-fields">${_fwBuffFieldsHtml(`fw-buff-${bi}`, b)}</div>
-            </div>
-          `).join('')}
-        </div>
-        <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._fwAddBossBuff()">➕ Ajouter un buff de Boss</button>
+    return `
+      <div class="admin-section-title" style="margin-bottom:14px;">🗓️ Semaine de Mode</div>
+      <div class="fw-shop-tabs" style="margin-bottom:16px;">
+        ${SUB_TABS.map(t => `<button class="fw-shop-tab-btn ${_fwAdminSubTab === t.id ? 'active' : ''}" onclick="CWAdminPanel._fwSwitchAdminSubTab('${t.id}')">${t.label}</button>`).join('')}
       </div>
-
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">🛍️ Objets de la Boutique (achetés en Jetons, pendant la run)</div>
-        <div id="fw-shopitems-list">
-          ${(cfg.shopItems || []).map((it, ii) => `
-            <div class="fw-scenario-card">
-              <div class="fw-scenario-card-header">
-                <span>Objet ${ii + 1}</span>
-                <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveShopItem(${ii})">🗑️</button>
-              </div>
-              <div class="admin-field"><label>Nom</label><input type="text" id="fw-item-${ii}-label" value="${it.label || ''}"></div>
-              <div class="admin-field"><label>Coût (Jetons)</label><input type="number" id="fw-item-${ii}-cost" value="${it.cost ?? 30}" min="1"></div>
-              <div class="admin-field">
-                <label>Effet</label>
-                <select id="fw-item-${ii}-effect">
-                  <option value="form_restore" ${it.effect==='form_restore'?'selected':''}>Restaure de la Forme</option>
-                  <option value="stat_boost_random_member" ${it.effect==='stat_boost_random_member'?'selected':''}>Bonus de stat (personnage au hasard)</option>
-                  <option value="level_up_random_member" ${it.effect==='level_up_random_member'?'selected':''}>Niveaux gagnés (personnage au hasard)</option>
-                </select>
-              </div>
-              <div class="admin-field"><label>Montant</label><input type="number" id="fw-item-${ii}-amount" value="${it.amount ?? 25}" min="1"></div>
-            </div>
-          `).join('')}
-        </div>
-        <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._fwAddShopItem()">➕ Ajouter un objet</button>
-      </div>
-
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">📖 Textes des autres catégories de nœuds</div>
-        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">
-          Ces catégories n'ont pas de choix multiples — juste un titre et un texte
-          d'ambiance tirés au sort quand le nœud apparaît.
-        </p>
-        ${['defile','shop','heal','treasure','encounter'].map(cat => {
-          const labels = { defile:'🎭 Défilé mineur', shop:'🛍️ Shop (texte d\'ambiance à l\'arrivée)', heal:'💗 Heal', treasure:'💰 Trésor', encounter:'🌟 Rencontre (recrutement rare)' };
-          const list = cfg[`${cat}Scenarios`] || [];
-          return `
-            <div class="fw-scenario-subsection">
-              <div class="fw-scenario-subsection-title">${labels[cat]}</div>
-              <div id="fw-simple-${cat}-list">
-                ${list.map((s, si) => `
-                  <div class="fw-simple-scenario-row">
-                    <input type="text" id="fw-simple-${cat}-${si}-title" value="${s.title || ''}" placeholder="Titre" style="width:160px;">
-                    <input type="text" id="fw-simple-${cat}-${si}-flavor" value="${s.flavorText || ''}" placeholder="Texte d'ambiance" style="flex:1;">
-                    <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._fwRemoveSimpleScenario('${cat}',${si})">✕</button>
-                  </div>
-                `).join('')}
-              </div>
-              <button class="admin-btn admin-btn-secondary admin-btn-sm" onclick="CWAdminPanel._fwAddSimpleScenario('${cat}')">➕ Ajouter</button>
-            </div>`;
-        }).join('')}
-      </div>
-
+      ${body}
       <div class="admin-actions">
         <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveCombatConfig()">💾 Sauver tous les paramètres</button>
       </div>
@@ -5402,15 +5870,15 @@ const CWAdminPanel = (() => {
     state.config.fashionWeek.bossBuffChoices.splice(bi, 1);
     switchTab('fashion-week');
   }
-  function _fwAddShopItem() {
+  function _fwAddShopRunBuff() {
     const state = CWGameState.get();
-    state.config.fashionWeek.shopItems = state.config.fashionWeek.shopItems || [];
-    state.config.fashionWeek.shopItems.push({ id: `fw_item_custom_${Date.now()}`, label: 'Nouvel objet', cost: 30, effect: 'form_restore', amount: 25 });
+    state.config.fashionWeek.shopRunBuffChoices = state.config.fashionWeek.shopRunBuffChoices || [];
+    state.config.fashionWeek.shopRunBuffChoices.push({ id: `shopbuff_custom_${Date.now()}`, label: 'Nouveau bonus', cost: 50, instantCurrency: 40 });
     switchTab('fashion-week');
   }
-  function _fwRemoveShopItem(ii) {
+  function _fwRemoveShopRunBuff(bi) {
     const state = CWGameState.get();
-    state.config.fashionWeek.shopItems.splice(ii, 1);
+    state.config.fashionWeek.shopRunBuffChoices.splice(bi, 1);
     switchTab('fashion-week');
   }
   function _fwAddSimpleScenario(cat) {
@@ -7580,7 +8048,6 @@ const CWAdminPanel = (() => {
       nodeChoicesMin: fwVal('fw-nodeChoicesMin', currentFw.nodeChoicesMin, defaultFw.nodeChoicesMin),
       nodeChoicesMax: fwVal('fw-nodeChoicesMax', currentFw.nodeChoicesMax, defaultFw.nodeChoicesMax),
       startingTeamSize: fwVal('fw-startingTeamSize', currentFw.startingTeamSize, defaultFw.startingTeamSize),
-      encounterChance: fwVal('fw-encounterChance', currentFw.encounterChance, defaultFw.encounterChance),
       teamFormMax: fwVal('fw-teamFormMax', currentFw.teamFormMax, defaultFw.teamFormMax),
       teamFormDefileLossPenalty: fwVal('fw-teamFormDefileLossPenalty', currentFw.teamFormDefileLossPenalty, defaultFw.teamFormDefileLossPenalty),
       teamFormWinCost: fwVal('fw-teamFormWinCost', currentFw.teamFormWinCost, defaultFw.teamFormWinCost),
@@ -7588,9 +8055,14 @@ const CWAdminPanel = (() => {
       levelsPerDialogueLevelUpMin: fwVal('fw-levelsPerDialogueLevelUpMin', currentFw.levelsPerDialogueLevelUpMin, defaultFw.levelsPerDialogueLevelUpMin),
       levelsPerDialogueLevelUpMax: fwVal('fw-levelsPerDialogueLevelUpMax', currentFw.levelsPerDialogueLevelUpMax, defaultFw.levelsPerDialogueLevelUpMax),
       scoreToCurrencyRate: fwVal('fw-scoreToCurrencyRate', currentFw.scoreToCurrencyRate, defaultFw.scoreToCurrencyRate),
-      difficultyScalingPerDay: fwVal('fw-difficultyScalingPerDay', currentFw.difficultyScalingPerDay, defaultFw.difficultyScalingPerDay),
+      difficultyScalingPerDay: currentFw.difficultyScalingPerDay ?? defaultFw.difficultyScalingPerDay, // conservé tel quel, plus édité (voir Start/End)
+      difficultyScalingStart: fwVal('fw-difficultyScalingStart', currentFw.difficultyScalingStart, defaultFw.difficultyScalingStart),
+      difficultyScalingEnd: fwVal('fw-difficultyScalingEnd', currentFw.difficultyScalingEnd, defaultFw.difficultyScalingEnd),
       bossDifficultyMultiplier: fwVal('fw-bossDifficultyMultiplier', currentFw.bossDifficultyMultiplier, defaultFw.bossDifficultyMultiplier),
       rewardScalingPerDay: fwVal('fw-rewardScalingPerDay', currentFw.rewardScalingPerDay, defaultFw.rewardScalingPerDay),
+      scoreRunLevelPoints: fwVal('fw-scoreRunLevelPoints', currentFw.scoreRunLevelPoints, defaultFw.scoreRunLevelPoints),
+      scoreRunEvolutionPoints: fwVal('fw-scoreRunEvolutionPoints', currentFw.scoreRunEvolutionPoints, defaultFw.scoreRunEvolutionPoints),
+      scoreWeekClearedBonus: fwVal('fw-scoreWeekClearedBonus', currentFw.scoreWeekClearedBonus, defaultFw.scoreWeekClearedBonus),
       scoreRewards: {
         ...currentFw.scoreRewards,
         nodeCompleted: fwVal('fw-score-nodeCompleted', currentFw.scoreRewards?.nodeCompleted, defaultFw.scoreRewards.nodeCompleted),
@@ -7598,11 +8070,28 @@ const CWAdminPanel = (() => {
         bossWin: fwVal('fw-score-bossWin', currentFw.scoreRewards?.bossWin, defaultFw.scoreRewards.bossWin),
         treasureBonus: fwVal('fw-score-treasureBonus', currentFw.scoreRewards?.treasureBonus, defaultFw.scoreRewards.treasureBonus),
       },
+      ticketRewards: {
+        ...currentFw.ticketRewards,
+        defileWin: fwVal('fw-ticket-defileWin', currentFw.ticketRewards?.defileWin, defaultFw.ticketRewards.defileWin),
+        bossWin: fwVal('fw-ticket-bossWin', currentFw.ticketRewards?.bossWin, defaultFw.ticketRewards.bossWin),
+        treasureBonus: fwVal('fw-ticket-treasureBonus', currentFw.ticketRewards?.treasureBonus, defaultFw.ticketRewards.treasureBonus),
+      },
     };
 
-    // Contenu (dialogues, buffs, objets, scénarios simples) — lu depuis les
-    // formulaires SEULEMENT si l'onglet Semaine de Mode est actuellement affiché,
-    // sinon on préserve ce qui existe déjà.
+    // Contenu (dialogues, buffs, boutique, scénarios) — chaque bloc n'est lu
+    // que si SA section est actuellement affichée (sous-onglets), sinon on
+    // préserve ce qui existe déjà pour cette partie précise.
+    if (document.getElementById('fw-catw-defile')) {
+      fashionWeek.categoryWeights = {
+        defile: fwVal('fw-catw-defile', currentFw.categoryWeights?.defile, defaultFw.categoryWeights.defile),
+        dialogue: fwVal('fw-catw-dialogue', currentFw.categoryWeights?.dialogue, defaultFw.categoryWeights.dialogue),
+        heal: fwVal('fw-catw-heal', currentFw.categoryWeights?.heal, defaultFw.categoryWeights.heal),
+        shop: fwVal('fw-catw-shop', currentFw.categoryWeights?.shop, defaultFw.categoryWeights.shop),
+        treasure: fwVal('fw-catw-treasure', currentFw.categoryWeights?.treasure, defaultFw.categoryWeights.treasure),
+        evolve: fwVal('fw-catw-evolve', currentFw.categoryWeights?.evolve, defaultFw.categoryWeights.evolve),
+        encounter: fwVal('fw-catw-encounter', currentFw.categoryWeights?.encounter, defaultFw.categoryWeights.encounter),
+      };
+    }
     if (document.getElementById('fw-dialogue-scenarios-list')) {
       fashionWeek.dialogueScenarios = (currentFw.dialogueScenarios || []).map((s, si) => ({
         id: s.id,
@@ -7613,22 +8102,29 @@ const CWAdminPanel = (() => {
           outcome: _fwReadOutcomeFromForm(`fw-dlg-${si}-opt${oi}`) || opt.outcome,
         })),
       }));
-
+    }
+    if (document.getElementById('fw-buffs-list')) {
       fashionWeek.bossBuffChoices = (currentFw.bossBuffChoices || []).map((b, bi) => ({
         id: b.id,
         label: document.getElementById(`fw-buff-${bi}-label`)?.value || b.label,
         ..._fwReadBuffFromForm(`fw-buff-${bi}`),
       }));
-
-      fashionWeek.shopItems = (currentFw.shopItems || []).map((it, ii) => ({
-        id: it.id,
-        label: document.getElementById(`fw-item-${ii}-label`)?.value || it.label,
-        cost: parseFloat(document.getElementById(`fw-item-${ii}-cost`)?.value) || it.cost,
-        effect: document.getElementById(`fw-item-${ii}-effect`)?.value || it.effect,
-        amount: parseFloat(document.getElementById(`fw-item-${ii}-amount`)?.value) || it.amount,
+    }
+    if (document.getElementById('fw-shopRecruitCost')) {
+      fashionWeek.shopRecruitCost = fwVal('fw-shopRecruitCost', currentFw.shopRecruitCost, defaultFw.shopRecruitCost);
+      fashionWeek.shopEvolveCost = fwVal('fw-shopEvolveCost', currentFw.shopEvolveCost, defaultFw.shopEvolveCost);
+      fashionWeek.shopSellBaseValue = fwVal('fw-shopSellBaseValue', currentFw.shopSellBaseValue, defaultFw.shopSellBaseValue);
+    }
+    if (document.getElementById('fw-shoprunbuffs-list')) {
+      fashionWeek.shopRunBuffChoices = (currentFw.shopRunBuffChoices || []).map((b, bi) => ({
+        id: b.id,
+        label: document.getElementById(`fw-shopbuff-${bi}-label`)?.value || b.label,
+        cost: parseFloat(document.getElementById(`fw-shopbuff-${bi}-cost`)?.value) || b.cost,
+        ..._fwReadBuffFromForm(`fw-shopbuff-${bi}`),
       }));
-
-      ['defile', 'shop', 'heal', 'treasure', 'encounter'].forEach(cat => {
+    }
+    if (document.getElementById('fw-simple-defile-list')) {
+      ['defile', 'shop', 'heal', 'treasure', 'encounter', 'evolve'].forEach(cat => {
         const key = `${cat}Scenarios`;
         fashionWeek[key] = (currentFw[key] || []).map((s, si) => ({
           id: s.id,
@@ -7637,6 +8133,7 @@ const CWAdminPanel = (() => {
         }));
       });
     }
+    delete fashionWeek.shopItems; // Objets de Boutique retirés de ce mode
 
     CWGameState.updateConfig({ ...newCfg, playerBonus, characterBonus, affection, fashionWeek });
     _notify('✅ Tous les paramètres ont été sauvegardés.');
@@ -7776,6 +8273,7 @@ const CWAdminPanel = (() => {
     _previewPortrait,
     _openCropEditor, _cropZoom, _cropReset, _cropConfirm,
     _saveCharacter, _editCharacter, _deleteCharacter, _clearCharForm, _upgradeCharacter,
+    _spriteGenerate, _spriteGenerateAll, _spriteCreateManual, _spriteRemove, _spriteValidate, _spriteSet, _spriteFillForm,
     _saveType, _editType, _deleteType, _clearTypeForm,
     _saveTagCategory, _editTagCategory, _deleteTagCategory, _clearTagCategoryForm,
     _saveTag, _editTag, _deleteTag, _clearTagForm, _addTagToLine, _addTagToLineFromCategory, _removeTagFromLine,
@@ -7798,7 +8296,7 @@ const CWAdminPanel = (() => {
     _saveDropRates, _resetDropRates, _updateDropTotal,
     _resetAllEvolutions, _toggleLineCombatAvailability, _uncheckEpicPlusLines, _sortEvolutionLines,
     _saveAwakening, _setAwakening,
-    _savePlayerInfo, _savePlayerLevelConfig, _adminAddChar, _editPlayerChar, _removePlayerChar, _resetPlayer, _clearCollection, _wipeAllPlayerData, _unlockAllForTesting,
+    _savePlayerInfo, _savePlayerLevelConfig, _adminAddChar, _editPlayerChar, _removePlayerChar, _resetPlayer, _clearCollection, _wipeAllPlayerData, _unlockAllForTesting, _clearAllEquipment,
     _saveTutorial, _resetTutorial, _resetTutorialContent, _addTutoStep, _deleteTutoStep, _moveTutoStep,
     _saveStoryMode, _addStoryChapter, _deleteStoryChapter,
     _saveResources, _addResources, _saveEnergyConfig, _fillEnergy, _resetStats,
@@ -7806,7 +8304,7 @@ const CWAdminPanel = (() => {
     _addAffectionTierRow, _removeAffectionTierRow, _savePrestigeImages,
     _fwOnOutcomeTypeChange, _fwAddDialogueScenario, _fwRemoveDialogueScenario, _fwAddDialogueOption, _fwRemoveDialogueOption,
     _fwOnBuffTypeChange, _fwAddBossBuff, _fwRemoveBossBuff,
-    _fwAddShopItem, _fwRemoveShopItem, _fwAddSimpleScenario, _fwRemoveSimpleScenario,
+    _fwSwitchAdminSubTab, _fwAddShopRunBuff, _fwRemoveShopRunBuff, _fwAddSimpleScenario, _fwRemoveSimpleScenario,
     _saveEventTemplate, _resetEventTemplate, _addEventTplQuest, _deleteEventTplQuest,
     _saveCurrentTag, _saveNextTag, _onTplDayTypeChange,
     _previewEvolvedFormWeight, _saveEvolvedFormWeightFactor,
@@ -7816,5 +8314,6 @@ const CWAdminPanel = (() => {
     _openPlayerEditor, _savePlayerImpersonation, _cancelPlayerImpersonation, _confirmRestoreBackup,
     _dragStart, _dragOver, _dragLeave, _dragEnd, _dragDropChar, _dragDropEquip, _dragDropEvoStage, _dragDropType,
     _sortCharList, _filterCharList, _sortEquipList,
+    _switchEquipAdminSubTab, _saveEquipStatPassives, _saveEquipAccessoryPassives, _saveEquipSetBonuses, _saveEquipSettings,
   };
 })();
