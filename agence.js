@@ -75,7 +75,7 @@ const CWAgence = (() => {
     // Tenues alternatives : longues à obtenir, mais puissantes. Profil « metier » : gros bonus de gain sur ses métiers ; « stat » : gros bonus sur une seule stat.
     tenueProfil: { lingerie: 'stat', maillot: 'metier', sport: 'stat', business: 'metier', soiree: 'metier', fantasy: 'stat' },
     tenueMult: { metier: { gain: 4, stat: 1.5 }, stat: { gain: 1.2, stat: 7 }, mixte: { gain: 2.5, stat: 4 } },
-    tenueSemaines: [40, 50, 60, 70, 80, 90],               // semaines de travail avec la mannequin (≈ 4,5 min de jeu chacune : 3 h à 6,8 h)
+    tenueSemaines: [20, 25, 30, 35, 40, 45],               // semaines de travail avec la mannequin
     // Salaire hebdomadaire par mannequin de l'équipe active : base selon la rareté × (1 + 2,5 % par niveau au-delà du 1er)
     salaireBase: { common: 30, uncommon: 55, rare: 100, epic: 190, legendary: 350, mythic: 650 }, salaireParNiveau: 0.025,
     scandale: { max: 0.35, audaceDiv: 600, maliceDiv: 900, fatigueMult: 1.5 },
@@ -354,15 +354,27 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     else if (k.type === 'parstat') { req = k.n; cur = (cpt.parStat && cpt.parStat[k.stat]) || 0; }
     else if (k.type === 'cibles') { req = k.n; cur = (k.cibles || []).reduce((s, c) => s + (String(c).startsWith('fam:') ? (cpt.fam[c.slice(4)] || 0) : (cpt.metier[c] || 0)), 0); }
     let label = CC().condLabel(k);
-    if (k.type === 'stat' && k.unite === 'pct') { const cp = statsCap(instanceId)[k.stat] || 0; label = `${SL[k.stat]} ≥ ${req} sur un cap de ${cp} (${k.valeur} % du cap)`; }
-    else if (k.type === 'semaines') label = `Travailler ${req} semaines avec elle (≈ ${(req * 4.5 / 60).toFixed(1).replace('.0', '')} h de jeu)`;
+    if (k.type === 'stat' && k.unite === 'pct') { const cp = statsCap(instanceId)[k.stat] || 0; label = `${SL[k.stat]} ≥ ${req}`; }
+    else if (k.type === 'semaines') label = `Travailler ${req} semaines avec elle`;
     else if (k.type === 'superbes') label = `${esprit}décrocher ${req} résultats Superbes`;
     else if (k.type === 'sansscandale') label = `${esprit}${req} semaines de travail sans scandale`;
     else if (k.type === 'humeur') label = `${esprit}${req} semaines avec une humeur ≥ 80`;
     else if (k.type === 'formation') label = `Stat préférée : +${req} points de formation en ${SL[k.stat]}`;
     else if (k.type === 'parstat') label = `Stat préférée : réussir ${req} activités qui misent sur ${SL[k.stat]}`;
     else if (k.type === 'cibles') label = `Tenue : réussir ${req} activités qu'elle vise (${(k.cibles || []).map(c => _cibleLbl(c)).join(', ')})`;
-    return { ok: cur >= req, cur: Math.min(cur, req), req, label };
+    // Présentation (jauges du book) : catégorie, intitulé court et sous-titre
+    const nbh = x => (x * 4.5 / 60).toFixed(1).replace('.0', '');
+    let cat = 'autre', sub = '', short = label;
+    if (k.type === 'superbes') { cat = 'car'; sub = k.car ? `Esprit « ${k.car} »` : 'Caractère'; short = `${req} résultats Superbes`; }
+    else if (k.type === 'sansscandale') { cat = 'car'; sub = k.car ? `Esprit « ${k.car} »` : 'Caractère'; short = `${req} semaines sans scandale`; }
+    else if (k.type === 'humeur') { cat = 'car'; sub = k.car ? `Esprit « ${k.car} »` : 'Caractère'; short = `${req} semaines d'humeur ≥ 80`; }
+    else if (k.type === 'stat') { cat = 'stat'; sub = 'Stat préférée'; const cp = statsCap(instanceId)[k.stat] || 0; short = `${SL[k.stat]} ≥ ${req}`; }
+    else if (k.type === 'formation') { cat = 'stat'; sub = 'Stat préférée'; short = `+${req} pts de formation en ${SL[k.stat]}`; }
+    else if (k.type === 'parstat') { cat = 'stat'; sub = 'Stat préférée'; short = `${req} activités qui misent sur ${SL[k.stat]}`; }
+    else if (k.type === 'cibles') { cat = 'tenue'; sub = 'Spécialité de la tenue'; short = `${req} activités visées (${(k.cibles || []).slice(0, 2).map(c => _cibleLbl(c)).join(', ')}${(k.cibles || []).length > 2 ? '…' : ''})`; }
+    else if (k.type === 'metier') { cat = 'tenue'; sub = 'Spécialité de la tenue'; short = `« ${_cibleLbl(k.cible)} » réussi ${req} fois`; }
+    else if (k.type === 'semaines') { cat = 'temps'; sub = 'Persévérance'; short = `${req} semaines de travail`; }
+    return { ok: cur >= req, cur: Math.min(cur, req), req, label, cat, sub, short, type: k.type };
   }
   const _h = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const _cibleLbl = c => { if (String(c).startsWith('fam:')) { const f = FAMILLES[c.slice(4)]; return f ? f.name : c; } const m = METIER_BY_ID[c]; return m ? m.name : c; };

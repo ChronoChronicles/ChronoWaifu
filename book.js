@@ -65,7 +65,39 @@ const CWBook = (() => {
   #cw-book .bk-radar{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
   #cw-book .bk-radar svg{max-height:100%;max-width:100%}
   #cw-book .bk-radar .poly{transform-origin:150px 150px;animation:bkGrow .9s cubic-bezier(.2,.8,.2,1) both}
-  #cw-book .bk-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:10px}
+  #cw-book .bk-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:12px}
+  #cw-book .bk-wd{position:relative;min-height:0;display:flex;border-radius:16px;overflow:hidden;border:1px solid rgba(227,197,143,.35);background:linear-gradient(135deg,rgba(46,33,72,.92),rgba(21,14,36,.97));box-shadow:0 6px 22px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.03);animation:bkPop .45s both;transition:transform .15s,border-color .15s,box-shadow .15s}
+  #cw-book .bk-wd:hover{transform:translateY(-2px);border-color:var(--gold);box-shadow:0 10px 28px rgba(0,0,0,.45),0 0 18px rgba(227,197,143,.2)}
+  #cw-book .bk-wd::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(var(--tc,#E3C58F),transparent);z-index:3}
+  #cw-book .bk-wd .pic{position:relative;flex:0 0 34%;min-width:0;background:#2e2148;cursor:pointer;overflow:hidden}
+  #cw-book .bk-wd .pic img{width:100%;height:100%;object-fit:cover;object-position:center 12%;display:block}
+  #cw-book .bk-wd .pic .ph{height:100%;display:flex;align-items:center;justify-content:center;font-size:2.6rem;background:linear-gradient(135deg,var(--tc,#2e2148),#150E24)}
+  #cw-book .bk-wd.lock .pic img,#cw-book .bk-wd.lock .pic .ph{filter:blur(9px) saturate(.65) brightness(.6);transform:scale(1.2)}
+  #cw-book .bk-wd .pic::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 55%,rgba(21,14,36,.9));pointer-events:none}
+  #cw-book .bk-wd .badge{position:absolute;left:8px;top:8px;z-index:2;border-radius:99px;padding:2px 10px;font-size:.62rem;font-weight:800;letter-spacing:.04em;background:rgba(156,201,174,.95);color:#150E24}
+  #cw-book .bk-wd .lkb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;width:42px;height:42px;border-radius:50%;background:rgba(21,14,36,.82);border:1.5px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:1.2rem;box-shadow:0 0 18px rgba(227,197,143,.35)}
+  #cw-book .bk-wd .inf{flex:1;min-width:0;padding:8px 12px 7px 8px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+  #cw-book .bk-wd .hd{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #cw-book .bk-wd .hd b{font-family:'Red Hat Display','Figtree',sans-serif;font-size:1rem;color:#fff;line-height:1.1}
+  #cw-book .bk-wd .hd .cnt{flex:none;font-size:.64rem;font-weight:800;color:var(--gold);border:1px solid rgba(227,197,143,.5);border-radius:99px;padding:1px 8px}
+  #cw-book .bk-wd .bn{display:flex;flex-wrap:wrap;gap:4px}
+  #cw-book .bk-wd .bn u{text-decoration:none;font-size:.64rem;font-weight:700;border-radius:99px;padding:2px 8px;border:1px solid var(--c,var(--gold));color:var(--c,var(--gold));background:rgba(21,14,36,.6)}
+  #cw-book .bk-wd .bn u.g{background:linear-gradient(135deg,#F0D9A4,#D4AC66);color:#150E24;border-color:transparent}
+  #cw-book .bk-wd .bn u.pf{--c:#B9ADCB;font-weight:600}
+  #cw-book .bk-wd .gl{display:flex;flex-direction:column;gap:3px;min-height:0}
+  #cw-book .bk-wd .gj .gt{display:flex;align-items:center;gap:6px}
+  #cw-book .bk-wd .gj .ci{flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.68rem;background:rgba(227,197,143,.14);border:1px solid rgba(227,197,143,.35)}
+  #cw-book .bk-wd .gj .tx{flex:1;min-width:0;display:flex;flex-direction:column;font-size:.66rem;line-height:1.1;color:#E8DDF3}
+  #cw-book .bk-wd .gj .tx small{font-size:.54rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);opacity:.85}
+  #cw-book .bk-wd .gj .nm{flex:none;font-size:.66rem;font-weight:800;color:#F6E7C6;font-variant-numeric:tabular-nums}
+  #cw-book .bk-wd .gj .gb{height:5px;border-radius:9px;background:rgba(59,45,87,.8);overflow:hidden;margin:2px 0 0 24px;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+  #cw-book .bk-wd .gj .gb i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#B9893E,#F0D9A4,#B9893E);background-size:200% 100%;animation:bkShim 3s linear infinite,bkFill .9s cubic-bezier(.2,.8,.2,1) both}
+  #cw-book .bk-wd .gj.ok .gb i{background:linear-gradient(90deg,#6FAF8E,#B5E3C8,#6FAF8E);background-size:200% 100%}
+  #cw-book .bk-wd .gj.ok .ci{background:rgba(156,201,174,.25);border-color:#9CC9AE;color:#B5E3C8}
+  #cw-book .bk-wd .gj.ok .nm{color:#B5E3C8}
+  @keyframes bkShim{from{background-position:0 0}to{background-position:200% 0}}
+  @keyframes bkFill{from{width:0 !important}}
+  #cw-book .bk-wd .tg{font-size:.7rem;color:var(--dim);line-height:1.4}
   #cw-book .bk-ten{position:relative;min-height:0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#150E24;display:flex;flex-direction:column;cursor:pointer;transition:transform .15s,border-color .15s;animation:bkPop .45s both}
   #cw-book .bk-ten:hover{transform:translateY(-2px);border-color:var(--gold)}
   #cw-book .bk-ten .im{position:absolute;inset:0;background:#2e2148}
@@ -166,16 +198,21 @@ const CWBook = (() => {
   function tenueCards(d) {
     const id = d.inst.instanceId; const info = A().tenuesInfo(id);
     const cards = [{ base: true }].concat(info);
+    const CAT = { car: ['💫', 'Caractère'], stat: ['⭐', 'Stat préférée'], tenue: ['👗', 'Tenue'], temps: ['⏳', 'Persévérance'], autre: ['✦', 'Objectif'] };
+    const PRF = { metier: 'Spécialiste des métiers', stat: 'Gros bonus de stat', mixte: 'Polyvalente' };
     return cards.map((t, n) => {
-      if (t.base) return `<div class="bk-ten" data-zoom="${esc(d.portrait)}" style="animation-delay:${n * 50}ms"><div class="im">${d.portrait ? `<img src="${esc(d.portrait)}" alt="">` : '<div class="ph">👤</div>'}</div><span class="ok">Toujours</span>
-        <div class="ov"><b>Tenue de base</b><span>Sans bonus particulier.</span></div></div>`;
-      const eff = t.eff; const img = t.image || '';
-      const bonus = `<span style="color:var(--gold)">+${eff.gainPct} % de gain</span>${eff.statBonus ? ` · +${eff.statBonus.pct} % ${SL(eff.statBonus.stat)}` : ''}${t.debloquee ? ' · ' + eff.cibles.map(c => esc(CC().cibleLabel(c))).join(', ') : ''}`;
-      return `<div class="bk-ten ${t.debloquee ? '' : 'lock'}" ${t.debloquee && img ? `data-zoom="${esc(img)}"` : ''} style="--tc:${t.def.color || '#2e2148'};animation-delay:${n * 50}ms" title="${t.debloquee ? '' : esc(t.prog.map(q => (q.ok ? '✔ ' : '✘ ') + q.label).join('\n'))}">
-        <div class="im">${img ? `<img src="${esc(img)}" alt="">` : (t.debloquee ? `<div class="ph">${esc(t.def.icon || '👗')}</div>` : (d.portrait ? `<img src="${esc(d.portrait)}" alt="">` : '<div class="ph">👗</div>'))}</div>
-        ${t.debloquee ? '<span class="ok">✓ Débloquée</span>' : '<span class="lk">🔒</span>'}
-        <div class="ov"><b>${esc(t.def.icon || '')} ${esc(t.def.name)}</b><span>${bonus}</span>
-        ${t.debloquee ? '' : `<div class="cd">${t.prog.map(q => `<i class="${q.ok ? 'y' : ''}"><span>${q.ok ? '✔' : '✘'} ${esc(q.label)}</span><span>${q.cur}/${q.req}</span></i>`).join('')}</div>`}</div></div>`;
+      if (t.base) return `<div class="bk-wd" data-zoom="${esc(d.portrait)}" style="--tc:#E3C58F;animation-delay:${n * 50}ms"><div class="pic">${d.portrait ? `<img src="${esc(d.portrait)}" alt="">` : '<div class="ph">👤</div>'}<span class="badge">Toujours</span></div>
+        <div class="inf"><div class="hd"><b>Tenue de base</b></div><div class="tg">Sa tenue de tous les jours. Elle n'apporte aucun bonus particulier : les tenues alternatives, longues à débloquer, sont bien plus puissantes.</div></div></div>`;
+      const eff = t.eff; const img = t.image || ''; const done = t.prog.filter(q => q.ok).length;
+      const bn = `<div class="bn"><u class="g">+${eff.gainPct} % de gain</u>${eff.statBonus ? `<u style="--c:${(CC().STAT_COLOR || {})[eff.statBonus.stat] || '#E3C58F'}">+${eff.statBonus.pct} % ${esc(SL(eff.statBonus.stat))}</u>` : ''}<u class="pf">${esc(PRF[eff.profil] || PRF.mixte)}</u></div>`;
+      const gauges = t.prog.map(q => { const c = CAT[q.cat] || CAT.autre; const pct = Math.round(100 * q.cur / Math.max(1, q.req));
+        return `<div class="gj ${q.ok ? 'ok' : ''}"><div class="gt"><span class="ci">${q.ok ? '✓' : c[0]}</span><span class="tx"><small>${esc(q.sub || c[1])}</small>${esc(q.short || q.label)}</span><span class="nm">${q.cur}/${q.req}</span></div><div class="gb"><i style="width:${pct}%"></i></div></div>`; }).join('');
+      const inner = t.debloquee
+        ? `<div class="tg">Cibles : ${eff.cibles.map(c => esc(CC().cibleLabel(c))).join(', ')}.<br>Portée automatiquement sur ces activités, ou à choisir dans l'agenda.</div>`
+        : `<div class="gl">${gauges}</div>`;
+      return `<div class="bk-wd ${t.debloquee ? '' : 'lock'}" ${t.debloquee && img ? `data-zoom="${esc(img)}"` : ''} style="--tc:${t.def.color || '#E3C58F'};animation-delay:${n * 50}ms">
+        <div class="pic">${img ? `<img src="${esc(img)}" alt="">` : (t.debloquee ? `<div class="ph">${esc(t.def.icon || '👗')}</div>` : (d.portrait ? `<img src="${esc(d.portrait)}" alt="">` : '<div class="ph">👗</div>'))}${t.debloquee ? '<span class="badge">✓ Débloquée</span>' : '<span class="lkb">🔒</span>'}</div>
+        <div class="inf"><div class="hd"><b>${esc(t.def.icon || '')} ${esc(t.def.name)}</b>${t.debloquee ? '' : `<span class="cnt">${done}/${t.prog.length}</span>`}</div>${bn}${inner}</div></div>`;
     });
   }
   function pTenues(cards, part, total, from) {
@@ -206,7 +243,7 @@ const CWBook = (() => {
 
   function _build(d) {
     const sp = [{ tab: 0, L: pCover(d), R: pIntro(d) }, { tab: 1, L: pRadar(d), R: pStats(d) }];
-    const cards = tenueCards(d); const per = 4; const parts = Math.max(1, Math.ceil(cards.length / (per * 2)));
+    const cards = tenueCards(d); const per = 2; const parts = Math.max(1, Math.ceil(cards.length / (per * 2)));
     for (let p = 0; p < parts; p++) { const slice = cards.slice(p * per * 2, (p + 1) * per * 2);
       sp.push({ tab: 2, L: pTenues(slice.filter((_, n) => n % 2 === 0), p + 1, parts, 4 + p * 2), R: pTenues(slice.filter((_, n) => n % 2 === 1), p + 1, parts, 5 + p * 2) }); }
     sp.push({ tab: 3, L: pCareerL(d), R: pCareerR(d) });
