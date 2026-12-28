@@ -46,6 +46,7 @@ const CWAgenceUI = (() => {
   /* panneaux latéraux pleine hauteur */
   & .ag-fm,& .ag-fj{flex:none;min-height:0;overflow:hidden;border-radius:16px;display:flex;flex-direction:column}
   & .ag-fm{width:236px;border:2px solid var(--gold);background:var(--card);animation:agSlideL .4s both}
+  & .ag-fj{overflow-y:auto!important;scrollbar-width:thin}& .ag-fj .ag-send{position:sticky;bottom:0}
   & .ag-fj{width:256px;border:2px solid var(--gold);background:rgba(21,14,36,.95);padding:12px 14px;gap:7px;animation:agSlide .35s both}
   & .ag-fj.empty{border:1px dashed rgba(227,197,143,.45);background:rgba(21,14,36,.7)}
   & .ag-fm .pt{flex:1 1 60px;min-height:60px;position:relative;background:var(--card2);overflow:hidden}
@@ -216,6 +217,7 @@ const CWAgenceUI = (() => {
   & .ag-cli .lic{font-size:1.5rem;width:40px;height:40px;border-radius:10px;background:var(--card2);display:flex;align-items:center;justify-content:center;flex:none}& .ag-cli .lh{display:flex;align-items:center;gap:10px}
   & .fb{height:6px;border-radius:9px;background:#3B2D57;overflow:hidden}& .fb i{display:block;height:100%;background:linear-gradient(90deg,#F0D9A4,#D4AC66);animation:agFill .8s both}
   & .cg{font-size:.72rem;color:var(--dim);display:flex;flex-wrap:wrap;gap:3px 10px}
+  & .cc{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:5px;font-size:.7rem;color:var(--dim)}& .cc b{color:var(--text)}& .cc .ok{color:var(--ok)}& .cc .no{color:var(--bad)}
   & .ag-cl{font-size:.68rem;font-weight:700;color:var(--gold);border:1px solid #6A5632;border-radius:99px;padding:0 7px}& .ag-cl.vip{background:linear-gradient(135deg,#F0D9A4,#D4AC66);color:#150E24;border-color:transparent}
   & .ag-stolen{display:block;line-height:1.3;border:1px solid var(--bad);border-radius:10px;background:rgba(238,138,151,.1);padding:5px 8px;font-size:.76rem}& .ag-stolen .ag-btn{padding:4px 10px;font-size:.74rem;margin-left:auto}
   & .ag-o.stolen{opacity:.6;background-image:repeating-linear-gradient(45deg,transparent 0 6px,rgba(238,138,151,.12) 6px 12px)!important}
@@ -346,7 +348,7 @@ const CWAgenceUI = (() => {
         <div class="ag-en" title="Maximum ${A().CONFIG.maxHeuresJour} h par jour et ${A().CONFIG.maxHeuresSemaine} h par semaine"><span>Heures</span><b>Jour ${jH}/${A().CONFIG.maxHeuresJour} h</b><b style="margin-left:auto">Sem. ${sH}/${A().CONFIG.maxHeuresSemaine} h</b></div>
         <div class="ag-en" title="Prélevé chaque fin de semaine tant qu'elle est dans l'équipe active (selon sa rareté et son niveau)"><span>Salaire</span><b style="margin-left:auto;color:var(--gold)">${fmt(A().salaire(id))} / sem.</b></div>
         <div class="ag-st">${stRows}</div>
-        ${tags.length ? `<div class="ag-chips">${tags.map(t => `<span class="${hon.includes(t) ? 'hon' : ''}" title="${hon.includes(t) ? 'À l\'honneur cette semaine' : ''}">${esc(tagName(t))}</span>`).join('')}</div>` : ''}
+        ${tags.length ? `<div class="ag-chips">${tags.map(t => `<span class="${hon.includes(t) ? 'hon' : ''}" title="${hon.includes(t) ? 'À l\'honneur cette semaine : +5 % de gain' : ''}">${esc(tagName(t))}</span>`).join('')}</div>` : ''}
         ${tenue}
       </div>`;
   }
@@ -377,14 +379,15 @@ const CWAgenceUI = (() => {
     if (o.volee) return A().rivaleIcon(o.volee);
     if (who && o.kind === 'metier') return '+' + fmt(A().estimerOffre(who, o).gain);
     if (o.kind === 'formation') return '−' + o.cout;
-    return '~' + fmt(mt.m.gain * (1 + (o.prestige || 1) * 0.1) * (o.long ? o.jours * 2.5 : o.duree / 2));
+    return '~' + fmt(mt.m.gain * A().CONFIG.gainMult * (1 + (o.prestige || 1) * 0.1) * (o.long ? o.jours * 2.5 : o.duree / 2));
   }
   function _oHtml(o, a, style) {
     const mt = meta(o); const who = a.planning[o.id]; const sel = o.id === _offre; const small = !o.long && o.duree === 1;
     const nm = o.kind === 'formation' ? 'Formation' : (small ? (COURT[o.metier] || mt.name) : mt.name);
     const when = o.long ? `${JC[o.jour]} → ${JC[Math.min(5, o.jour + o.jours - 1)]}` : `${o.debut}h–${o.debut + o.duree}h`;
-    return `<div class="ag-o ${small ? 's' : ''} ${who ? 'done' : ''} ${sel ? 'sel' : ''} ${o.volee ? 'stolen' : ''}" data-o="${o.id}" style="--fc:var(--f-${mt.fam});${style}" title="${esc(mt.name)} — ${when}">
-      <b${who ? ' class="w"' : ''}>${o.duo ? '👭 ' : ''}${o.evt ? '✨ ' : ''}${esc(nm)}${(typeof CWProg === 'undefined' || CWProg.has('tags')) && o.tagsVoulus ? ' ★' : ''}${(typeof CWProg === 'undefined' || CWProg.has('tags')) && o.tagTabou ? ' ⚠' : ''}</b><div class="r"><span>${when}${o.long && o.client ? ' · ' + esc(o.client) : ''}</span><em>${_gainTxt(o, a)}</em></div>${who ? (portrait(who) ? `<img src="${esc(portrait(who))}">` : '<div class="ph">👤</div>') : ''}</div>`;
+    const cli = o.client ? (A().CLIENT_BY_NAME[o.client] || {}) : {}; const ctx = A().contactDe(o);
+    return `<div class="ag-o ${small ? 's' : ''} ${who ? 'done' : ''} ${sel ? 'sel' : ''} ${o.volee ? 'stolen' : ''}" data-o="${o.id}" style="--fc:var(--f-${mt.fam});${style}" title="${esc(mt.name)} — ${when}${o.client ? '\n' + esc(o.client) + (ctx ? ' · ' + esc(ctx.name) : '') : ''}">
+      <b${who ? ' class="w"' : ''}>${cli.icon && !small ? cli.icon + ' ' : ''}${o.duo ? '👭 ' : ''}${o.evt ? '✨ ' : ''}${esc(nm)}${(typeof CWProg === 'undefined' || CWProg.has('tags')) && o.tagsVoulus ? ' ★' : ''}${(typeof CWProg === 'undefined' || CWProg.has('tags')) && o.tagTabou ? ' ⚠' : ''}</b><div class="r"><span>${when}${o.long && o.client ? ' · ' + esc(o.client) : ''}</span><em>${_gainTxt(o, a)}</em></div>${who ? (portrait(who) ? `<img src="${esc(portrait(who))}">` : '<div class="ph">👤</div>') : ''}</div>`;
   }
   function _tabsHtml(a, cls) {
     return JC.map((j, i) => { const l = a.offres.filter(o => !o.long && o.jour === i); const d = l.filter(o => a.planning[o.id]).length;
@@ -442,15 +445,15 @@ const CWAgenceUI = (() => {
     const when = o.long ? `${JOURS[o.jour]} → ${JOURS[Math.min(5, o.jour + o.jours - 1)]}` : `${JOURS[o.jour]} · ${heure(o.debut)}–${heure(o.debut + o.duree)} · ${o.duree} h`;
     const pc = e ? Math.round(e.scandale * 100) : 0; const res = { echec: ['Échec probable', 'ag-bad'], correct: ['Correct', 'ag-warn'], reussi: ['Réussi', 'ag-ok'], superbe: ['Superbe', 'ag-ok'] };
     const mine = def ? (def.tags || []) : []; const hon = A().tagsHonneur(a.semaine);
-    const tagL = [];
-    if (o.tagsVoulus) tagL.push(`<div class="tg ag-ok">★ Le client recherche : ${esc(o.tagsVoulus.map(tagName).join(', '))}${mine.some(t => o.tagsVoulus.includes(t)) ? ' ✔' : ''}</div>`);
-    if (o.tagTabou) tagL.push(`<div class="tg ag-bad">⚠ Tabou : ${esc(tagName(o.tagTabou))}${mine.includes(o.tagTabou) ? ' (' + esc(name(id)) + ' l\'a)' : ''}</div>`);
-    tagL.push(`<div class="tg" style="color:var(--gold)">✦ À l'honneur : ${esc(hon.map(tagName).join(', '))}</div>`);
+    const tagL = []; const ct = A().contactDe(o); const pr = ct ? ct.prenom : 'Le client'; const nm0 = id ? name(id) : '';
+    const hasT = t => mine.includes(t);
+    if (o.tagsVoulus) tagL.push(`<div class="tg ag-ok">★ ${esc(pr)} aime : <b>${esc(o.tagsVoulus.map(t => tagName(t) + (id && hasT(t) ? ' ✔' : '')).join(', '))}</b> <span style="opacity:.75">(+5 %)</span></div>`);
+    if (o.tagTabou) tagL.push(`<div class="tg ag-bad">⚠ ${esc(pr)} déteste : <b>${esc(tagName(o.tagTabou) + (id && hasT(o.tagTabou) ? ' ✘' : ''))}</b> <span style="opacity:.75">(−5 %)</span></div>`);
+    tagL.push(`<div class="tg" style="color:var(--gold)">✦ À l'honneur : ${hon.map(t => id && hasT(t) ? `<b style="color:var(--ok)">${esc(tagName(t))} ✔</b>` : esc(tagName(t))).join(', ')} <span style="opacity:.75">(+5 %)</span></div>`);
     const fam = o.kind === 'formation' ? 'Formation' : mt.m.repas ? 'Repas' : A().FAMILLES[mt.m.famille].name;
-    const chips = e && !e.formation ? [e.tenue ? `${esc(e.tenue.icon || '')} ${esc(e.tenue.name)}${e.tenueGain ? ' +' + Math.round(e.tenueGain * 100) + ' %' : ''}` : null,
-      e.clientPct ? `Client fidèle +${Math.round(e.clientPct * 100)} %` : null, e.saisonPct ? `${e.saison ? e.saison.icon : ''} ${e.saison ? e.saison.name : 'Saison'} ${e.saisonPct > 0 ? '+' : ''}${Math.round(e.saisonPct * 100)} %` : null, ...(e.tagDetail || []).map(d => ({ honneur: 'Tag à l\'honneur +5 %', recherche: 'Tag recherché +5 %', tabou: 'Tag tabou −5 %' }[d]))].filter(Boolean) : [];
+    const chips = e && !e.formation ? (e.bonus || []).map(b => ({ ok: b.pct >= 0, html: `${esc(b.label)} <b>${b.pct >= 0 ? '+' : '−'}${Math.round(Math.abs(b.pct) * 100)} %</b>${b.gain ? ` <span style="opacity:.8">(${b.gain >= 0 ? '+' : '−'}${fmt(Math.abs(b.gain))})</span>` : ''}` })) : [];
     return `<aside class="ag-fj" style="--fc:var(--f-${mt.fam})"><div class="ln"><span class="ag-fam">${esc(fam)}</span><span style="color:var(--gold);font-size:.8rem">${stars(o.prestige)}</span></div>
-      <h3 class="ag-h">${esc(mt.name)}</h3><div class="ag-hint" style="font-size:.76rem">${when}</div>${o.client ? `<div class="ag-hint" style="font-size:.76rem">${_clientBadge(o)}</div>` : ''}
+      <h3 class="ag-h">${esc(mt.name)}</h3><div class="ag-hint" style="font-size:.76rem">${when}</div>${o.client ? `<div class="ag-hint" style="font-size:.76rem;margin:2px 0 4px">${_clientBadge(o)}</div>` : ''}
       ${o.duo ? `<div class="ag-stolen" style="border-color:var(--gold);background:rgba(227,197,143,.08)">👭 <b>Duo</b> ${_duoTxt(o, id)}</div>` : ''}
       ${o.volee ? `<div class="ag-stolen">${A().rivaleIcon(o.volee)} Prise par <b>${esc(A().rivaleNom(o.volee))}</b></div>` : ''}
       <div class="sec"><div class="ag-lbl">Stats clés</div>${mt.stats.map(s => `<div class="ln"><span>${SN(s)}</span><b style="color:var(--gold)">${id ? esc(name(id)) + ' ' + st[s] : ''}</b></div>`).join('')}${o.reqStat ? `<div class="ag-warn">Requis : ${SN(o.reqStat.stat)} ${o.reqStat.min}</div>` : ''}</div>
@@ -461,7 +464,7 @@ const CWAgenceUI = (() => {
         <div class="ln"><span>Résultat</span><b class="${res[e.resultat][1]}">${res[e.resultat][0]}</b></div>
         <div class="ln"><span>Scandale</span><b class="${pc < 10 ? 'ag-ok' : pc > 20 ? 'ag-bad' : 'ag-warn'}">${pc} %</b></div>
         <div class="ln"><span>Énergie</span><b class="${e.energieApres < 25 ? 'ag-bad' : ''}">−${e.energie} → ${Math.max(0, e.energieApres)}</b></div>
-        ${chips.map(c => `<div class="ag-ok" style="font-size:.72rem">+ ${c}</div>`).join('')}`}
+        ${chips.length ? `<div class="ag-lbl" style="margin-top:6px">Détail du gain</div>` : ''}${chips.map(c => `<div class="${c.ok ? 'ag-ok' : 'ag-bad'}" style="font-size:.72rem">${c.ok ? '+' : '−'} ${c.html}</div>`).join('')}`}
         ${err && who !== id ? `<div class="ag-bad" style="font-size:.74rem">${esc(ERR[err] || '')}</div>` : ''}</div>` : ''}
       ${o.volee ? `<div class="ag-hint" style="font-size:.74rem">Récupère-la contre de la réputation pour pouvoir y envoyer quelqu'un.</div><button class="ag-send" id="ag-recup" style="margin-top:auto">La récupérer · 🌟 ${A().coutRecuperer(o)}</button>` : who ? `<button class="ag-send sec" id="ag-retirer">Retirer ${esc(name(who))}</button>`
         : `<button class="ag-send" id="ag-envoyer" ${err || !id ? 'disabled' : ''}>Envoyer ${esc(id ? name(id) : '')}</button>`}</aside>`;
@@ -546,16 +549,17 @@ const CWAgenceUI = (() => {
     const e = A().entente(id, w); return `· ${esc(name(id))} &amp; ${esc(name(w))} : <b class="${e.niveau === 'tension' ? 'ag-bad' : e.niveau === 'synergie' ? 'ag-ok' : ''}">${e.label} ${e.pct > 0 ? '+' : ''}${Math.round(e.pct * 100)} %</b>`;
   }
   function _clientBadge(o) {
-    if (!(typeof CWProg === 'undefined' || CWProg.has('clients'))) return '';
     const c = A().clientsInfo().find(x => x.name === o.client); if (!c) return o.client ? esc(o.client) : '';
-    return `${c.icon} ${esc(c.name)} <span class="ag-cl">${esc(c.label)}${c.bonus ? ' · +' + c.bonus + ' %' : ''}</span>${o.vip ? ' <span class="ag-cl vip">⭐ VIP</span>' : ''}`;
+    const fid = (typeof CWProg === 'undefined' || CWProg.has('clients'));
+    const ct = A().contactDe(o);
+    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:1.05rem">${c.icon}</span><b style="color:var(--text)">${esc(c.name)}</b>${fid ? `<span class="ag-cl">${esc(c.label)}${c.bonus ? ' · +' + c.bonus + ' %' : ''}</span>` : ''}${o.vip ? ' <span class="ag-cl vip">⭐ VIP</span>' : ''}</div>${ct ? `<div style="font-size:.72rem;margin-top:1px">👤 ${esc(ct.name)} <span style="opacity:.7">· ${esc(ct.role)}</span></div>` : ''}`;
   }
   function _clientGouts(o, id) {
     const c = A().clientsInfo().find(x => x.name === o.client); if (!c) return '';
     const inst = id && CWGameState.getPlayerChar(id); const def = inst && CWGameState.getCharDef(inst.charId); const k = def && window.CWCaracteres ? CWCaracteres.of(def) : null;
     const g = c.gouts; const rows = [];
-    rows.push(g.tag === undefined ? '<div class="tg" style="color:var(--dim)">🔒 Goûts du client à découvrir</div>'
-      : g.tag ? `<div class="tg">🏷️ Aime le tag : <b>${esc(g.tag)}</b>${def && (def.tags || []).some(t => ((CWGameState.get().tags || []).find(x => x.id === t) || {}).name === g.tag) ? ' <span class="ag-ok">✔</span>' : ''}</div>` : '');
+    rows.push(g.tags === undefined ? '<div class="tg" style="color:var(--dim)">🔒 Goûts de la maison à découvrir</div>'
+      : `<div class="tg">🏷️ La maison aime : ${g.tags.map(n => { const mine = def && (def.tags || []).some(t => ((CWGameState.get().tags || []).find(x => x.id === t) || {}).name === n); return mine ? `<b style="color:var(--ok)">${esc(n)} ✔</b>` : esc(n); }).join(', ')} <span style="opacity:.75">(+3 %)</span></div>`);
     if (g.tenue !== undefined) rows.push(`<div class="tg">👗 Tenue : <b>${esc(tenueNom(g.tenue))}</b></div>`); 
     if (g.caractere !== undefined) rows.push(`<div class="tg">🎭 Aime : <b>${esc(caracNom(g.caractere))}</b>${k && k.aimee === g.caractere ? ' <span class="ag-ok">✔</span>' : ''}</div>`);
     return rows.join('');
@@ -577,10 +581,11 @@ const CWAgenceUI = (() => {
     const L = A().clientsInfo(); const a = A().ensure();
     const cards = L.map((c, n) => { const pct = c.prochain ? Math.round((c.fid - c.seuil) / (c.prochain - c.seuil) * 100) : 100; const g = c.gouts;
       const lock = !c.dispo ? `<div class="ag-hint" style="font-size:.72rem">🔒 Apparaît au niveau d'agence ${c.min}</div>` : '';
-      const gt = c.dispo ? `<div class="cg">${g.tag === undefined ? '🏷️ ???' : g.tag ? '🏷️ ' + esc(g.tag) : ''} ${g.tenue === undefined ? '👗 ???' : esc(tenueNom(g.tenue))} ${g.caractere === undefined ? '🎭 ???' : '🎭 ' + esc(caracNom(g.caractere))}</div>` : '';
+      const ctl = c.dispo ? `<div class="cc">${c.contacts.map(p => `<div title="${esc(p.role)}">👤 <b>${esc(p.name.split(' ')[0])}</b> <span class="ok">♥ ${esc(p.aime || '—')}</span> <span class="no">✕ ${esc(p.deteste || '—')}</span></div>`).join('')}</div>` : '';
+      const gt = c.dispo ? `<div class="cg">${g.tags === undefined ? '🏷️ ???' : '🏷️ ' + esc(g.tags.join(', '))} ${g.tenue === undefined ? '👗 ???' : esc(tenueNom(g.tenue))} ${g.caractere === undefined ? '🎭 ???' : '🎭 ' + esc(caracNom(g.caractere))}</div>` : '';
       return `<div class="ag-cli ${c.dispo ? '' : 'lk'} ${c.boude ? 'bd' : ''}" style="animation-delay:${n * 40}ms"><div class="lh"><div class="lic">${c.icon}</div><div style="min-width:0"><div class="nm">${esc(c.name)}</div><div class="ag-hint" style="font-size:.72rem">${esc(A().FAMILLES[c.fam].name)} · ${esc(c.label)}${c.bonus ? ' · gains +' + c.bonus + ' %' : ''}</div></div>${c.vip ? '<span class="ag-cl vip" style="margin-left:auto">⭐ VIP</span>' : ''}</div>
         ${c.dispo ? `<div class="fb"><i style="width:${pct}%"></i></div><div class="ag-hint" style="font-size:.68rem">Fidélité ${c.fid}${c.prochain ? ' / ' + c.prochain : ' (max)'}</div>` : ''}${gt}
-        ${c.boude ? `<div class="ag-bad" style="font-size:.74rem">😠 Fâché jusqu'à la semaine ${c.boude}</div>` : ''}${lock}</div>`; }).join('');
+        ${ctl}${c.boude ? `<div class="ag-bad" style="font-size:.74rem">😠 Fâché jusqu'à la semaine ${c.boude}</div>` : ''}${lock}</div>`; }).join('');
     return `<div class="ag-modal" id="ag-modal"><div class="ag-box eq"><div class="eh"><div><div class="ag-lbl">Relations</div><h3 class="ag-h">Clients de l'agence</h3></div><div class="es"><button class="ag-xb" id="ag-clients-ok" title="Fermer">✕</button></div></div>
       <div class="ag-hint" style="font-size:.76rem;flex:none">Chaque prestation réussie renforce la fidélité. Au niveau Partenaire, un client te réserve une offre VIP chaque semaine. Un scandale majeur le fâche pour 3 semaines.</div>
       <div class="lgrid cgrid">${cards}</div></div></div>`;

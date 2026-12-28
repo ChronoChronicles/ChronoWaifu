@@ -35,7 +35,7 @@ const CWAgence = (() => {
 
   const METIERS = [
     { id: 'defile',      n: 1,  name: 'Défilé',                   famille: 'photo',     stats: ['candeur', 'sensualite'],          rep: 0, energie: 15, gain: 300,  risque: 'faible', mini: 'defile' },
-    { id: 'shooting',    n: 2,  name: 'Shooting',                 famille: 'photo',     stats: ['candeur', 'charme'],              rep: 0, energie: 12, gain: 220,  risque: 'faible', mini: 'timing' },
+    { id: 'shooting',    n: 2,  name: 'Shooting',                 famille: 'photo',     stats: ['charme', 'candeur'],              rep: 0, energie: 12, gain: 220,  risque: 'faible', mini: 'timing' },
     { id: 'pinup',       n: 3,  name: 'Calendrier pin-up',        famille: 'photo',     stats: ['charme', 'sensualite'],           rep: 2, energie: 14, gain: 380,  risque: 'moyen',  mini: 'poses' },
     { id: 'maillot',     n: 4,  name: 'Shooting maillot de bain', famille: 'photo',     stats: ['sensualite', 'candeur'],          rep: 2, energie: 14, gain: 420,  risque: 'moyen',  mini: 'timing' },
     { id: 'boudoir',     n: 5,  name: 'Séance boudoir',           famille: 'photo',     stats: ['sensualite', 'audace'],           rep: 4, energie: 16, gain: 650,  risque: 'eleve',  mini: 'poses' },
@@ -46,7 +46,7 @@ const CWAgence = (() => {
     { id: 'burlesque',   n: 10, name: 'Burlesque',                famille: 'spectacle', stats: ['audace', 'sensualite'],           rep: 4, energie: 20, gain: 700,  risque: 'eleve',  mini: 'rythme' },
     { id: 'cabaret',     n: 11, name: 'Cabaret de nuit',          famille: 'spectacle', stats: ['charme', 'endurance'],            rep: 3, energie: 22, gain: 500,  risque: 'moyen',  mini: 'rythme' },
     { id: 'vip',         n: 12, name: 'Soirée VIP / hôtesse',     famille: 'spectacle', stats: ['malice', 'charme'],               rep: 5, energie: 16, gain: 750,  risque: 'eleve',  mini: 'dialogues' },
-    { id: 'live',        n: 13, name: 'Live privé en streaming',  famille: 'digital',   stats: ['charme', 'audace'],               rep: 1, energie: 10, gain: 250,  risque: 'moyen',  mini: 'idle' },
+    { id: 'live',        n: 13, name: 'Live privé en streaming',  famille: 'digital',   stats: ['audace', 'charme'],               rep: 0, energie: 10, gain: 250,  risque: 'moyen',  mini: 'idle' },
     { id: 'interview',   n: 14, name: 'Interview piquante',       famille: 'digital',   stats: ['malice', 'charme'],               rep: 3, energie: 8,  gain: 350,  risque: 'moyen',  mini: 'dialogues' },
     { id: 'egerie',      n: 15, name: 'Égérie de luxe',           famille: 'digital',   stats: ['candeur', 'malice', 'charme'],    rep: 8, energie: 15, gain: 1500, risque: 'faible', mini: null, longTerme: 4 },
   ];
@@ -80,7 +80,10 @@ const CWAgence = (() => {
     salaireBase: { common: 30, uncommon: 55, rare: 100, epic: 190, legendary: 350, mythic: 650 }, salaireParNiveau: 0.025,
     scandale: { max: 0.35, audaceDiv: 600, maliceDiv: 900, fatigueMult: 1.5 },
     formationGain: 8,                                      // points de stat par formation
-    tagPct: 0.05, tagPlafond: 0.10,                        // tags : ±5 % de gain, plafond ±10 %
+    tagPct: 0.05, tagPlafond: 0.10, tagPlafondPlus: 0.15, tagMaison: 0.03,
+    reqStatMult: 0.85,                                     // stat minimale d'une offre = 85 % de sa difficulté (prestige 1 → 76 ... prestige 5 → 212)
+    lassMetier: { seuil: 3, pas: 0.10, min: 0.5 },         // dès la 4e fois le même métier dans la semaine : −10 % de gain par répétition (plancher −50 %)
+                            // tags : ±5 % de gain, plafond ±10 %
     lassitudeMax: 3, lassitudeMalus: { 0: 1, 1: 1, 2: 0.9, 3: 0.75 },
     departPieces: 1000,
   };
@@ -328,9 +331,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   function tagGain(def, o, semaine = ensure().semaine) {
     const mine = def.tags || []; let g = 0; const detail = []; if (!has('tags')) return { pct: 0, detail };
     if (mine.some(t => tagsHonneur(semaine).includes(t))) { g += CONFIG.tagPct; detail.push('honneur'); }
-    if (o && o.tagsVoulus && mine.some(t => o.tagsVoulus.includes(t))) { g += CONFIG.tagPct; detail.push('recherche'); }
-    if (o && o.tagTabou && mine.includes(o.tagTabou)) { g -= CONFIG.tagPct; detail.push('tabou'); }
-    return { pct: clamp(g, -CONFIG.tagPlafond, CONFIG.tagPlafond), detail };
+    const m = { honneur: mine.filter(t => tagsHonneur(semaine).includes(t)), recherche: [], maison: [], tabou: [] };
+    if (o && o.tagsVoulus && mine.some(t => o.tagsVoulus.includes(t))) { g += CONFIG.tagPct; detail.push('recherche'); m.recherche = mine.filter(t => o.tagsVoulus.includes(t)); }
+    { const c = o && CLIENT_BY_NAME[o.client]; if (c) { const mt = maisonTags(c).filter(t => mine.includes(t)); if (mt.length) { g += CONFIG.tagMaison; detail.push('maison'); m.maison = mt; } } }
+    if (o && o.tagTabou && mine.includes(o.tagTabou)) { g -= CONFIG.tagPct; detail.push('tabou'); m.tabou = [o.tagTabou]; }
+    return { pct: clamp(g, -CONFIG.tagPlafond, CONFIG.tagPlafondPlus), detail, match: m };
   }
 
   // ─── TENUES ────────────────────────────────────────────────────────────────
@@ -431,31 +436,62 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   // ─── OFFRES DE LA SEMAINE ──────────────────────────────────────────────────
   // Clients récurrents : fidélité 0–100 (niveaux 0–4), goûts découverts au fil de la relation
   const CLIENTS_DEF = [
-    { id: 'valmont',  name: 'Maison Valmont',      icon: '🏛️', fam: 'photo',     tenue: 'business', aime: 'charme',     min: 1 },
-    { id: 'eclat',    name: 'Studio Éclat',        icon: '📷', fam: 'photo',     tenue: 'maillot',  aime: 'candeur',    min: 1 },
-    { id: 'lumiere',  name: 'Revue Lumière',       icon: '📰', fam: 'photo',     tenue: 'soiree',   aime: 'sensualite', min: 1 },
-    { id: 'perle',    name: 'Atelier Perle',       icon: '💎', fam: 'digital',   tenue: 'business', aime: 'malice',     min: 1 },
-    { id: 'rivoli',   name: 'Café Concert Rivoli', icon: '🎷', fam: 'spectacle', tenue: 'soiree',   aime: 'endurance',  min: 1 },
-    { id: 'nocturne', name: 'Galerie Nocturne',    icon: '🌙', fam: 'video',     tenue: 'soiree',   aime: 'audace',     min: 2 },
-    { id: 'mirage',   name: 'Agence Mirage',       icon: '🪞', fam: 'video',     tenue: 'fantasy',  aime: 'charme',     min: 2 },
-    { id: 'opale',    name: 'Parfums Opale',       icon: '🧴', fam: 'video',     tenue: 'business', aime: 'candeur',    min: 2 },
-    { id: 'soie',     name: 'Label Soie',          icon: '🎵', fam: 'digital',   tenue: 'sport',    aime: 'endurance',  min: 2 },
-    { id: 'orchidee', name: 'Magazine Orchidée',   icon: '🌺', fam: 'photo',     tenue: 'lingerie', aime: 'sensualite', min: 3 },
-    { id: 'aurore',   name: 'Maison Aurore',       icon: '🌅', fam: 'spectacle', tenue: 'fantasy',  aime: 'audace',     min: 3 },
-    { id: 'velours',  name: 'Club Velours',        icon: '🎭', fam: 'spectacle', tenue: 'lingerie', aime: 'sensualite', min: 4 }
+    { id: 'valmont',  name: 'Maison Valmont',      icon: '🏛️', fam: 'photo',     tenue: 'business', aime: 'charme',     min: 1, contacts: 'Hélène Valmont|Directrice de collection;Étienne Marchais|Directeur artistique;Capucine Roy|Responsable casting;Ambroise Lenoir|Chef de presse' },
+    { id: 'eclat',    name: 'Studio Éclat',        icon: '📷', fam: 'photo',     tenue: 'maillot',  aime: 'candeur',    min: 1, contacts: 'Margaux Delorme|Photographe;Lucas Ferrand|Directeur de studio;Inès Calvet|Styliste;Basile Morel|Retoucheur' },
+    { id: 'lumiere',  name: 'Revue Lumière',       icon: '📰', fam: 'photo',     tenue: 'soiree',   aime: 'sensualite', min: 1, contacts: 'Sylvie Aubry|Rédactrice en chef;Thomas Berthier|Éditeur photo;Clémence Roche|Directrice de la mode' },
+    { id: 'perle',    name: 'Atelier Perle',       icon: '💎', fam: 'digital',   tenue: 'business', aime: 'malice',     min: 1, contacts: 'Ophélie Vasseur|Joaillière;Gaspard Lemoine|Directeur commercial;Agathe Fontaine|Responsable image;Victor Delcourt|Maître d\'atelier' },
+    { id: 'rivoli',   name: 'Café Concert Rivoli', icon: '🎷', fam: 'spectacle', tenue: 'soiree',   aime: 'endurance',  min: 1, contacts: 'Raphaël Girard|Programmateur;Colette Brunet|Directrice de salle;Joseph Marchetti|Chef d\'orchestre' },
+    { id: 'camelia',  name: 'Boutique Camélia',    icon: '🌸', fam: 'photo',     tenue: 'lingerie', aime: 'candeur',    min: 1, contacts: 'Romane Pichon|Gérante;Mathis Colas|Directeur de collection;Eugénie Lacroix|Responsable boutique' },
+    { id: 'neon',     name: 'Radio Néon',          icon: '📻', fam: 'digital',   tenue: 'sport',    aime: 'audace',     min: 1, contacts: 'Kévin Brossard|Animateur;Maëlys Giraud|Directrice des programmes;Axel Dumont|Réalisateur;Nina Costa|Community manager' },
+    { id: 'nocturne', name: 'Galerie Nocturne',    icon: '🌙', fam: 'video',     tenue: 'soiree',   aime: 'audace',     min: 2, contacts: 'Léonore Blanchard|Commissaire d\'exposition;Maxime Sauvage|Galeriste;Pauline Vidal|Directrice des expositions' },
+    { id: 'mirage',   name: 'Agence Mirage',       icon: '🪞', fam: 'video',     tenue: 'fantasy',  aime: 'charme',     min: 2, contacts: 'Damien Orsini|Réalisateur;Salomé Keller|Productrice;Romain Duval|Directeur de la photographie;Alix Perrot|Directrice de casting' },
+    { id: 'opale',    name: 'Parfums Opale',       icon: '🧴', fam: 'video',     tenue: 'business', aime: 'candeur',    min: 2, contacts: 'Constance Leroy|Directrice marketing;Aurélien Fabre|Parfumeur;Diane Mercier|Directrice de campagne' },
+    { id: 'soie',     name: 'Label Soie',          icon: '🎵', fam: 'digital',   tenue: 'sport',    aime: 'endurance',  min: 2, contacts: 'Nolan Faure|Producteur;Jade Colin|Directrice artistique;Théo Barbier|Manager;Lola Gauthier|Chorégraphe' },
+    { id: 'saphir',   name: 'Maison Saphir',       icon: '💍', fam: 'video',     tenue: 'business', aime: 'malice',     min: 2, contacts: 'Alexandre Montrose|Joaillier;Lucile Armand|Directrice de la communication;Philippe Garnier|Réalisateur de publicité' },
+    { id: 'glaces',   name: 'Théâtre des Glaces',  icon: '🎪', fam: 'spectacle', tenue: 'fantasy',  aime: 'charme',     min: 2, contacts: 'Cécile Vaugeois|Directrice;Armand Lefèvre|Metteur en scène;Marion Tessier|Chorégraphe;Gustave Poirier|Régisseur' },
+    { id: 'orchidee', name: 'Magazine Orchidée',   icon: '🌺', fam: 'photo',     tenue: 'lingerie', aime: 'sensualite', min: 3, contacts: 'Mathilde Renard|Rédactrice en chef;Jules Carpentier|Directeur de la photo;Rose Aubert|Journaliste mode' },
+    { id: 'aurore',   name: 'Maison Aurore',       icon: '🌅', fam: 'spectacle', tenue: 'fantasy',  aime: 'audace',     min: 3, contacts: 'Isabelle Moreau|Directrice de production;Anselme Dupin|Metteur en scène;Léa Chevalier|Costumière' },
+    { id: 'imperial', name: 'Hôtel Impérial',      icon: '🏨', fam: 'spectacle', tenue: 'soiree',   aime: 'endurance',  min: 3, contacts: 'Henri de Lancry|Directeur;Adèle Fournier|Responsable des soirées;Lucien Marchand|Maître d\'hôtel' },
+    { id: 'boree',    name: 'Studio Borée',        icon: '🎞️', fam: 'video',     tenue: 'soiree',   aime: 'audace',     min: 3, contacts: 'Camille Sorel|Réalisatrice;Édouard Vaillant|Producteur exécutif;Noémie Lacombe|Scripte;Sacha Berger|Directeur de casting' },
+    { id: 'velours',  name: 'Club Velours',        icon: '🎭', fam: 'spectacle', tenue: 'lingerie', aime: 'sensualite', min: 4, contacts: 'Vincent Marchal|Propriétaire;Madeleine Roux|Maîtresse de cérémonie;Olivier Navarre|Directeur artistique;Zoé Lambert|Responsable des événements' },
+    { id: 'vermeil',  name: 'Galeries Vermeil',    icon: '🛍️', fam: 'photo',     tenue: 'maillot',  aime: 'sensualite', min: 4, contacts: 'Béatrice Lemaire|Directrice de l\'image;Fabien Joly|Directeur de la communication;Marguerite Blin|Responsable des visuels' },
+    { id: 'arcadia',  name: 'Casino Arcadia',      icon: '🎰', fam: 'spectacle', tenue: 'soiree',   aime: 'malice',     min: 4, contacts: 'Auguste Delavigne|Directeur;Charlotte Meyer|Responsable des spectacles;Rodolphe Vidal|Directeur de salle;Yvonne Carré|Maîtresse de cérémonie' },
+    { id: 'lysandre', name: 'Fondation Lysandre',  icon: '🏺', fam: 'digital',   tenue: 'business', aime: 'candeur',    min: 5, contacts: 'Cléophée Marquet|Présidente;Étienne Rochefort|Mécène;Anaïs Villard|Chargée de mission' }
   ];
+  // Chaque maison reçoit 3 contacts ou plus : des personnes précises, avec leurs propres goûts
+  CLIENTS_DEF.forEach(c => { c.contacts = c.contacts.split(';').map((s, i) => { const [name, role] = s.split('|'); return { id: c.id + '_' + i, name, role, prenom: name.split(' ')[0] }; }); });
   const CLIENT_BY_NAME = {}; CLIENTS_DEF.forEach(c => { CLIENT_BY_NAME[c.name] = c; });
   const CLIENT_SEUILS = [0, 10, 30, 60, 90], CLIENT_NIVEAUX = ['Inconnu', 'Connaissance', 'Habitué', 'Partenaire', 'Légende'];
   const clientNiveau = fid => { let n = 0; CLIENT_SEUILS.forEach((x, i) => { if (fid >= x) n = i; }); return n; };
-  const clientTag = c => { const t = S().tags || []; return t.length ? t[hashStr(c.id) % t.length].id : null; };
+  /** Choisit n tags distincts de façon déterministe (les tags sont modifiables par l'admin : on dérive du hash de la clé). */
+  function _tagsDe(cle, n, excl = []) {
+    const ids = (S().tags || []).map(t => t.id).filter(x => !excl.includes(x)); const out = []; if (!ids.length) return out;
+    for (let i = 0; out.length < Math.min(n, ids.length) && i < 200; i++) { const t = ids[hashStr(cle + '#' + i) % ids.length]; if (!out.includes(t)) out.push(t); }
+    return out;
+  }
+  /** Les 3 tags préférés d'une maison. */
+  const maisonTags = c => _tagsDe('maison:' + c.id, 3);
+  /** Le tag aimé et le tag détesté d'un contact. */
+  function contactTags(ct) { const aime = _tagsDe('aime:' + ct.id, 1)[0] || null; const deteste = _tagsDe('deteste:' + ct.id, 1, aime ? [aime] : [])[0] || null; return { aime, deteste }; }
+  const CONTACT_BY_ID = {}; CLIENTS_DEF.forEach(c => c.contacts.forEach(ct => { ct.maison = c.id; CONTACT_BY_ID[ct.id] = ct; }));
+  const _tagNom = id => ((S().tags || []).find(t => t.id === id) || {}).name || id;
+  /** Contact d'une offre (aléatoire mais stable) : ses goûts deviennent le tag recherché et le tag tabou de l'offre. */
+  function _contactOffre(o) {
+    const c = CLIENT_BY_NAME[o.client]; if (!c) return;
+    const cle = o.duoId || o.id; const ct = c.contacts[hashStr('contact:' + cle) % c.contacts.length]; const t = contactTags(ct);
+    o.contact = ct.id; o.tagsVoulus = t.aime ? [t.aime] : undefined; o.tagTabou = t.deteste || undefined;
+    if (!o.tagsVoulus) delete o.tagsVoulus; if (!o.tagTabou) delete o.tagTabou;
+  }
+  function contactDe(o) { const ct = o && o.contact && CONTACT_BY_ID[o.contact]; if (!ct) return null; const t = contactTags(ct); return { id: ct.id, name: ct.name, prenom: ct.prenom, role: ct.role, aime: t.aime, deteste: t.deteste }; }
   function _cst(id) { const a = ensure(); return a.clients[id] || (a.clients[id] = { fid: 0, boude: 0 }); }
   const clientGainPct = o => { if (!has('clients')) return 0; const c = o && CLIENT_BY_NAME[o.client]; const n = c ? clientNiveau(_cst(c.id).fid) : 0; return 0.03 * n + (o && o.vip ? 0.25 : 0); };
   function clientsInfo() {
     const a = ensure(); const tags = S().tags || [];
-    return CLIENTS_DEF.map(c => { const st = _cst(c.id); const n = clientNiveau(st.fid); const tg = clientTag(c);
+    return CLIENTS_DEF.map(c => { const st = _cst(c.id); const n = clientNiveau(st.fid); const tg = maisonTags(c);
       return { id: c.id, name: c.name, icon: c.icon, fam: c.fam, min: c.min, dispo: nvE(niveauAgence(a.renommee)) >= c.min, fid: st.fid, niveau: n, label: CLIENT_NIVEAUX[n], boude: st.boude > a.semaine ? st.boude : 0,
         prochain: n < 4 ? CLIENT_SEUILS[n + 1] : null, seuil: CLIENT_SEUILS[n], bonus: Math.round(clientGainPct({ client: c.name }) * 100),
-        gouts: { tag: n >= 1 ? ((tags.find(t => t.id === tg) || {}).name || null) : undefined, tenue: n >= 2 ? c.tenue : undefined, caractere: n >= 3 ? c.aime : undefined },
+        contacts: c.contacts.map(ct => { const t = contactTags(ct); return { id: ct.id, name: ct.name, role: ct.role, aime: t.aime ? _tagNom(t.aime) : null, deteste: t.deteste ? _tagNom(t.deteste) : null }; }),
+        gouts: { tags: n >= 1 ? tg.map(_tagNom) : undefined, tenue: n >= 2 ? c.tenue : undefined, caractere: n >= 3 ? c.aime : undefined },
         vip: a.offres.some(o => o.vip && o.client === c.name) }; });
   }
   /** Évolution de la fidélité après une prestation ; retourne { delta, niveau, monte }. */
@@ -463,8 +499,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (!has('clients')) return null;
     const c = CLIENT_BY_NAME[o.client]; if (!c) return null; const st = _cst(c.id); const avant = clientNiveau(st.fid);
     let d = { superbe: 8, reussi: 4, correct: 2, echec: -4 }[ligne.resultat] || 0;
-    const kar = CC().of(defM); const tg = clientTag(c);
-    if (ligne.resultat !== 'echec') { if (tg && (defM.tags || []).includes(tg)) d += 2; if (tn && tn.id === c.tenue) d += 2; if (kar && kar.aimee === c.aime) d += 2; }
+    const kar = CC().of(defM); const tg = maisonTags(c); const ct = CONTACT_BY_ID[o.contact]; const ctg = ct ? contactTags(ct) : {};
+    if (ligne.resultat !== 'echec') { if (tg.some(t => (defM.tags || []).includes(t))) d += 2; if (ctg.aime && (defM.tags || []).includes(ctg.aime)) d += 1; if (ctg.deteste && (defM.tags || []).includes(ctg.deteste)) d -= 2; if (tn && tn.id === c.tenue) d += 2; if (kar && kar.aimee === c.aime) d += 2; }
     if (grav === 'moyen') d -= 4; if (grav === 'majeur') { d -= 10; st.boude = ensure().semaine + 3; }
     st.fid = clamp(st.fid + d, 0, 100); const apres = clientNiveau(st.fid);
     return { delta: d, niveau: apres, monte: apres > avant, id: c.id };
@@ -522,7 +558,6 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
         const db2 = _libre(offres, jour, duree, niv, pick); if (db2 < 0) continue;
         const o = { id, jour, debut: db2, duree, kind: 'metier', metier: m.id, prestige, client: _clientPour(m, r, niv, a).name };
         _tagsOffre(o, r, pick);
-        if (r() < 0.3) o.reqStat = { stat: m.stats[0], min: Math.round((CONFIG.difficulte.base + CONFIG.difficulte.parPrestige * prestige) * 0.6) };
         offres.push(o);
       }
     }
@@ -550,6 +585,13 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       const db = _libre(offres, jour, duree, niv, pick); if (db < 0) return;
       const o = { id: `o${semaine}_v${c.id}`, jour, debut: db, duree, kind: 'metier', metier: m.id, prestige: clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5), client: c.name, vip: true };
       _tagsOffre(o, r, pick); offres.push(o); });
+    // Passe finale : contact de la maison (ses goûts fixent tag recherché et tag tabou) et stat minimale exigée
+    offres.forEach(o => {
+      if (o.kind !== 'metier') return;
+      _contactOffre(o);
+      const m = METIER_BY_ID[o.metier]; const p = o.prestige || 1;
+      if (m && !m.repas && (p >= 2 || hashStr('req:' + o.id) % 10 < 3)) o.reqStat = { stat: m.stats[0], min: Math.round(difficulte(p) * CONFIG.reqStatMult) };
+    });
     return offres;
   }
   /** Environ 1 activité sur 3 recherche 1 ou 2 tags, 1 sur 5 en refuse un (tag tabou). */
@@ -651,6 +693,19 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   }
   function viderPlanning() { const a = ensure(); a.planning = {}; a.tenuesJour = {}; }
 
+  /** Rang (à partir de 0) de cette activité parmi les mêmes métiers confiés à la même mannequin dans la semaine. */
+  function repetitionMetier(instanceId, o) {
+    const a = ensure(); const t0 = _plage(o)[0]; let n = 0;
+    Object.keys(a.planning).forEach(oid => {
+      if (a.planning[oid] !== instanceId || oid === o.id) return;
+      const x = _offre(oid); if (!x || x.kind !== 'metier' || x.metier !== o.metier) return;
+      const t1 = _plage(x)[0]; if (t1 < t0 || (t1 === t0 && oid < o.id)) n++;
+    });
+    return n;
+  }
+  /** Lassitude du métier : dès la 4e fois dans la semaine, −10 % de gain par répétition. */
+  const facteurRepetition = n => Math.max(CONFIG.lassMetier.min, 1 - CONFIG.lassMetier.pas * Math.max(0, n - (CONFIG.lassMetier.seuil - 1)));
+
   /** Estimation d'une mannequin sur une offre (durée comprise). Aucun tirage. */
   function estimerOffre(instanceId, o) {
     const a = ensure(); const mq = a.mannequins[instanceId];
@@ -664,7 +719,16 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const f = _facteurGain(o); const cout = _coutEnergie(o, m) * (1 - 0.10 * (ps.distance || 0));
     const dfx = o.duo ? _duoFx(o, instanceId) : null;
     const sc = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
-    return { duo: dfx, gain: Math.round(e.gain * f * (dfx ? dfx.gain : 1)), scandale: sc, resultat: e.resultat, score: e.score, energie: Math.round(cout), energieApres: Math.round(mq.energie - cout), st, metier: m,
+    const rk = repetitionMetier(instanceId, o); const fRep = facteurRepetition(rk);
+    const tot = Math.round(e.gain * f * (dfx ? dfx.gain : 1) * fRep); const part = (p, mult) => Math.round(tot * p / (1 + mult));
+    const nm = id => _tagNom(id); const bonus = []; const M = tg.match || {};
+    const tagP = (k, lbl, sg, ids) => { if (!ids.length) return; const p = sg * CONFIG[k === 'maison' ? 'tagMaison' : 'tagPct']; bonus.push({ id: k, label: lbl, tags: ids.map(nm), pct: p, gain: part(p, tg.pct) }); };
+    tagP('honneur', 'Tag à l\'honneur', 1, M.honneur || []); tagP('recherche', 'Tag aimé du contact', 1, M.recherche || []); tagP('maison', 'Tag de la maison', 1, M.maison || []); tagP('tabou', 'Tag détesté', -1, M.tabou || []);
+    if (tenueGain) bonus.push({ id: 'tenue', label: `Tenue ${t.def.name}`, pct: tenueGain, gain: part(tenueGain, tenueGain) });
+    if (clientGainPct(o)) bonus.push({ id: 'fidele', label: 'Client fidèle', pct: clientGainPct(o), gain: part(clientGainPct(o), clientGainPct(o)) });
+    { const sg = saisonGainPct(m, a.semaine); if (sg) bonus.push({ id: 'saison', label: (_saisonActive(a.semaine) || {}).name || 'Temps fort', pct: sg, gain: part(sg, sg) }); }
+    if (fRep < 1) bonus.push({ id: 'lassitude', label: `Lassitude (${rk + 1}e fois ce métier)`, pct: fRep - 1, gain: tot - Math.round(tot / fRep) });
+    return { duo: dfx, bonus, repet: rk, repMalus: 1 - fRep, gain: tot, scandale: sc, resultat: e.resultat, score: e.score, energie: Math.round(cout), energieApres: Math.round(mq.energie - cout), st, metier: m,
       tenue: t ? t.def : null, tenueGain, tagPct: tg.pct, tagDetail: tg.detail, clientPct: clientGainPct(o), saisonPct: saisonGainPct(m, a.semaine), saison: _saisonActive(a.semaine) };
   }
 
@@ -868,7 +932,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const a = ensure(); const rng = opts.rng || rngFrom(a.semaine * 104729 + 7);
     const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], chances: [], clients: [], loyer: 0, parMannequin: {} };
     const servis = new Set(); bilan.saison = (() => { const sa = saison(a.semaine); return sa.etat === 'actif' ? { id: sa.evt.id, name: sa.evt.name, icon: sa.evt.icon, desc: sa.evt.desc } : null; })(); const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
-    const malus = {};                                          // instanceId -> jour jusqu'auquel les gains sont −20 %
+    const malus = {}; const repet = {};                        // instanceId -> jour jusqu'auquel les gains sont −20 % ; repet[id][métier] = nombre de fois déjà fait cette semaine
     for (let j = 0; j < CONFIG.jours; j++) {
       a.actifs.forEach(id => {
         const mq = a.mannequins[id]; const st = stats(id); const ps = passifs(id); const defM = _def(CWGameState.getPlayerChar(id)); const indispo = mq.indispoJusqua > a.semaine;
@@ -892,7 +956,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           const tenueGain = has('tags') && tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
           const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
           const f = _facteurGain(o); const dfx = o.duo ? _duoFx(o, id) : null;
-          let gain = e.gain * f * (dfx ? dfx.gain : 1); const ligne = { tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
+          const rkM = (repet[id] = repet[id] || {}); const rk = rkM[m.id] || 0; rkM[m.id] = rk + 1; const fRep = facteurRepetition(rk);
+          let gain = e.gain * f * (dfx ? dfx.gain : 1) * fRep; const ligne = { contact: o.contact || null, repMalus: fRep < 1 ? +(1 - fRep).toFixed(2) : 0, tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
           if ((malus[id] ?? -1) >= j) gain *= 0.8;
           const pS = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
           if (has('scandales') && (rng() < pS || (pS > 0 && typeof CWProg !== 'undefined' && e.resultat !== 'echec' && CWProg.consumeForce('scandale')))) {
@@ -995,7 +1060,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    genererOffres, metiersOuverts, difficulte, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
