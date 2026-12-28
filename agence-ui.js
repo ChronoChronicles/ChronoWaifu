@@ -22,117 +22,155 @@ const CWAgenceUI = (() => {
 
   const BG = 'https://res.cloudinary.com/subframe/image/upload/v1798386495/uploads/64458/p4rvf63pvmokhw419vhe.jpg';
   const CSS = `
-  #screen-agence{--gold:#E2C078;--ink:#F4ECDD;--dim:#A9BCC6;--card:#14293A;--card2:#1E3E54;--line:#2D5168;--ok:#8FD0B0;--warn:#EBB174;--bad:#F08A84;--red:#D2423A;
-    --f-photo:#5BB5C9;--f-video:#8FA8E0;--f-spectacle:#D2564F;--f-digital:#E2C078;--f-formation:#8FD0B0;--f-repas:#EBB174;
+  &{--gold:#E3C58F;--ink:#F5EFE6;--dim:#B9ADCB;--card:#211736;--card2:#2E2148;--line:#3B2D57;--ok:#9CC9AE;--warn:#E8AE7C;--bad:#EE8A97;
+    --f-photo:#7FD0E0;--f-video:#9DB4F0;--f-spectacle:#EE8A97;--f-digital:#E8AE7C;--f-formation:#9CC9AE;--f-repas:#E8AE7C;
     font-family:'Figtree',system-ui,sans-serif;color:var(--ink);padding:0!important;position:relative;
-    background:linear-gradient(rgba(10,24,36,.6),rgba(10,24,36,.82)),url(${BG}) center/cover,#0E1E2C}
-  #screen-agence.active{display:flex;flex-direction:column;height:100%;max-height:100%;overflow:hidden}
-  #screen-agence .ag-h{font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700}
-  #screen-agence .ag-bar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;height:54px;padding:0 22px;background:rgba(10,24,36,.92);border-bottom:1px solid rgba(226,192,120,.4);flex:none}
-  #screen-agence .ag-title{font-size:1.45rem}
-  #screen-agence .ag-sub{color:var(--gold);font-size:.85rem;margin-left:12px}
-  #screen-agence .ag-stats{display:flex;align-items:center;gap:20px;font-size:.88rem;color:var(--dim)}
-  #screen-agence .ag-stats b{color:var(--ink)}
-  #screen-agence .ag-coin{display:inline-flex;align-items:center;gap:8px;font-size:1.15rem;font-weight:700;color:var(--ink)}
-  #screen-agence .ag-coin i{width:22px;height:22px;border-radius:50%;background:var(--gold);color:#0B1A28;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:.75rem}
-  #screen-agence .ag-lvl{border:1px solid var(--gold);color:var(--gold);border-radius:99px;padding:4px 13px;font-size:.82rem;font-weight:600}
-  #screen-agence .ag-main{flex:1;display:flex;gap:12px;padding:12px 18px;min-height:0}
-  /* agenda */
-  #screen-agence .ag-agenda{flex:1;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:rgba(10,24,36,.88);padding:10px 12px 12px}
-  #screen-agence .ag-row{display:grid;grid-template-columns:38px repeat(6,minmax(0,1fr)) minmax(0,1.2fr);gap:6px}
-  #screen-agence .ag-dh{height:24px;text-align:center;font-size:.8rem;color:var(--dim);font-weight:600}
-  #screen-agence .ag-dh.long{color:var(--gold)}
-  #screen-agence .ag-body{flex:1;min-height:0;position:relative}
-  #screen-agence .ag-body .ag-row{height:100%}
-  #screen-agence .ag-hrs{position:relative}
-  #screen-agence .ag-hrs span{position:absolute;right:2px;transform:translateY(-50%);font-size:.68rem;color:#6F8D9D}
-  #screen-agence .ag-col{position:relative;border-radius:8px;background:linear-gradient(to bottom,transparent calc(100% / 9 - 1px),rgba(45,81,104,.55) calc(100% / 9 - 1px),rgba(45,81,104,.55) calc(100% / 9));background-size:100% calc(100% / 9);background-color:rgba(20,41,58,.55)}
-  #screen-agence .ag-pause{position:absolute;left:44px;right:0;pointer-events:none;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;color:#7A98A8;
-    background:repeating-linear-gradient(135deg,rgba(10,24,36,.85) 0 8px,rgba(30,62,84,.55) 8px 16px);z-index:1}
-  #screen-agence .ag-act{position:absolute;z-index:2;box-sizing:border-box;border-radius:8px;background:var(--card2);border:1px solid var(--line);border-left:4px solid var(--fc,var(--gold));padding:3px 5px;cursor:pointer;overflow:hidden;
-    display:flex;flex-direction:column;gap:1px;line-height:1.12;transition:transform .14s,box-shadow .14s,border-color .14s;animation:agPop .4s both}
-  #screen-agence .ag-act:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 8px 18px rgba(0,0,0,.5);z-index:5}
-  #screen-agence .ag-act b{font-family:'Red Hat Display','Figtree',sans-serif;font-size:.7rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #screen-agence .ag-act span{font-size:.62rem;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #screen-agence .ag-act em{font-style:normal;font-weight:700;font-size:.68rem;color:var(--gold);margin-top:auto}
-  #screen-agence .ag-act.one{flex-direction:row;align-items:center;gap:4px}
-  #screen-agence .ag-act.one em{margin:0 0 0 auto}
-  #screen-agence .ag-act.done{background:linear-gradient(135deg,rgba(30,62,84,1),rgba(24,76,92,1));border-color:var(--fc)}
-  #screen-agence .ag-act.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold);animation:agPulse 1.8s infinite;z-index:6}
-  #screen-agence .ag-act.lock{opacity:.5}
-  #screen-agence .ag-act img{position:absolute;right:3px;bottom:3px;width:20px;height:20px;border-radius:50%;object-fit:cover;object-position:top;border:1.5px solid var(--gold)}
-  #screen-agence .ag-act .ph{position:absolute;right:3px;bottom:3px;width:20px;height:20px;border-radius:50%;background:var(--card);border:1.5px solid var(--gold);font-size:.55rem;display:flex;align-items:center;justify-content:center}
-  #screen-agence .ag-longcol{display:flex;flex-direction:column;gap:6px;padding:3px;border-radius:8px;background:rgba(20,41,58,.55);border:1px dashed rgba(226,192,120,.35);min-height:0}
-  #screen-agence .ag-longcol .ag-act{position:relative;flex:0 0 auto;height:92px}
-  #screen-agence .ag-long-empty{margin:auto;text-align:center;font-size:.68rem;color:#6F8D9D;padding:8px}
-  /* panneau latéral */
-  #screen-agence .ag-side{width:410px;flex:none;border:1px solid var(--line);border-radius:16px;background:rgba(10,24,36,.92);padding:14px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden;animation:agSlide .4s both}
-  #screen-agence .ag-side h4{margin:0;font-size:.7rem;color:var(--gold);letter-spacing:.09em;text-transform:uppercase;font-weight:600}
-  #screen-agence .ag-side h3{margin:0;font-size:1.25rem;line-height:1.15}
-  #screen-agence .ag-tags{display:flex;flex-wrap:wrap;gap:6px;font-size:.72rem}
-  #screen-agence .ag-tag{border:1px solid var(--line);border-radius:99px;padding:2px 9px;color:var(--dim)}
-  #screen-agence .ag-tag.f{border-color:var(--fc);color:var(--fc)}
-  #screen-agence .ag-picks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-  #screen-agence .ag-pk{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font-size:.64rem;color:var(--dim);border:2px solid transparent;border-radius:12px;padding:3px 0;transition:transform .12s,border-color .12s}
-  #screen-agence .ag-pk:hover{transform:translateY(-2px)}
-  #screen-agence .ag-pk img,#screen-agence .ag-pk .ph{width:48px;height:48px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;background:var(--card2)}
-  #screen-agence .ag-pk b{color:var(--gold);font-size:.68rem}
-  #screen-agence .ag-picks.many .ag-pk img,#screen-agence .ag-picks.many .ag-pk .ph{width:36px;height:36px}
-  #screen-agence .ag-pk.on{border-color:var(--gold);background:rgba(226,192,120,.1)}
-  #screen-agence .ag-pk.dis{opacity:.38}
-  #screen-agence .ag-pk.dis b{color:var(--bad)}
-  #screen-agence .ag-prev{flex:1 1 0;min-height:100px;overflow:hidden;display:flex;gap:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px;animation:agIn .3s both}
-  #screen-agence .ag-prev .pt{width:96px;flex:none;border-radius:10px;overflow:hidden;background:var(--card2);position:relative;border:1px solid var(--gold)}
-  #screen-agence .ag-prev .pt img{width:100%;height:100%;object-fit:cover;object-position:center 15%;display:block;animation:agPort .45s both}
-  #screen-agence .ag-prev .pt .ph{height:100%;display:flex;align-items:center;justify-content:center;font-size:3rem}
-  #screen-agence .ag-prev .pi{flex:1;min-width:0;overflow:hidden;display:flex;flex-direction:column;gap:2px;font-size:.78rem;color:var(--dim)}
-  #screen-agence .ag-prev .gain{font-size:1.4rem;color:var(--gold);line-height:1}
-  #screen-agence .ag-line{display:flex;justify-content:space-between;gap:6px}
-  #screen-agence .ag-line b{color:var(--ink)}
-  #screen-agence .ag-ok{color:var(--ok)!important}#screen-agence .ag-warn{color:var(--warn)!important}#screen-agence .ag-bad{color:var(--bad)!important}
-  #screen-agence .ag-bar{height:7px;border-radius:9px;background:var(--line);overflow:hidden}
-  #screen-agence .ag-bar>i{display:block;height:100%;background:var(--gold);animation:agFill .8s cubic-bezier(.2,.8,.2,1) both}
-  #screen-agence .ag-send{width:100%;border:0;border-radius:12px;padding:13px;font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700;font-size:1.05rem;cursor:pointer;background:linear-gradient(135deg,#F0D48E,#D3A24A);color:#0B1A28;transition:transform .12s,filter .15s;position:relative;overflow:hidden}
-  #screen-agence .ag-send:hover{filter:brightness(1.08)}#screen-agence .ag-send:active{transform:scale(.97)}
-  #screen-agence .ag-send.sec{background:transparent;border:1px solid var(--bad);color:var(--bad)}
-  #screen-agence .ag-send:disabled{opacity:.4;cursor:not-allowed}
-  #screen-agence .ag-roster{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:hidden}
-  #screen-agence .ag-rm{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:6px 8px;font-size:.72rem;color:var(--dim);animation:agIn .35s both}
-  #screen-agence .ag-rm img,#screen-agence .ag-rm .ph{width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid var(--gold);flex:none;display:flex;align-items:center;justify-content:center;background:var(--card2)}
-  #screen-agence .ag-rm div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}#screen-agence .ag-rm b{color:var(--ink);font-size:.82rem}
-  #screen-agence .ag-mini{display:grid;grid-template-columns:repeat(3,auto);gap:4px 8px;font-size:.66rem;color:var(--dim)}#screen-agence .ag-mini span{display:flex;flex-direction:column}#screen-agence .ag-mini b{color:var(--ink);font-size:.78rem}
-  #screen-agence .ag-tn{display:flex;flex-wrap:wrap;gap:5px}
-  #screen-agence .ag-tn button{border:1px solid var(--line);background:var(--card);color:var(--dim);border-radius:9px;padding:4px 8px;font-size:.72rem;cursor:pointer;font-family:inherit;transition:transform .12s,border-color .15s}
-  #screen-agence .ag-tn button:hover{border-color:var(--dim);transform:translateY(-1px)}
-  #screen-agence .ag-tn button.on{border-color:var(--gold);color:var(--gold);background:rgba(226,192,120,.1)}
-  #screen-agence .ag-tn button.lock{opacity:.5;cursor:help}
-  #screen-agence .ag-chip{display:inline-block;border-radius:8px;padding:1px 6px;font-size:.66rem;border:1px solid var(--line)}
-  #screen-agence .ag-chip.up{color:var(--ok);border-color:var(--ok)}#screen-agence .ag-chip.dn{color:var(--bad);border-color:var(--bad)}
-  #screen-agence .ag-hint{color:var(--dim);font-size:.82rem;line-height:1.4}
+    background:linear-gradient(rgba(21,14,36,.72),rgba(21,14,36,.82)),url(${BG}) center/cover,#150E24}
+  &.active{display:flex;flex-direction:column;height:100%;max-height:100%;overflow:hidden}
+  & *{box-sizing:border-box}
+  & .ag-h{font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700}
+  & .ag-bar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;height:50px;padding:0 20px;background:rgba(21,14,36,.88);border-bottom:1px solid rgba(227,197,143,.4);flex:none}
+  & .ag-title{font-size:1.4rem}
+  & .ag-sub{color:var(--gold);font-size:.85rem;margin-left:12px}
+  & .ag-stats{display:flex;align-items:center;gap:18px;font-size:.86rem;color:var(--dim)}
+  & .ag-stats b{color:var(--ink)}
+  & .ag-coin{display:inline-flex;align-items:center;gap:8px;font-size:1.1rem;font-weight:700;color:var(--ink)}
+  & .ag-coin i{width:22px;height:22px;border-radius:50%;background:var(--gold);color:#150E24;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:.75rem}
+  & .ag-lvl{border:1px solid var(--gold);color:var(--gold);border-radius:99px;padding:3px 12px;font-size:.8rem;font-weight:600}
+  & .ag-main{flex:1;display:flex;gap:12px;padding:10px 16px;min-height:0}
+  /* panneaux latéraux pleine hauteur */
+  & .ag-fm,& .ag-fj{flex:none;min-height:0;overflow:hidden;border-radius:16px;display:flex;flex-direction:column}
+  & .ag-fm{width:236px;border:2px solid var(--gold);background:var(--card);animation:agSlideL .4s both}
+  & .ag-fj{width:256px;border:2px solid var(--gold);background:rgba(21,14,36,.95);padding:12px 14px;gap:7px;animation:agSlide .35s both}
+  & .ag-fj.empty{border:1px dashed rgba(227,197,143,.45);background:rgba(21,14,36,.7)}
+  & .ag-fm .pt{flex:1 1 60px;min-height:60px;position:relative;background:var(--card2);overflow:hidden}
+  & .ag-fm .pt img{width:100%;height:100%;object-fit:cover;object-position:center 12%;display:block;animation:agPort .5s both}
+  & .ag-fm .pt .ph{height:100%;display:flex;align-items:center;justify-content:center;font-size:3rem}
+  & .ag-fm .pt .nm{position:absolute;left:0;right:0;bottom:0;padding:18px 12px 4px;background:linear-gradient(transparent,rgba(21,14,36,.95));display:flex;justify-content:space-between;align-items:baseline}
+  & .ag-fm .pt .nm b{font-size:1.3rem}& .ag-fm .pt .nm small{font-size:.7rem;color:var(--gold);font-weight:600}
+  & .ag-fm .bd{flex:none;background:#150E24;padding:7px 11px 9px;display:flex;flex-direction:column;gap:6px}
+  & .ag-kr{display:flex;align-items:center;gap:8px;font-size:.72rem;color:var(--dim)}
+  & .ag-kr .k{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--gold);color:var(--gold);border-radius:99px;padding:1px 9px 1px 4px;font-weight:600}
+  & .ag-en{display:flex;align-items:center;gap:7px;font-size:.7rem;color:var(--dim)}& .ag-en .ag-bar{flex:1}& .ag-en b{color:var(--ink);font-size:.72rem}
+  & .ag-st{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;border-top:1px solid var(--line);padding-top:6px}
+  & .ag-st>div{font-size:.7rem;color:var(--dim);display:flex;flex-direction:column;gap:2px}
+  & .ag-st>div>span{display:flex;justify-content:space-between}& .ag-st b{color:var(--ink);font-size:.72rem}
+  & .ag-st .hl b{color:var(--gold)}& .ag-st .hl{color:var(--ink)}
+  & .ag-st i{display:block;height:4px;border-radius:9px;background:var(--line);overflow:hidden}& .ag-st i u{display:block;height:100%;border-radius:9px;animation:agFill .8s cubic-bezier(.2,.8,.2,1) both}
+  & .ag-chips{display:flex;flex-wrap:wrap;gap:4px}
+  & .ag-chips span{background:var(--line);color:var(--ink);border-radius:6px;padding:1px 7px;font-size:.66rem;font-weight:600}
+  & .ag-chips span.hon{background:rgba(227,197,143,.18);color:var(--gold)}
+  & .ag-lbl{font-size:.64rem;font-weight:700;color:var(--gold);letter-spacing:.08em;text-transform:uppercase}
+  /* centre */
+  & .ag-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;min-height:0}
+  & .ag-tabs{display:flex;gap:5px;flex:none}
+  & .ag-tab{flex:1;min-width:0;height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(33,23,54,.8);color:var(--dim);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-weight:600;font-size:.85rem;line-height:1.15;transition:transform .12s,border-color .15s,background .15s}
+  & .ag-tab small{font-size:.68rem;color:var(--dim)}& .ag-tab small.full{color:var(--ok)}
+  & .ag-tab:hover{transform:translateY(-1px);border-color:var(--dim)}
+  & .ag-tab.on{border:2px solid var(--gold);background:var(--card2);color:var(--ink)}& .ag-tab.on small{color:var(--gold)}
+  & .ag-tab.long{border-style:dashed;color:var(--gold)}& .ag-tab.long span{font-size:.74rem}
+  & .ag-fr{flex:0 1 200px;min-height:130px;border:1px solid var(--line);border-radius:16px;background:rgba(21,14,36,.86);padding:6px 12px 8px;display:flex;flex-direction:column}
+  & .ag-fh{position:relative;height:16px;flex:none;margin-left:0}
+  & .ag-fh span{position:absolute;top:0;font-size:.68rem;font-weight:600;color:var(--dim)}
+  & .ag-fb{position:relative;flex:1;min-height:0;margin-top:3px;background:linear-gradient(to right,rgba(59,45,87,.7) 1px,transparent 1px);background-size:calc(100% / 9) 100%}
+  & .ag-fb .pz{position:absolute;top:0;bottom:0;left:22.222%;width:22.222%;border-radius:8px;background:repeating-linear-gradient(135deg,rgba(21,14,36,.6) 0 8px,rgba(59,45,87,.45) 8px 16px);display:flex;align-items:flex-start;justify-content:center;padding-top:3px;font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:#8d7fa8;pointer-events:none}
+  & .ag-o{position:absolute;z-index:2;border-radius:10px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--fc,var(--gold));padding:4px 6px 4px 7px;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;line-height:1.12;transition:transform .14s,box-shadow .14s;animation:agPop .4s both}
+  & .ag-o:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.5);z-index:5}
+  & .ag-o b{font-family:'Red Hat Display','Figtree',sans-serif;font-size:.76rem;line-height:1.08;color:var(--ink);white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+  & .ag-o.s b{font-size:.68rem}
+  & .ag-o span{font-size:.62rem;color:var(--dim)}
+  & .ag-o em{font-style:normal;font-weight:700;font-size:.8rem;color:var(--gold);font-family:'Red Hat Display','Figtree',sans-serif}
+  & .ag-o.done{background:var(--card2);border-color:var(--fc)}
+  & .ag-o.sel{border:2px solid var(--gold);border-left:4px solid var(--fc,var(--gold));background:var(--card2);box-shadow:0 0 0 1px var(--gold);animation:agPulse 1.8s infinite;z-index:6}
+  & .ag-o .r{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
+  & .ag-o b.w{padding-right:26px}& .ag-o.s b.w{padding-right:0}
+  & .ag-o img,& .ag-o .ph{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid var(--gold);background:var(--card);font-size:.6rem;display:flex;align-items:center;justify-content:center}
+  & .ag-o.s img,& .ag-o.s .ph{width:18px;height:18px;top:auto;bottom:4px}& .ag-o.s .r span{display:none}
+  & .ag-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#7d6f98;font-size:.82rem;text-align:center;padding:0 40px}
+  & .ag-longs{flex:0 1 200px;min-height:130px;border:1px dashed rgba(227,197,143,.4);border-radius:16px;background:rgba(21,14,36,.86);padding:10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+  & .ag-longs .ag-o{position:relative;height:88px}
+  & .ag-rg{flex:1;min-height:0;display:flex;flex-direction:column;gap:5px}
+  & .ag-cards{flex:1;min-height:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,172px);gap:7px}
+  & .ag-mc{min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;border-radius:13px;border:1px solid var(--line);background:var(--card);overflow:hidden;padding-bottom:5px;cursor:pointer;text-align:center;font-size:.68rem;color:var(--dim);transition:transform .12s,border-color .15s;animation:agIn .35s both}
+  & .ag-mc:hover{transform:translateY(-2px)}
+  & .ag-mc.on{border:2px solid var(--gold);background:var(--card2)}
+  & .ag-mc.dis .pp,& .ag-mc.dis b.g{opacity:.45}
+  & .ag-mc .pp{flex:1 1 30px;min-height:30px;width:100%;overflow:hidden;background:var(--card2)}
+  & .ag-mc .pp img{width:100%;height:100%;object-fit:cover;object-position:center 10%;display:block}
+  & .ag-mc .pp .ph{height:100%;display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+  & .ag-mc .n{font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700;font-size:.82rem;color:var(--ink);max-width:100%;padding:0 3px;overflow-wrap:anywhere;line-height:1.1}
+  & .ag-mc b.g{font-family:'Red Hat Display','Figtree',sans-serif;font-size:1rem;color:var(--gold);line-height:1.1}
+  & .ag-mc .ag-bar{width:80%;height:5px;margin:2px 0}
+  & .ag-ok{color:var(--ok)!important}& .ag-warn{color:var(--warn)!important}& .ag-bad{color:var(--bad)!important}
+  & .ag-bar{height:7px;border-radius:9px;background:var(--line);overflow:hidden}
+  & .ag-bar>i{display:block;height:100%;background:var(--gold);animation:agFill .8s cubic-bezier(.2,.8,.2,1) both}
+  /* fiche métier */
+  & .ag-fj h3{margin:0;font-size:1.2rem;line-height:1.12}
+  & .ag-fj .sec{border-top:1px solid var(--line);padding-top:6px;display:flex;flex-direction:column;gap:3px;font-size:.76rem;color:var(--dim)}
+  & .ag-fj .ln{display:flex;justify-content:space-between;align-items:baseline;gap:6px}& .ag-fj .ln b{color:var(--ink)}
+  & .ag-fj .big{font-size:1.5rem;color:var(--gold);line-height:1}
+  & .ag-fj .tg{font-size:.74rem;line-height:1.25}
+  & .ag-fj .ag-send{margin-top:auto}
+  & .ag-fam{display:inline-flex;align-items:center;border:1px solid var(--fc);color:var(--fc);border-radius:99px;padding:1px 10px;font-size:.7rem;font-weight:600}
+  & .ag-send{width:100%;border:0;border-radius:12px;padding:11px;font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;background:linear-gradient(135deg,#F0D9A4,#D4AC66);color:#150E24;transition:transform .12s,filter .15s;flex:none}
+  & .ag-send:hover{filter:brightness(1.08)}& .ag-send:active{transform:scale(.97)}
+  & .ag-send.sec{background:transparent;border:1px solid var(--bad);color:var(--bad)}
+  & .ag-send.ghost{background:transparent;border:1px solid #574575;color:var(--dim);font-size:.85rem;padding:8px;font-family:inherit;font-weight:600}
+  & .ag-send:disabled{opacity:.4;cursor:not-allowed}
+  & .ag-hint{color:var(--dim);font-size:.8rem;line-height:1.4}
+  & .ag-tn{display:flex;flex-wrap:wrap;gap:4px}
+  & .ag-tn button{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:8px;padding:2px 7px;font-size:.68rem;cursor:pointer;font-family:inherit;transition:transform .12s,border-color .15s}
+  & .ag-tn button:hover{border-color:var(--dim);transform:translateY(-1px)}
+  & .ag-tn button.on{border-color:var(--gold);color:var(--gold);background:rgba(227,197,143,.1)}
+  & .ag-tn button.lock{opacity:.5;cursor:help}
+  & .ag-tn span{border:1px solid var(--line);border-radius:8px;padding:2px 7px;font-size:.68rem;color:var(--dim)}& .ag-tn span.lock{opacity:.5}
+  /* récap */
+  & .ag-rc{flex:1;min-height:0;border:1px solid var(--line);border-radius:16px;background:rgba(21,14,36,.86);padding:8px 12px 10px;display:flex;flex-direction:column;gap:6px}
+  & .ag-rt{display:flex;gap:5px;flex:none}
+  & .ag-rt .ag-tab{height:30px;border-radius:99px;flex-direction:row;gap:6px}
+  & .ag-rl{flex:1;min-height:0;display:flex;flex-direction:column}
+  & .ag-rh{position:relative;height:16px;flex:none;margin-left:104px}
+  & .ag-rh span{position:absolute;top:0;font-size:.68rem;font-weight:600;color:var(--dim)}
+  & .ag-rw{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+  & .ag-rr{flex:1 1 0;min-height:0;max-height:78px;display:flex;align-items:center;border-bottom:1px solid rgba(59,45,87,.5);cursor:pointer;border-radius:8px;transition:background .15s}
+  & .ag-rr:hover{background:rgba(59,45,87,.3)}& .ag-rr.on{background:rgba(227,197,143,.07)}
+  & .ag-rp{width:104px;flex:none;display:flex;align-items:center;gap:7px;min-width:0}
+  & .ag-rp img,& .ag-rp .ph{width:40px;height:40px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid #574575;flex:none;display:flex;align-items:center;justify-content:center;background:var(--card2)}
+  & .ag-rr.on .ag-rp img{border-color:var(--gold)}
+  & .ag-rp div{min-width:0;font-size:.66rem;color:var(--gold);display:flex;flex-direction:column;gap:2px}& .ag-rp b{color:var(--ink);font-size:.82rem;font-family:'Red Hat Display','Figtree',sans-serif;overflow-wrap:anywhere;line-height:1.05}
+  & .ag-rp .ag-bar{height:5px;width:52px}
+  & .ag-rt2{position:relative;flex:1;height:100%;background:linear-gradient(to right,rgba(59,45,87,.45) 1px,transparent 1px);background-size:calc(100% / 9) 100%}
+  & .ag-rt2 .pz{position:absolute;top:0;bottom:0;left:22.222%;width:22.222%;background:rgba(59,45,87,.28)}
+  & .ag-rt2 .ag-o{top:8%;bottom:8%;cursor:pointer;padding:3px 5px 3px 6px;justify-content:center;gap:1px}
+  & .ag-rt2 .ag-o img,& .ag-rt2 .ph{display:none}
+  & .ag-repos{position:absolute;left:22.222%;right:11%;top:18%;bottom:18%;border:1px dashed var(--ok);border-radius:8px;background:rgba(156,201,174,.08);display:flex;align-items:center;justify-content:center;font-size:.74rem;font-weight:600;color:var(--ok)}
+  & .ag-fj .al{font-size:.76rem;line-height:1.25}
   /* barre basse */
-  #screen-agence .ag-foot{height:62px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 22px;background:rgba(10,24,36,.94);border-top:1px solid rgba(226,192,120,.4)}
-  #screen-agence .ag-sum{font-size:.85rem;color:var(--dim)}#screen-agence .ag-sum b{color:var(--gold);font-size:1.05rem}
-  #screen-agence .ag-acts{display:flex;align-items:center;gap:10px}
-  #screen-agence .ag-btn{border:1px solid #3F6379;background:transparent;color:var(--dim);border-radius:11px;padding:9px 16px;font-weight:600;font-size:.88rem;cursor:pointer;font-family:inherit;transition:transform .12s,border-color .15s,color .15s}
-  #screen-agence .ag-btn:hover{color:var(--ink);border-color:var(--dim)}#screen-agence .ag-btn:active{transform:scale(.96)}
-  #screen-agence .ag-btn.gold{border-color:var(--gold);color:var(--gold)}
-  #screen-agence .ag-btn.go{position:relative;overflow:hidden;background:linear-gradient(135deg,#F0D48E,#D3A24A);color:#0B1A28;border:0;font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700;font-size:1.1rem;padding:11px 32px;border-radius:13px;box-shadow:0 0 22px rgba(226,192,120,.3)}
-  #screen-agence .ag-btn.go::after{content:'';position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:agShine 3.2s infinite}
+  & .ag-foot{height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 20px;background:rgba(21,14,36,.92);border-top:1px solid rgba(227,197,143,.4)}
+  & .ag-sum{font-size:.85rem;color:var(--dim)}& .ag-sum b{color:var(--gold);font-size:1.05rem}
+  & .ag-acts{display:flex;align-items:center;gap:10px}
+  & .ag-btn{border:1px solid #574575;background:transparent;color:var(--dim);border-radius:11px;padding:8px 16px;font-weight:600;font-size:.86rem;cursor:pointer;font-family:inherit;transition:transform .12s,border-color .15s,color .15s}
+  & .ag-btn:hover{color:var(--ink);border-color:var(--dim)}& .ag-btn:active{transform:scale(.96)}
+  & .ag-btn.gold{border-color:var(--gold);color:var(--gold)}
+  & .ag-btn.go{position:relative;overflow:hidden;background:linear-gradient(135deg,#F0D9A4,#D4AC66);color:#150E24;border:0;font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700;font-size:1.05rem;padding:10px 26px;border-radius:13px;box-shadow:0 0 22px rgba(227,197,143,.28)}
+  & .ag-btn.go::after{content:'';position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:agShine 3.2s infinite}
   /* fenêtres */
-  #screen-agence .ag-modal{position:fixed;inset:0;background:rgba(5,12,20,.86);z-index:9000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px;animation:agIn .25s both}
-  #screen-agence .ag-box{background:#10222f;border:1px solid rgba(226,192,120,.5);border-radius:18px;padding:20px;max-width:720px;width:100%;animation:agPop .3s both}
-  #screen-agence .ag-top{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-  #screen-agence .ag-pill{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:.82rem}
-  #screen-agence table{width:100%;border-collapse:collapse;font-size:.82rem} #screen-agence td,#screen-agence th{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  & .ag-modal{position:fixed;inset:0;background:rgba(10,6,20,.86);z-index:9000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px;animation:agIn .25s both}
+  & .ag-box{background:#1B1230;border:1px solid rgba(227,197,143,.5);border-radius:18px;padding:20px;max-width:720px;width:100%;animation:agPop .3s both}
+  & .ag-top{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+  & .ag-pill{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:.82rem}
+  & table{width:100%;border-collapse:collapse;font-size:.82rem} & td,& th{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  @media (max-height:640px){& .ag-fj{padding:7px 11px;gap:3px}& .ag-fj .big{font-size:1.15rem}& .ag-fj h3{font-size:1rem}& .ag-fj .sec{padding-top:3px;gap:1px}& .ag-send{padding:7px}& .ag-fj .ag-hint{font-size:.7rem;line-height:1.25}}
   @keyframes agIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
   @keyframes agSlide{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
-  @keyframes agPop{0%{opacity:0;transform:scale(.9)}60%{transform:scale(1.03)}100%{opacity:1;transform:scale(1)}}
+  @keyframes agSlideL{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+  @keyframes agPop{0%{opacity:0;transform:scale(.92)}60%{transform:scale(1.03)}100%{opacity:1;transform:scale(1)}}
   @keyframes agShine{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(320%) skewX(-20deg)}}
-  @keyframes agPulse{0%,100%{box-shadow:0 0 0 2px var(--gold),0 0 0 0 rgba(226,192,120,.5)}50%{box-shadow:0 0 0 2px var(--gold),0 0 0 8px rgba(226,192,120,0)}}
+  @keyframes agPulse{0%,100%{box-shadow:0 0 0 1px var(--gold),0 0 0 0 rgba(227,197,143,.5)}50%{box-shadow:0 0 0 1px var(--gold),0 0 0 8px rgba(227,197,143,0)}}
   @keyframes agPort{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:scale(1)}}
   @keyframes agFill{from{width:0}}
-  @media (prefers-reduced-motion:reduce){#screen-agence *{animation:none!important;transition:none!important}}
-  `;
+  @media (prefers-reduced-motion:reduce){& *{animation:none!important;transition:none!important}}
+  `.replace(/&/g, '#screen-agence');
   function _css() { if (!document.getElementById('ag-font')) { const l = document.createElement('link'); l.id = 'ag-font'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Red+Hat+Display:wght@700&display=swap'; document.head.appendChild(l); }
     if (!document.getElementById('ag-css')) { const s = document.createElement('style'); s.id = 'ag-css'; s.textContent = CSS; document.head.appendChild(s); } }
   function _toast(msg) { try { /* toast du jeu non exporté : message local */ const t = document.createElement('div');
@@ -152,149 +190,236 @@ const CWAgenceUI = (() => {
   const meta = o => o.kind === 'formation' ? { name: 'Formation', fam: 'formation', stats: [o.stat] } :
     (m => ({ name: m.name, fam: m.repas ? 'repas' : m.famille, stats: m.stats, m }))(A().METIER_BY_ID[o.metier]);
   const heure = h => h + 'h';
+  // noms courts pour les cartes de l'agenda (le nom complet est dans le panneau et l'infobulle)
+  const COURT = { defile: 'Défilé', shooting: 'Shooting', pinup: 'Pin-up', maillot: 'Maillot', boudoir: 'Boudoir', clip: 'Clip', parfum: 'Parfum', court: 'Romance', suspense: 'Suspense', burlesque: 'Burlesque', cabaret: 'Cabaret', vip: 'Soirée VIP', live: 'Live', interview: 'Interview', egerie: 'Égérie', repas: 'Déjeuner' };
   const tagName = id => ((CWGameState.get().tags || []).find(t => t.id === id) || {}).name || id;
   const tenueImg = (id, o) => { const t = o && A().tenuePortee(id, o); return t && t.image ? t.image : null; };
 
+
+  // ─── RENDU ─────────────────────────────────────────────────────────────────
+  let _jour = 0;            // onglet de jour : 0..5, 6 = « plusieurs jours »
+  let _recap = false;       // étape « récap par mannequin » avant validation
+  const SHORTERR = { creneau: 'Occupée', indisponible: 'Indisponible', stat: 'Stat trop basse', limite_jour: 'Journée pleine', inactive: 'Inactive', prise: '—', offre: '—' };
+  const stars = n => '★'.repeat(Math.max(0, n || 0));
+  const hAt = i => `left:${(i / NH) * 100}%`;
+  function _totals(a) {
+    let gains = 0, form = 0;
+    Object.entries(a.planning).forEach(([oid, mid]) => { const o = a.offres.find(x => x.id === oid); if (!o) return;
+      if (o.kind === 'metier') gains += A().estimerOffre(mid, o).gain; else form += o.cout || 0; });
+    return { gains, form };
+  }
   function render() {
     _css(); const el = root(); if (!el) return;
     const a = A().ensure(); const p = player();
-    if (!_sel || !a.actifs.includes(_sel)) _sel = a.actifs[0] || null;
+    if (!_pm || !a.actifs.includes(_pm)) _pm = a.actifs[0] || null;
     if (_offre && !a.offres.some(o => o.id === _offre)) _offre = null;
+    if (_recap && _jour > 5) _jour = 0;
     const niv = A().niveauAgence(a.renommee); const sl = A().emplacements();
-    const planifies = Object.keys(a.planning).length;
-    let total = 0; Object.entries(a.planning).forEach(([oid, mid]) => { const o = a.offres.find(x => x.id === oid); if (o && o.kind === 'metier') total += A().estimerOffre(mid, o).gain; });
+    const planifies = Object.keys(a.planning).length; const T = _totals(a);
+    const o = _offre && a.offres.find(x => x.id === _offre);
     el.innerHTML = `
       <div class="ag-bar-top">
-        <div><span class="ag-title ag-h">Agence Lumière</span><span class="ag-sub">Semaine ${a.semaine} · Planning</span></div>
+        <div><span class="ag-title ag-h">Agence Lumière</span><span class="ag-sub">Semaine ${a.semaine} · ${_recap ? 'Récapitulatif avant validation' : 'Planning'}</span></div>
         <div class="ag-stats">
           <span class="ag-coin"><i>$</i>${fmt(p.currency?.gold || 0)}</span>
           <span>Réputation <b>${p.reputation || 0}</b></span>
           <span>Loyer <b>${A().CONFIG.loyerParNiveau * niv}</b>/sem.</span>
           <span class="ag-lvl">Niveau ${niv}</span>
-          <button class="ag-btn" id="ag-back" style="padding:6px 13px">Retour</button>
+          <button class="ag-btn" id="ag-back" style="padding:5px 13px">Retour</button>
         </div>
       </div>
       <div class="ag-main">
-        <section class="ag-agenda">${_agendaHtml(a)}</section>
-        <aside class="ag-side">${_sideHtml(a)}</aside>
+        <aside class="ag-fm">${_fmHtml(a, o)}</aside>
+        ${_recap ? _recapMid(a) : _midHtml(a, o)}
+        ${_recap ? _recapSide(a, T, niv) : _fjHtml(a, o, niv)}
       </div>
       <div class="ag-foot">
-        <div class="ag-sum">${planifies} activité(s) planifiée(s) · gain estimé <b>≈ ${fmt(total)}</b></div>
+        ${_recap ? `<div class="ag-sum">Clique sur une mannequin pour voir sa fiche · ${a.actifs.length} mannequin(s) · ${planifies} activité(s)</div><div class="ag-sum">Dernière vérification avant de lancer la semaine</div>` : `
+        <div class="ag-sum">${planifies} activité(s) planifiée(s) · gain estimé <b>≈ ${fmt(T.gains)}</b></div>
         <div class="ag-acts">
           ${a.derniersResultats ? '<button class="ag-btn" id="ag-last">Dernier bilan</button>' : ''}
           <button class="ag-btn" id="ag-equipe">Équipe ${a.actifs.length}/${sl}</button>
           <button class="ag-btn" id="ag-vider">Vider</button>
           <button class="ag-btn gold" id="ag-auto">Auto-planifier</button>
-          <button class="ag-btn go" id="ag-go">Lancer la semaine</button>
-        </div>
+          <button class="ag-btn go" id="ag-recap">Récap &amp; valider →</button>
+        </div>`}
       </div>
       ${_equipe ? _equipeHtml(a) : ''}
       ${_bilan ? _bilanHtml(_bilan) : ''}`;
     _bind(el);
   }
 
-  // ── Agenda : colonnes = jours, lignes = heures ; plusieurs activités côte à côte si elles se chevauchent
-  function _lanes(list) {
-    const L = list.slice().sort((x, y) => x.debut - y.debut || y.duree - x.duree); const fin = []; const out = [];
-    L.forEach(o => { let k = fin.findIndex(f => f <= o.debut); if (k < 0) { k = fin.length; fin.push(0); } fin[k] = o.debut + o.duree; out.push({ o, k }); });
-    // nombre de pistes de chaque grappe d'activités qui se touchent
-    out.forEach(x => { x.n = 1; });
-    out.forEach(x => { const grp = out.filter(y => y.o.debut < x.o.debut + x.o.duree && x.o.debut < y.o.debut + y.o.duree); const n = Math.max(...grp.map(y => y.k)) + 1; x.n = Math.max(x.n, n); grp.forEach(y => { y.n = Math.max(y.n, n); }); });
-    return out;
-  }
-  function _actHtml(o, a, style) {
-    const mt = meta(o); const who = a.planning[o.id]; const sel = o.id === _offre;
-    const one = !o.long && o.duree === 1; let gain;
-    if (who && o.kind === 'metier') gain = '+' + fmt(A().estimerOffre(who, o).gain);
-    else if (o.kind === 'formation') gain = '−' + o.cout;
-    else gain = '~' + fmt(mt.m.gain * (1 + (o.prestige || 1) * 0.1) * (o.long ? o.jours * 2.5 : o.duree / 2));
-    const cl = o.kind === 'formation' ? 'Formation' : mt.name;
-    const sub = o.long ? `${JC[o.jour]} → ${JC[Math.min(5, o.jour + o.jours - 1)]} · ${esc(o.client || '')}` : esc(o.client || mt.stats.map(SN).join(', '));
-    return `<div class="ag-act ${one ? 'one' : ''} ${who ? 'done' : ''} ${sel ? 'sel' : ''}" data-o="${o.id}" style="--fc:var(--f-${mt.fam});${style}" title="${esc(cl)} — ${o.long ? o.jours + ' jours' : heure(o.debut) + '–' + heure(o.debut + o.duree)}">
-      <b>${esc(cl)}${o.tagsVoulus ? ' ★' : ''}${o.tagTabou ? ' ⚠' : ''}</b>${one ? '' : `<span>${sub}</span>`}<em>${gain}</em>${who ? (portrait(who) ? `<img src="${esc(portrait(who))}">` : '<div class="ph">👤</div>') : ''}</div>`;
-  }
-  function _agendaHtml(a) {
-    const hrs = Array.from({ length: NH + 1 }, (_, i) => `<span style="top:${(i / NH) * 100}%">${H0 + i}h</span>`).join('');
-    let cols = '';
-    for (let j = 0; j < 6; j++) {
-      const list = a.offres.filter(o => !o.long && o.jour === j);
-      cols += `<div class="ag-col">${_lanes(list).map(({ o, k, n }) => _actHtml(o, a,
-        `top:calc(${((o.debut - H0) / NH) * 100}% + 1px);height:calc(${(o.duree / NH) * 100}% - 2px);left:calc(${(k / n) * 100}% + 2px);width:calc(${100 / n}% - 4px)`)).join('')}</div>`;
-    }
-    const longs = a.offres.filter(o => o.long);
-    return `<div class="ag-row"><div></div>${JC.map(j => `<div class="ag-dh">${j}</div>`).join('')}<div class="ag-dh long">Plusieurs jours</div></div>
-      <div class="ag-body"><div class="ag-row"><div class="ag-hrs">${hrs}</div>${cols}
-        <div class="ag-longcol">${longs.map(o => _actHtml(o, a, '')).join('') || '<div class="ag-long-empty">Contrats de plusieurs jours : dès le niveau 3</div>'}</div></div>
-        <div class="ag-pause" style="top:${((12 - H0) / NH) * 100}%;height:${(2 / NH) * 100}%">Pause déjeuner</div></div>`;
-  }
-
-  // ── Panneau latéral : choix de la mannequin pour l'activité sélectionnée
-  function _sideHtml(a) {
-    const o = _offre && a.offres.find(x => x.id === _offre);
-    if (!o) return _rosterHtml(a);
-    const mt = meta(o); const who = a.planning[o.id];
-    if (!_pm || !a.actifs.includes(_pm)) _pm = who || _bestFor(o, a) || a.actifs[0];
-    const when = o.long ? `${JOURS[o.jour]} → ${JOURS[Math.min(5, o.jour + o.jours - 1)]}` : `${JOURS[o.jour]} · ${heure(o.debut)}–${heure(o.debut + o.duree)}`;
-    const picks = a.actifs.map(id => {
-      const err = A().peutAssigner(id, o); const e = A().estimerOffre(id, o);
-      return `<div class="ag-pk ${id === _pm ? 'on' : ''} ${err ? 'dis' : ''}" data-pm="${id}" title="${esc(name(id))}${err ? ' — ' + esc(ERR[err] || '') : ''}">${phot(id)}<span>${esc(name(id)).slice(0, 8)}</span><b>${e.formation ? '' : (err ? '✕' : fmt(e.gain))}</b></div>`;
-    }).join('');
-    const e = _pm ? A().estimerOffre(_pm, o) : null; const err = _pm ? A().peutAssigner(_pm, o) : 'inactive';
-    const inst = _pm ? CWGameState.getPlayerChar(_pm) : null; const def = inst ? CWGameState.getCharDef(inst.charId) : null;
-    const mq = _pm ? a.mannequins[_pm] : null; const max = _pm ? A().energieMax(_pm) : 1; const st = _pm ? A().stats(_pm) : null;
-    const pc = e ? Math.round(e.scandale * 100) : 0; const res = { echec: ['Échec probable', 'ag-bad'], correct: ['Correct', ''], reussi: ['Réussi', 'ag-ok'], superbe: ['Superbe', 'ag-ok'] };
-    const assignedHere = who && who === _pm;
-    return `<div><h4>${when}${o.long ? '' : ' · ' + o.duree + ' h'}</h4><h3 class="ag-h">${esc(mt.name)}${o.client ? ' <span style="font-weight:400;color:var(--dim);font-size:.85rem">· ' + esc(o.client) + '</span>' : ''}</h3></div>
-      <div class="ag-tags"><span class="ag-tag f" style="--fc:var(--f-${mt.fam})">${esc(o.kind === 'formation' ? 'Formation' : mt.m.repas ? 'Repas' : A().FAMILLES[mt.m.famille].name)}</span>
-        ${o.prestige ? `<span class="ag-tag" style="color:var(--gold)">${'★'.repeat(o.prestige)}</span>` : ''}
-        <span class="ag-tag">${mt.stats.map(SN).join(' · ')}</span>
-        ${o.tagsVoulus ? `<span class="ag-tag" style="color:var(--ok)" title="Recherchés par le client : ${esc(o.tagsVoulus.map(tagName).join(', '))}">★ ${esc(o.tagsVoulus.map(tagName).join(', '))}</span>` : ''}${o.tagTabou ? `<span class="ag-tag" style="color:var(--bad)" title="Tabou">⚠ ${esc(tagName(o.tagTabou))}</span>` : ''}
-        ${o.reqStat ? `<span class="ag-tag" style="color:var(--warn)">Requis : ${SN(o.reqStat.stat)} ${o.reqStat.min}</span>` : ''}</div>
-      <div><div class="ag-picks ${a.actifs.length > 6 ? 'many' : ''}">${picks}</div></div>
-      ${_pm && e ? `<div class="ag-prev" key="${_pm}">
-        <div class="pt">${(() => { const im = tenueImg(_pm, o); return im ? `<img src="${esc(im)}">` : phot(_pm); })()}</div>
-        <div class="pi">
-          <div class="ag-h" style="font-size:1.2rem;color:var(--ink)">${esc(name(_pm))} <small style="font-family:Figtree;font-size:.7rem;color:var(--gold);font-weight:600">${esc(RAR[def?.rarity] || '')}</small></div>
-          ${e.formation ? `<div class="ag-line"><span>Coût</span><b class="ag-bad">−${e.cout}</b></div><div class="ag-hint">+2 en ${SN(o.stat)} pour la suite.</div>` : `
-          <div><div style="font-size:.68rem">Gain estimé</div><div class="gain ag-h">+${fmt(e.gain)}</div></div>
-          <div class="ag-mini"><span>Résultat<b class="${res[e.resultat][1]}">${res[e.resultat][0]}</b></span><span>Scandale<b class="${pc < 10 ? 'ag-ok' : pc > 20 ? 'ag-bad' : 'ag-warn'}">${pc} %</b></span>`}
-          ${e.formation ? '' : '<span>Énergie<b class="' + (e.energieApres < 25 ? 'ag-bad' : '') + '">−' + e.energie + ' → ' + Math.max(0, e.energieApres) + '</b></span></div>'}
-          ${e.formation ? '' : `<div>${e.tenue ? `<span class="ag-chip up">${esc(e.tenue.icon || '')} ${esc(e.tenue.name)}${e.tenueGain ? ' +' + Math.round(e.tenueGain * 100) + ' %' : ''}</span> ` : ''}${e.tagDetail && e.tagDetail.map(d => `<span class="ag-chip ${d === 'tabou' ? 'dn' : 'up'}">${{ honneur: 'Tag à l\'honneur +5 %', recherche: 'Tag recherché +5 %', tabou: 'Tag tabou −5 %' }[d]}</span>`).join(' ')}</div>
-          <div class="ag-line" style="margin-top:auto">${mt.stats.map(s => `<span>${SN(s)} <b>${st[s]}</b></span>`).join('')}</div>`}
-          ${err ? `<div class="ag-bad" style="font-size:.74rem">${esc(ERR[err] || '')}</div>` : ''}
-        </div></div>` : '<div class="ag-hint">Aucune mannequin active.</div>'}
-      ${_pm && !o.formation && o.kind === 'metier' ? _tenuesHtml(a, o) : ''}
-      ${assignedHere ? `<button class="ag-send sec" id="ag-retirer">Retirer ${esc(name(_pm))}</button>`
-        : `<button class="ag-send" id="ag-envoyer" ${err || !_pm ? 'disabled' : ''}>Envoyer ${esc(_pm ? name(_pm) : '')}</button>`}`;
+  // ── Fiche mannequin (gauche, pleine hauteur)
+  function _fmHtml(a, o) {
+    const id = _pm; if (!id) return '<div class="ag-hint" style="padding:16px">Aucune mannequin active : ouvre « Équipe ».</div>';
+    const inst = CWGameState.getPlayerChar(id); const def = CWGameState.getCharDef(inst.charId); const k = CWCaracteres.of(def || {});
+    const R = CWCaracteres.RARETES[def.rarity] || CWCaracteres.RARETES.common; const st = A().stats(id), cap = A().statsCap(id);
+    const mq = a.mannequins[id] || { energie: 0 }; const max = A().energieMax(id); const mt = o ? meta(o) : null; const used = mt ? mt.stats : [];
+    const hon = A().tagsHonneur(a.semaine); const tags = (def.tags || []).slice(0, 5);
+    const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span>${SN(s)}<b>${st[s]}</b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
+    const im = o ? tenueImg(id, o) : null;
+    let tenue = '';
+    if (o && o.kind === 'metier') tenue = _tenuesHtml(a, o);
+    else { const info = A().tenuesInfo(id); if (info.length) tenue = `<div><div class="ag-lbl" style="margin-bottom:4px">Tenues</div><div class="ag-tn">${info.map(t => `<span class="${t.debloquee ? '' : 'lock'}" title="${esc(t.debloquee ? t.def.name : t.prog.map(q => (q.ok ? '✔ ' : '✘ ') + q.label + ' (' + q.cur + '/' + q.req + ')').join('\n'))}">${t.debloquee ? '' : '🔒 '}${esc(t.def.icon || '')} ${esc(t.def.name)}</span>`).join('')}</div></div>`; }
+    return `<div class="pt">${(im || portrait(id)) ? `<img key="${id}" src="${esc(im || portrait(id))}">` : '<div class="ph">👤</div>'}<div class="nm"><b class="ag-h">${esc(name(id))}</b><small>${stars({ common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6 }[def.rarity])} ${esc(RAR[def.rarity] || '')}</small></div></div>
+      <div class="bd">
+        <div class="ag-kr">${k ? `<span class="k" title="${esc(String(k.passif && k.passif.desc || ''))}">${CWCaracteres.emblem(k.id, 18)} ${esc(k.name)}</span>` : ''}<span>Niv. ${inst.level || 1} / ${R.cap}</span></div>
+        <div class="ag-en"><span>Énergie</span><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%;background:${mq.energie / max < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><b>${Math.round(mq.energie)}/${max}</b></div>
+        <div class="ag-st">${stRows}</div>
+        ${tags.length ? `<div class="ag-chips">${tags.map(t => `<span class="${hon.includes(t) ? 'hon' : ''}" title="${hon.includes(t) ? 'À l\'honneur cette semaine' : ''}">${esc(tagName(t))}</span>`).join('')}</div>` : ''}
+        ${tenue}
+      </div>`;
   }
   function _tenuesHtml(a, o) {
     const info = A().tenuesInfo(_pm); if (!info.length) return '';
     const cur = A().tenueChoisie(_pm, o.jour) || (A().tenuePortee(_pm, o) || {}).id || 'base';
     const b = (id, lbl, on, lock, tip) => `<button data-tn="${id}" class="${on ? 'on' : ''} ${lock ? 'lock' : ''}" title="${esc(tip || '')}">${lock ? '🔒 ' : ''}${lbl}</button>`;
-    return `<div><h4 style="margin-bottom:5px">Tenue du jour <span style="text-transform:none;font-weight:400">(${JOURS[o.jour]}${o.long ? ' et suivants' : ''})</span></h4><div class="ag-tn">${b('base', 'Tenue de base', cur === 'base', false, 'Aucun bonus de tenue')}${info.map(t => {
-      const tip = t.debloquee ? `+${t.eff.gainPct} % de gain sur : ${t.eff.cibles.map(c => CWAgenceCibleLabel(c)).join(', ')}` : t.prog.map(p => `${p.ok ? '✔' : '✘'} ${p.label} (${p.cur}/${p.req})`).join('\n');
+    return `<div><div class="ag-lbl" style="margin-bottom:4px">Tenue du jour <span style="text-transform:none;font-weight:400;letter-spacing:0">(${JOURS[o.jour]}${o.long ? ' et suivants' : ''})</span></div><div class="ag-tn">${b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue')}${info.map(t => {
+      const tip = t.debloquee ? `+${t.eff.gainPct} % de gain sur : ${t.eff.cibles.map(c => CWAgenceCibleLabel(c)).join(', ')}` : t.prog.map(q => `${q.ok ? '✔' : '✘'} ${q.label} (${q.cur}/${q.req})`).join('\n');
       return b(t.id, `${esc(t.def.icon || '')} ${esc(t.def.name)}`, cur === t.id, !t.debloquee, tip); }).join('')}</div></div>`;
   }
   const CWAgenceCibleLabel = c => (CWCaracteres.cibleLabel ? CWCaracteres.cibleLabel(c) : c);
   const clampPct = v => Math.max(0, Math.min(100, Math.round(v)));
   function _bestFor(o, a) {
     let best = null, bv = -1e9;
-    a.actifs.forEach(id => { if (A().peutAssigner(id, o)) return; const e = A().estimerOffre(id, o); const v = e.gain; if (v > bv) { bv = v; best = id; } });
+    a.actifs.forEach(id => { if (A().peutAssigner(id, o)) return; const e = A().estimerOffre(id, o); if (e.gain > bv) { bv = e.gain; best = id; } });
     return best;
   }
-  function _rosterHtml(a) {
-    const niv = A().niveauAgence(a.renommee); const seuils = A().CONFIG.seuilsRenommee; const next = seuils[niv] ?? null;
-    const prev = seuils[niv - 1] || 0;
-    const rows = a.actifs.map((id, i) => {
-      const mq = a.mannequins[id]; const max = A().energieMax(id);
-      const h = Object.entries(a.planning).filter(([, m]) => m === id).reduce((s, [oid]) => { const x = a.offres.find(z => z.id === oid); return s + (x ? (x.long ? x.jours * 9 : x.duree) : 0); }, 0);
-      return `<div class="ag-rm" style="animation-delay:${i * 40}ms">${phot(id)}<div><b>${esc(name(id))}</b><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%"></i></div><span>${h} h planifiées${mq.lassitude ? ' · lassitude ' + mq.lassitude : ''}</span></div></div>`;
+
+  // ── Centre : onglets de jours + frise horizontale + rangée de mannequins
+  function _lanes(list) {
+    const L = list.slice().sort((x, y) => x.debut - y.debut || y.duree - x.duree); const fin = []; const out = [];
+    L.forEach(o => { let k = fin.findIndex(f => f <= o.debut); if (k < 0) { k = fin.length; fin.push(0); } fin[k] = o.debut + o.duree; out.push({ o, k }); });
+    const nb = Math.max(2, fin.length); out.forEach(x => { x.n = nb; }); return out;
+  }
+  function _gainTxt(o, a) {
+    const mt = meta(o); const who = a.planning[o.id];
+    if (who && o.kind === 'metier') return '+' + fmt(A().estimerOffre(who, o).gain);
+    if (o.kind === 'formation') return '−' + o.cout;
+    return '~' + fmt(mt.m.gain * (1 + (o.prestige || 1) * 0.1) * (o.long ? o.jours * 2.5 : o.duree / 2));
+  }
+  function _oHtml(o, a, style) {
+    const mt = meta(o); const who = a.planning[o.id]; const sel = o.id === _offre; const small = !o.long && o.duree === 1;
+    const nm = o.kind === 'formation' ? 'Formation' : (small ? (COURT[o.metier] || mt.name) : mt.name);
+    const when = o.long ? `${JC[o.jour]} → ${JC[Math.min(5, o.jour + o.jours - 1)]}` : `${o.debut}h–${o.debut + o.duree}h`;
+    return `<div class="ag-o ${small ? 's' : ''} ${who ? 'done' : ''} ${sel ? 'sel' : ''}" data-o="${o.id}" style="--fc:var(--f-${mt.fam});${style}" title="${esc(mt.name)} — ${when}">
+      <b${who ? ' class="w"' : ''}>${esc(nm)}${o.tagsVoulus ? ' ★' : ''}${o.tagTabou ? ' ⚠' : ''}</b><div class="r"><span>${when}${o.long && o.client ? ' · ' + esc(o.client) : ''}</span><em>${_gainTxt(o, a)}</em></div>${who ? (portrait(who) ? `<img src="${esc(portrait(who))}">` : '<div class="ph">👤</div>') : ''}</div>`;
+  }
+  function _tabsHtml(a, cls) {
+    return JC.map((j, i) => { const l = a.offres.filter(o => !o.long && o.jour === i); const d = l.filter(o => a.planning[o.id]).length;
+      return `<div class="ag-tab ${_jour === i ? 'on' : ''}" data-j="${i}"><span class="ag-h">${j}</span><small class="${l.length && d === l.length ? 'full' : ''}">${d}/${l.length}</small></div>`; }).join('');
+  }
+  function _midHtml(a, o) {
+    const longs = a.offres.filter(o2 => o2.long); const ld = longs.filter(o2 => a.planning[o2.id]).length;
+    const tabs = `<div class="ag-tabs">${_tabsHtml(a)}<div class="ag-tab long ${_jour === 6 ? 'on' : ''}" data-j="6"><span>Plusieurs jours</span><small>${ld}/${longs.length}</small></div></div>`;
+    let fr;
+    if (_jour === 6) fr = `<div class="ag-longs">${longs.map(o2 => _oHtml(o2, a, '')).join('') || '<div class="ag-hint" style="grid-column:1/-1;text-align:center;padding-top:30px">Contrats de plusieurs jours : dès le niveau 3 de l\'agence.</div>'}</div>`;
+    else {
+      const list = a.offres.filter(o2 => !o2.long && o2.jour === _jour);
+      const hrs = Array.from({ length: NH }, (_, i) => `<span style="${hAt(i)};padding-left:3px">${H0 + i}h</span>`).join('');
+      fr = `<div class="ag-fr"><div class="ag-fh">${hrs}</div><div class="ag-fb"><div class="pz">Pause</div>${_lanes(list).map(({ o: x, k, n }) => _oHtml(x, a,
+        `left:calc(${((x.debut - H0) / NH) * 100}% + 2px);width:calc(${(x.duree / NH) * 100}% - 4px);top:calc(${(k / n) * 100}% + 2px);height:calc(${100 / n}% - 4px)`)).join('')}
+        ${list.length ? '' : '<div class="ag-empty">Aucune activité ce jour-là.</div>'}</div></div>`;
+    }
+    return `<section class="ag-mid">${tabs}${fr}<div class="ag-rg">${_rangeeHtml(a, o)}</div></section>`;
+  }
+  function _rangeeHtml(a, o) {
+    if (!a.actifs.length) return '<div class="ag-hint">Aucune mannequin active : ouvre « Équipe ».</div>';
+    const mt = o ? meta(o) : null; const who = o ? a.planning[o.id] : null;
+    const cards = a.actifs.map((id, i) => {
+      let body;
+      if (o) {
+        const err = A().peutAssigner(id, o); const e = A().estimerOffre(id, o); const pc = Math.round(e.scandale * 100);
+        const res = { echec: ['Échec probable', 'ag-bad'], correct: ['Correct', 'ag-warn'], reussi: ['Réussi', 'ag-ok'], superbe: ['Superbe', 'ag-ok'] };
+        body = (err && !(who === id)) ? `<span class="ag-bad" style="font-weight:600;font-size:.7rem">${esc(SHORTERR[err] || '—')}</span>`
+          : (e.formation ? `<b class="g ag-bad">−${e.cout}</b>` : `<b class="g">+${fmt(e.gain)}</b><span class="${res[e.resultat][1]}" style="font-weight:600">${res[e.resultat][0]}</span><span>Scandale ${pc} %</span>`);
+        var dis = err && who !== id;
+      } else {
+        const mq = a.mannequins[id]; const mx = A().energieMax(id);
+        const h = Object.entries(a.planning).filter(([, m]) => m === id).reduce((s, [oid]) => { const x = a.offres.find(z => z.id === oid); return s + (x ? (x.long ? x.jours * 9 : x.duree) : 0); }, 0);
+        body = `<div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / mx)}%;background:${mq.energie / mx < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><span>${h} h planifiées</span>`;
+        var dis = false;
+      }
+      return `<div class="ag-mc ${id === _pm ? 'on' : ''} ${dis ? 'dis' : ''}" data-pm="${id}" style="animation-delay:${i * 35}ms" title="${esc(name(id))}"><div class="pp">${phot(id)}</div><div class="n">${esc(name(id))}</div>${body}</div>`;
     }).join('');
-    return `<div><h4>Semaine ${a.semaine}</h4><h3 class="ag-h">Compose ton planning</h3></div>
-      <div class="ag-hint">Clique sur une activité de l'agenda, choisis la mannequin la plus adaptée, puis envoie-la. Les gains changent selon la mannequin.</div>
-      <div><h4 style="margin-bottom:6px">Équipe</h4><div class="ag-roster">${rows || '<i class="ag-hint">Aucune mannequin active : ouvre « Équipe ».</i>'}</div></div>
-      <div style="margin-top:auto"><h4>Agence niveau ${niv}</h4><div class="ag-bar" style="margin:6px 0 4px"><i style="width:${next ? clampPct(100 * (a.renommee - prev) / (next - prev)) : 100}%"></i></div>
-        <div class="ag-hint" style="font-size:.74rem">${next ? `Renommée ${a.renommee}/${next} : plus d'activités et de contrats au niveau suivant.` : 'Niveau maximal.'}</div></div>`;
+    return `<div class="ag-lbl">${o ? `Qui envoyer sur « ${esc(mt.name)} » ?` : 'Ton équipe · clique sur une activité pour choisir qui l\'assure'}</div><div class="ag-cards">${cards}</div>`;
+  }
+
+  // ── Fiche métier (droite, pleine hauteur, au clic sur une activité)
+  function _fjHtml(a, o, niv) {
+    if (!o) {
+      const seuils = A().CONFIG.seuilsRenommee; const next = seuils[niv] ?? null; const prev = seuils[niv - 1] || 0; const hon = A().tagsHonneur(a.semaine);
+      return `<aside class="ag-fj empty"><div class="ag-lbl">Semaine ${a.semaine}</div><h3 class="ag-h">Compose ton planning</h3>
+        <div class="ag-hint">Choisis un jour, clique sur une activité de la frise : sa fiche s'affiche ici, et tu vois ce que chaque mannequin y gagnerait.</div>
+        <div class="sec"><div class="ag-lbl">Tags à l'honneur</div><div class="ag-chips">${hon.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('')}</div><div class="ag-hint" style="font-size:.7rem">+5 % de gain pour les mannequins qui les portent.</div></div>
+        <div class="sec" style="margin-top:auto"><div class="ag-lbl">Agence niveau ${niv}</div><div class="ag-bar" style="margin:4px 0"><i style="width:${next ? clampPct(100 * (a.renommee - prev) / (next - prev)) : 100}%"></i></div>
+          <div class="ag-hint" style="font-size:.72rem">${next ? `Renommée ${a.renommee}/${next} : plus d'activités et de contrats au niveau suivant.` : 'Niveau maximal.'}</div></div></aside>`;
+    }
+    const mt = meta(o); const who = a.planning[o.id]; const id = _pm;
+    const e = id ? A().estimerOffre(id, o) : null; const err = id ? A().peutAssigner(id, o) : 'inactive'; const st = id ? A().stats(id) : null;
+    const inst = id ? CWGameState.getPlayerChar(id) : null; const def = inst ? CWGameState.getCharDef(inst.charId) : null;
+    const when = o.long ? `${JOURS[o.jour]} → ${JOURS[Math.min(5, o.jour + o.jours - 1)]}` : `${JOURS[o.jour]} · ${heure(o.debut)}–${heure(o.debut + o.duree)} · ${o.duree} h`;
+    const pc = e ? Math.round(e.scandale * 100) : 0; const res = { echec: ['Échec probable', 'ag-bad'], correct: ['Correct', 'ag-warn'], reussi: ['Réussi', 'ag-ok'], superbe: ['Superbe', 'ag-ok'] };
+    const mine = def ? (def.tags || []) : []; const hon = A().tagsHonneur(a.semaine);
+    const tagL = [];
+    if (o.tagsVoulus) tagL.push(`<div class="tg ag-ok">★ Le client recherche : ${esc(o.tagsVoulus.map(tagName).join(', '))}${mine.some(t => o.tagsVoulus.includes(t)) ? ' ✔' : ''}</div>`);
+    if (o.tagTabou) tagL.push(`<div class="tg ag-bad">⚠ Tabou : ${esc(tagName(o.tagTabou))}${mine.includes(o.tagTabou) ? ' (' + esc(name(id)) + ' l\'a)' : ''}</div>`);
+    tagL.push(`<div class="tg" style="color:var(--gold)">✦ À l'honneur : ${esc(hon.map(tagName).join(', '))}</div>`);
+    const fam = o.kind === 'formation' ? 'Formation' : mt.m.repas ? 'Repas' : A().FAMILLES[mt.m.famille].name;
+    const chips = e && !e.formation ? [e.tenue ? `${esc(e.tenue.icon || '')} ${esc(e.tenue.name)}${e.tenueGain ? ' +' + Math.round(e.tenueGain * 100) + ' %' : ''}` : null,
+      ...(e.tagDetail || []).map(d => ({ honneur: 'Tag à l\'honneur +5 %', recherche: 'Tag recherché +5 %', tabou: 'Tag tabou −5 %' }[d]))].filter(Boolean) : [];
+    return `<aside class="ag-fj" style="--fc:var(--f-${mt.fam})"><div class="ln"><span class="ag-fam">${esc(fam)}</span><span style="color:var(--gold);font-size:.8rem">${stars(o.prestige)}</span></div>
+      <h3 class="ag-h">${esc(mt.name)}</h3><div class="ag-hint" style="font-size:.76rem">${when}${o.client ? ' · ' + esc(o.client) : ''}</div>
+      <div class="sec"><div class="ag-lbl">Stats clés</div>${mt.stats.map(s => `<div class="ln"><span>${SN(s)}</span><b style="color:var(--gold)">${id ? esc(name(id)) + ' ' + st[s] : ''}</b></div>`).join('')}${o.reqStat ? `<div class="ag-warn">Requis : ${SN(o.reqStat.stat)} ${o.reqStat.min}</div>` : ''}</div>
+      ${o.kind === 'metier' ? `<div class="sec"><div class="ag-lbl">Tags</div>${tagL.join('')}</div>` : ''}
+      ${id && e ? `<div class="sec"><div class="ag-lbl">Avec ${esc(name(id))}</div>
+        ${e.formation ? `<div class="ln"><span>Coût</span><b class="ag-bad">−${e.cout}</b></div><div class="ag-hint">+2 en ${SN(o.stat)} pour la suite.</div>` : `
+        <div class="ln"><span>Gain estimé</span><b class="big ag-h">+${fmt(e.gain)}</b></div>
+        <div class="ln"><span>Résultat</span><b class="${res[e.resultat][1]}">${res[e.resultat][0]}</b></div>
+        <div class="ln"><span>Scandale</span><b class="${pc < 10 ? 'ag-ok' : pc > 20 ? 'ag-bad' : 'ag-warn'}">${pc} %</b></div>
+        <div class="ln"><span>Énergie</span><b class="${e.energieApres < 25 ? 'ag-bad' : ''}">−${e.energie} → ${Math.max(0, e.energieApres)}</b></div>
+        ${chips.map(c => `<div class="ag-ok" style="font-size:.72rem">+ ${c}</div>`).join('')}`}
+        ${err && who !== id ? `<div class="ag-bad" style="font-size:.74rem">${esc(ERR[err] || '')}</div>` : ''}</div>` : ''}
+      ${who ? `<button class="ag-send sec" id="ag-retirer">Retirer ${esc(name(who))}</button>`
+        : `<button class="ag-send" id="ag-envoyer" ${err || !id ? 'disabled' : ''}>Envoyer ${esc(id ? name(id) : '')}</button>`}</aside>`;
+  }
+
+  // ── Récap par mannequin (avant de lancer la semaine)
+  function _recapData(a) {
+    const per = {}; a.actifs.forEach(id => { per[id] = { gain: 0, sc: 0, cout: 0, h: 0, n: 0, tenues: {}, fin: a.mannequins[id] ? a.mannequins[id].energie : 0 }; });
+    Object.entries(a.planning).forEach(([oid, mid]) => { const o = a.offres.find(x => x.id === oid); if (!o || !per[mid]) return; const d = per[mid]; d.n++; d.h += o.long ? o.jours * 9 : o.duree;
+      if (o.kind === 'metier') { const e = A().estimerOffre(mid, o); d.gain += e.gain; d.sc = Math.max(d.sc, e.scandale); d.cout += e.energie; if (e.tenue) d.tenues[e.tenue.name] = e.tenue.icon || ''; } });
+    Object.keys(per).forEach(id => { per[id].fin = Math.round((a.mannequins[id] ? a.mannequins[id].energie : 0) - per[id].cout); });
+    return per;
+  }
+  function _recapMid(a) {
+    const per = _recapData(a); const tabs = `<div class="ag-rt">${JC.map((j, i) => `<div class="ag-tab ${_jour === i ? 'on' : ''}" data-j="${i}"><span class="ag-h">${j}</span></div>`).join('')}</div>`;
+    const hrs = Array.from({ length: NH }, (_, i) => `<span style="${hAt(i)};padding-left:3px">${H0 + i}h</span>`).join('');
+    const rows = a.actifs.map(id => {
+      const mine = a.offres.filter(o => !o.long && o.jour === _jour && a.planning[o.id] === id); const anyWeek = per[id].n > 0;
+      const blocks = mine.map(o => { const mt = meta(o);
+        return `<div class="ag-o done ${o.duree === 1 ? 's' : ''}" data-o="${o.id}" style="--fc:var(--f-${mt.fam});left:calc(${((o.debut - H0) / NH) * 100}% + 1px);width:calc(${(o.duree / NH) * 100}% - 2px)" title="${esc(mt.name)}"><b>${esc(o.duree === 1 ? (COURT[o.metier] || mt.name) : mt.name)}</b><em>${_gainTxt(o, a)}${per[id].sc >= .15 && o.kind === 'metier' && A().estimerOffre(id, o).scandale >= .15 ? ' ⚠' : ''}</em></div>`; }).join('');
+      const fin = per[id].fin; const mx = A().energieMax(id);
+      return `<div class="ag-rr ${id === _pm ? 'on' : ''}" data-pm="${id}"><div class="ag-rp">${phot(id)}<div><b>${esc(name(id))}</b><span>${per[id].gain ? '+' + fmt(per[id].gain) : 'Repos'}</span><div class="ag-bar"><i style="width:${clampPct(100 * Math.max(0, fin) / mx)}%;background:${fin / mx < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div></div></div>
+        <div class="ag-rt2"><div class="pz"></div>${blocks}${!anyWeek && _jour === 2 ? `<div class="ag-repos">Repos conseillé · énergie ${Math.round(a.mannequins[id] ? a.mannequins[id].energie : 0)}/${mx}</div>` : ''}</div></div>`; }).join('');
+    const longs = a.offres.filter(o => o.long && a.planning[o.id]);
+    return `<section class="ag-mid"><div class="ag-rc">${tabs}<div class="ag-rl"><div class="ag-rh">${hrs}</div><div class="ag-rw">${rows}</div></div>
+      ${longs.length ? `<div class="ag-hint" style="font-size:.74rem">Contrats multi-jours : ${longs.map(o => `${esc(meta(o).name)} (${esc(name(a.planning[o.id]))})`).join(' · ')}</div>` : ''}</div></section>`;
+  }
+  function _recapSide(a, T, niv) {
+    const per = _recapData(a); const loyer = A().CONFIG.loyerParNiveau * niv; const net = T.gains - T.form - loyer;
+    const al = [];
+    a.actifs.forEach(id => { const d = per[id]; const mx = A().energieMax(id);
+      if (d.sc >= .15) al.push(['warn', `Scandale ${Math.round(d.sc * 100)} % possible (${name(id)})`]);
+      if (d.n && d.fin < mx * .25) al.push(['warn', `${name(id)} finit la semaine à ${Math.max(0, d.fin)}/${mx} d'énergie`]);
+      if (!d.n) al.push(['dim', `${name(id)} n'a rien de prévu : repos`]); });
+    const tn = a.actifs.filter(id => Object.keys(per[id].tenues).length).map(id => `<div class="al">${esc(name(id))} : ${Object.entries(per[id].tenues).map(([n, i]) => esc(i + ' ' + n)).join(', ')}</div>`).join('');
+    return `<aside class="ag-fj"><div class="ag-lbl">Bilan prévisionnel · semaine ${a.semaine}</div><h3 class="ag-h">Prêt à lancer ?</h3>
+      <div class="sec"><div class="ln"><span>Gains estimés</span><b style="color:var(--gold)">+${fmt(T.gains)}</b></div><div class="ln"><span>Formations</span><b>−${fmt(T.form)}</b></div><div class="ln"><span>Loyer de l'agence</span><b>−${fmt(loyer)}</b></div>
+        <div class="ln" style="border-top:1px solid var(--line);padding-top:4px"><span style="color:var(--ink)">Net attendu</span><b class="big ag-h ${net < 0 ? 'ag-bad' : 'ag-ok'}" style="color:inherit">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</b></div></div>
+      <div class="sec"><div class="ag-lbl">À vérifier</div>${al.map(([c, t]) => `<div class="al ${c === 'warn' ? 'ag-warn' : ''}">${c === 'warn' ? '⚠' : '·'} ${esc(t)}</div>`).join('')}<div class="al ag-ok">✔ Aucun chevauchement d'horaires</div><div class="al ag-ok">✔ Pause déjeuner respectée</div></div>
+      ${tn ? `<div class="sec"><div class="ag-lbl">Tenues portées</div>${tn}</div>` : ''}
+      <button class="ag-send" id="ag-go" style="margin-top:auto">Lancer la semaine</button><button class="ag-send ghost" id="ag-planning">← Retour au planning</button></aside>`;
   }
 
   // ─── ÉQUIPE / BILAN ────────────────────────────────────────────────────────
@@ -328,29 +453,36 @@ const CWAgenceUI = (() => {
   // ─── ACTIONS ───────────────────────────────────────────────────────────────
   function _bind(el) {
     const q = (s, f) => el.querySelectorAll(s).forEach(f);
-    el.querySelector('#ag-back')?.addEventListener('click', () => CWGameUI.showScreen('hub'));
-    q('[data-o]', n => n.addEventListener('click', e => { e.stopPropagation(); _offre = _offre === n.dataset.o ? null : n.dataset.o; _pm = null; render(); }));
-    el.querySelector('.ag-agenda')?.addEventListener('click', e => { if (e.target.closest('[data-o]')) return; if (_offre) { _offre = null; render(); } });
-    q('[data-tn]', n => n.addEventListener('click', () => { const o = A().ensure().offres.find(x => x.id === _offre);
+    const a0 = () => A().ensure();
+    el.querySelector('#ag-back')?.addEventListener('click', () => { _recap = false; CWGameUI.showScreen('hub'); });
+    q('[data-j]', n => n.addEventListener('click', () => { _jour = +n.dataset.j; _offre = null; render(); }));
+    q('.ag-o[data-o]', n => n.addEventListener('click', e => { e.stopPropagation(); const a = a0(); const id = n.dataset.o;
+      if (_recap) { const who = a.planning[id]; if (who) _pm = who; render(); return; }
+      if (_offre === id) { _offre = null; render(); return; }
+      _offre = id; const o = a.offres.find(x => x.id === id); _pm = a.planning[id] || _bestFor(o, a) || _pm || a.actifs[0]; render(); }));
+    el.querySelector('.ag-mid')?.addEventListener('click', e => { if (_recap || e.target.closest('[data-o],[data-pm],[data-j]')) return; if (_offre) { _offre = null; render(); } });
+    q('[data-tn]', n => n.addEventListener('click', () => { const o = a0().offres.find(x => x.id === _offre); if (!o) return;
       const r = A().choisirTenue(_pm, o.jour, n.dataset.tn, o.long ? o.jours : 1); if (r.error) _toast('Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
     q('[data-pm]', n => n.addEventListener('click', () => { _pm = n.dataset.pm; render(); }));
     el.querySelector('#ag-envoyer')?.addEventListener('click', () => {
       const r = A().assigner(_pm, _offre); if (r.error) { _toast(ERR[r.error] || 'Impossible.'); return; }
-      const nm = name(_pm); _toast(`${nm} est envoyée.`); _offre = null; _pm = null; render();
+      _toast(`${name(_pm)} est envoyée.`); _offre = null; render();
     });
-    el.querySelector('#ag-retirer')?.addEventListener('click', () => { A().retirer(_offre); _offre = null; _pm = null; render(); });
+    el.querySelector('#ag-retirer')?.addEventListener('click', () => { A().retirer(_offre); _offre = null; render(); });
     el.querySelector('#ag-auto')?.addEventListener('click', () => { const n = A().autoPlanifier(); _offre = null; _toast(`${n} activités planifiées`); render(); });
     el.querySelector('#ag-vider')?.addEventListener('click', () => { A().viderPlanning(); _offre = null; render(); });
     el.querySelector('#ag-equipe')?.addEventListener('click', () => { _equipe = true; render(); });
     el.querySelector('#ag-equipe-ok')?.addEventListener('click', () => { _equipe = false; render(); });
     q('[data-e]', n => n.addEventListener('click', () => _toggleEquipe(n.dataset.e)));
+    el.querySelector('#ag-recap')?.addEventListener('click', () => { _recap = true; _offre = null; if (_jour > 5) _jour = 0; render(); });
+    el.querySelector('#ag-planning')?.addEventListener('click', () => { _recap = false; render(); });
     el.querySelector('#ag-go')?.addEventListener('click', () => {
-      const a = A().ensure();
+      const a = a0();
       if (!Object.keys(a.planning).length && !confirm('Le planning est vide : toutes les mannequins se reposeront. Lancer quand même ?')) return;
-      _bilan = A().lancerSemaine(); _offre = null; _pm = null; render();
+      _bilan = A().lancerSemaine(); _offre = null; _recap = false; _jour = 0; render();
     });
     el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; render(); });
-    el.querySelector('#ag-last')?.addEventListener('click', () => { _bilan = A().ensure().derniersResultats; render(); });
+    el.querySelector('#ag-last')?.addEventListener('click', () => { _bilan = a0().derniersResultats; render(); });
   }
   function _toggleEquipe(id) {
     const a = A().ensure(); const i = a.actifs.indexOf(id);
