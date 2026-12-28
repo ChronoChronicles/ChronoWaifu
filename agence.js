@@ -66,7 +66,9 @@ const CWAgence = (() => {
     difficulte: { base: 50, parPrestige: 40 },
     seuilsRenommee: [0, 100, 300, 700, 1300, 2200, 3500, 5200, 7500, 10500],
     emplacementsBase: 2, emplacementsMax: 12,
-    loyerParNiveau: 200,
+    loyerParNiveau: 150,
+    gainMult: 0.25,                                        // échelle globale des gains en or (la réputation n'est pas touchée)
+    repMult: 0.8,                                          // échelle de la réputation gagnée
     primeMannequin: 0.20,
     scandale: { max: 0.35, audaceDiv: 600, maliceDiv: 900, fatigueMult: 1.5 },
     formationGain: 8,                                      // points de stat par formation
@@ -74,6 +76,139 @@ const CWAgence = (() => {
     lassitudeMax: 3, lassitudeMalus: { 0: 1, 1: 1, 2: 0.9, 3: 0.75 },
     departPieces: 1000,
   };
+
+
+  // ─── AGENCES RIVALES (permanentes) ─────────────────────────────────────────
+  const RIVALES_META = { etoile: { fam: 'photo', f: 1.15 }, prestige: { fam: 'video', f: 1.0 }, lumiere: { fam: 'digital', f: 0.8 }, zenith: { fam: 'spectacle', f: 0.95 }, aurore: { fam: null, f: 1.0 } };
+  const _archs = () => (typeof CWGameDatabase !== 'undefined' && CWGameDatabase.CASTING_RIVAL_ARCHETYPES) || [];
+  const RECOMPENSES = [{ or: 1200, rep: 120 }, { or: 500, rep: 60 }, { or: 0, rep: 30 }];
+  function _rivales() { const a = ensure(); return a.rivales; }
+  /** Classement des agences (rivales + joueur), par renommée décroissante. */
+  function classement() {
+    const a = ensure(); const L = _archs().map(r => ({ id: r.id, name: r.name, icon: r.icon, color: r.color, tagline: r.tagline, fam: (RIVALES_META[r.id] || {}).fam, renommee: Math.round((a.rivales[r.id] || {}).renommee || 0) }));
+    L.push({ id: 'joueur', name: 'Agence Lumière', icon: '🏢', color: '#E3C58F', tagline: 'Ton agence', renommee: Math.round(a.renommee), joueur: true });
+    return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
+  }
+  const rangJoueur = () => classement().find(x => x.joueur).rang;
+  const semainesAvantClassement = () => CONFIG.semainesParCasting - ((ensure().semaine - 1) % CONFIG.semainesParCasting);
+  function _avancerRivales(a, gainJoueur, rng) {
+    _archs().forEach(r => { const m = RIVALES_META[r.id] || { f: 1 }; const st = a.rivales[r.id]; const jitter = r.id === 'aurore' ? 0.4 + rng() * 1.2 : 0.7 + rng() * 0.6;
+      st.renommee += 6 + 0.006 * st.renommee * m.f + 0.7 * gainJoueur * m.f * jitter; });
+  }
+  /** Les rivales les plus fortes « piquent » quelques offres en début de semaine (récupérables contre de la réputation). */
+  function _voler(a, rng) {
+    const niv = niveauAgence(a.renommee); const max = Math.min(3, 1 + Math.floor(niv / 3)); let n = 0;
+    _archs().filter(r => (a.rivales[r.id] || {}).renommee > a.renommee * 0.6).sort(() => rng() - 0.5).forEach(r => {
+      if (n >= max || rng() > 0.5) return; const meta = RIVALES_META[r.id] || {};
+      const cand = a.offres.filter(o => !o.volee && o.kind === 'metier' && !o.long && !o.vip && (!meta.fam || (METIER_BY_ID[o.metier] || {}).famille === meta.fam)).sort((x, y) => (y.prestige || 1) - (x.prestige || 1));
+      if (!cand.length) return; const o = cand[Math.floor(rng() * Math.min(3, cand.length))]; o.volee = r.id; n++; });
+  }
+  const coutRecuperer = o => 4 + 3 * (o.prestige || 1);
+  function recupererOffre(id) {
+    const a = ensure(); const o = a.offres.find(x => x.id === id); if (!o || !o.volee) return { error: 'inconnu' };
+    const c = coutRecuperer(o); if ((P().reputation || 0) < c) return { error: 'reputation', cout: c };
+    P().reputation -= c; delete o.volee; CWGameState.modifyResources({}); return { ok: true, cout: c };
+  }
+  const rivaleNom = id => (_archs().find(r => r.id === id) || {}).name || 'Une rivale';
+  const rivaleIcon = id => (_archs().find(r => r.id === id) || {}).icon || '🏢';
+  function _scenDebauchage(id, rivId, rng) {
+    const inst = CWGameState.getPlayerChar(id); const nm = inst ? (inst.nickname || (CWGameState.getCharDef(inst.charId) || {}).name) : 'la mannequin'; const niv = niveauAgence(ensure().renommee); const k = 2;
+    const mk = (l, h, e) => ({ label: l, hint: h, eff: e }); const or = v => Math.round(v * 90 * k * (1 + 0.2 * niv) / 10) * 10;
+    return { id: 'debauchage', titre: `${rivaleNom(rivId)} la démarche`, texte: `${nm} semble moins motivée ces temps-ci. ${rivaleNom(rivId)} en profite pour lui proposer un contrat très avantageux.`,
+      choix: [ mk('Augmenter son cachet', 'Elle reste, mais ça coûte', { or: -or(2), humeur: 15 }),
+               mk('Lui offrir une vraie pause', 'Elle se ressource et se sent écoutée', { energie: 12, humeur: 10, indispo: 1 }),
+               mk('Lui parler franchement', 'Gratuit, mais le résultat dépend d\'elle', { humeur: Math.round((rng() * 2 - 0.6) * 12), rep: 0 }),
+               mk('La laisser partir un moment', 'Elle revient dans 3 semaines, plus sûre d\'elle', { indispo: 3, humeur: 25, rep: -3 }) ], profil: null };
+  }
+
+
+  // ─── BINÔMES : ENTENTES ET CONTRATS À DEUX ─────────────────────────────────
+  const ENTENTES = { synergie: { label: 'Complices', pct: 0.20, scand: 0.8 }, neutre: { label: 'Correctes', pct: 0.08, scand: 1 }, tension: { label: 'Tendues', pct: -0.10, scand: 1.5 } };
+  /** Entente entre deux mannequins : même passion, passion détestée par l'autre, tags en commun. */
+  function entente(idA, idB) {
+    const iA = CWGameState.getPlayerChar(idA), iB = CWGameState.getPlayerChar(idB); if (!iA || !iB) return { niveau: 'neutre', ...ENTENTES.neutre, pts: 0, raisons: [] };
+    const dA = _def(iA), dB = _def(iB); const kA = CC().of(dA), kB = CC().of(dB); let pts = 0; const raisons = [];
+    if (kA && kB) {
+      if (kA.aimee === kB.aimee) { pts += 2; raisons.push('Même passion : ' + (STATS.find(x => x.id === kA.aimee) || {}).name); }
+      if (kA.aimee === kB.detestee || kB.aimee === kA.detestee) { pts -= 3; raisons.push('Leurs goûts s\'opposent'); }
+    }
+    const shared = (dA.tags || []).filter(t => (dB.tags || []).includes(t)).length; if (shared) { pts += Math.min(2, shared); raisons.push(shared + ' tag' + (shared > 1 ? 's' : '') + ' en commun'); }
+    const niveau = pts >= 2 ? 'synergie' : pts <= -2 ? 'tension' : 'neutre';
+    return { niveau, ...ENTENTES[niveau], pts, raisons };
+  }
+  const _duoAutre = o => o && o.duoId ? ensure().offres.find(x => x.duoId === o.duoId && x.id !== o.id) : null;
+  /** Effet du contrat à deux sur une mannequin : partenaire absente = −30 %, sinon selon l'entente. */
+  function _duoFx(o, id) {
+    const a = ensure(); const o2 = _duoAutre(o); const w = o2 && a.planning[o2.id];
+    if (!w || w === id) return { gain: 0.7, scand: 1, seule: true };
+    const e = entente(id, w); return { gain: 1 + e.pct, scand: e.scand, ent: e, avec: w };
+  }
+  function _scenDuo(kind, idA, idB, rng) {
+    const nm = i => { const x = CWGameState.getPlayerChar(i); return x ? (x.nickname || (CWGameState.getCharDef(x.charId) || {}).name) : '?'; };
+    const niv = niveauAgence(ensure().renommee); const k = 2; const or = v => Math.round(v * 90 * k * (1 + 0.2 * niv) / 10) * 10; const mk = (l, h, e) => ({ label: l, hint: h, eff: e });
+    if (kind === 'dispute') return { id: 'dispute', titre: 'Dispute entre mannequins', texte: `${nm(idA)} et ${nm(idB)} se sont violemment disputées en coulisses. L'ambiance est électrique.`, profil: null,
+      choix: [ mk('Jouer les médiatrices', 'Ça te fatigue, elles se rapprochent', { energie: -6, humeur: 8, humeurAutre: 8 }),
+               mk('Donner raison à l\'une', 'L\'autre le vit très mal', { humeur: 12, humeurAutre: -14 }),
+               mk('Leur offrir un week-end à chacune', 'Cher, mais la tension retombe', { or: -or(0.9), humeur: 6, humeurAutre: 6 }) ] };
+    return { id: 'complices', titre: 'Une belle complicité', texte: `${nm(idA)} et ${nm(idB)} s'entendent à merveille : tout le monde le remarque.`, profil: null,
+      choix: [ mk('Organiser une soirée entre amies', 'Moral au plus haut', { or: -or(0.6), humeur: 10, humeurAutre: 10 }),
+               mk('Leur proposer un shooting duo improvisé', 'Ça rapporte', { or: or(1.6), energie: -6 }),
+               mk('Les mettre en avant dans la presse', 'L\'agence rayonne', { rep: 3 }) ] };
+  }
+
+
+  // ─── SAISONS ET TEMPS FORTS ────────────────────────────────────────────────
+  // Cycle de 8 mois de 4 semaines : annonce (semaine 1), temps fort actif (semaines 2 et 3), semaine calme (4).
+  const SAISONS = [
+    { id: 'fashion',  name: 'Fashion Week',        icon: '👗', desc: 'Photo et défilés : gains +25 %, scandales +20 %', gain: m => (m.famille === 'photo' || m.id === 'defile') ? 0.25 : 0, scand: m => (m.famille === 'photo' || m.id === 'defile') ? 1.2 : 1, aff: m => m.famille === 'photo' || m.id === 'defile' },
+    { id: 'maillots', name: 'Saison des maillots', icon: '🏖️', desc: 'Maillot, pin-up et shooting : gains +30 %', gain: m => ['maillot', 'pinup', 'shooting'].includes(m.id) ? 0.30 : 0, aff: m => ['maillot', 'pinup', 'shooting'].includes(m.id) },
+    { id: 'festival', name: 'Festival du film',    icon: '🎬', desc: 'Vidéo : gains +25 %, prestige des offres vidéo +1', gain: m => m.famille === 'video' ? 0.25 : 0, aff: m => m.famille === 'video', prestige: 1 },
+    { id: 'fetes',    name: 'Fêtes de fin d\'année', icon: '🎄', desc: 'Spectacle +30 %, déjeuners d\'affaires +50 %', gain: m => m.famille === 'spectacle' ? 0.30 : m.repas ? 0.50 : 0, aff: m => m.famille === 'spectacle' || m.repas },
+    { id: 'buzz',     name: 'Buzz digital',        icon: '📱', desc: 'Digital : gains +35 %, scandales ×1,5', gain: m => m.famille === 'digital' ? 0.35 : 0, scand: m => m.famille === 'digital' ? 1.5 : 1, aff: m => m.famille === 'digital' },
+    { id: 'gala',     name: 'Gala de charité',     icon: '💎', desc: 'Réputation gagnée +50 %, gains −10 %', gain: m => -0.10, rep: 1.5, aff: m => true },
+    { id: 'rentree',  name: 'Rentrée de la mode',  icon: '🍂', desc: 'Formations −30 % de coût et +25 % de points, photo +10 %', gain: m => m.famille === 'photo' ? 0.10 : 0, formation: true, aff: m => m.famille === 'photo' },
+    { id: 'valentin', name: 'Saint-Valentin',      icon: '💘', desc: 'Romance (court-métrage, parfum, interview) : gains +30 %', gain: m => ['court', 'parfum', 'interview'].includes(m.id) ? 0.30 : 0, aff: m => ['court', 'parfum', 'interview'].includes(m.id) }
+  ];
+  /** État du calendrier pour une semaine : { evt, etat: 'actif'|'annonce'|null, restantes }. */
+  function saison(semaine = ensure().semaine) {
+    const mois = Math.floor((semaine - 1) / 4); const w = (semaine - 1) % 4; const evt = SAISONS[mois % SAISONS.length];
+    if (w === 1 || w === 2) return { evt, etat: 'actif', restantes: 3 - w, semaine };
+    if (w === 0) return { evt, etat: 'annonce', restantes: 1, semaine };
+    return { evt: SAISONS[(mois + 1) % SAISONS.length], etat: null, restantes: 5 - w, semaine };
+  }
+  const _saisonActive = semaine => { const s = saison(semaine); return s.etat === 'actif' ? s.evt : null; };
+  const saisonGainPct = (m, semaine) => { const e = _saisonActive(semaine); return e && e.gain ? e.gain(m) : 0; };
+  const saisonScandMult = (m, semaine) => { const e = _saisonActive(semaine); return e && e.scand ? e.scand(m) : 1; };
+  function calendrier() { const cur = saison(); const base = Math.floor((ensure().semaine - 1) / 4);
+    return SAISONS.map((e, i) => { const ahead = ((i - base) % SAISONS.length + SAISONS.length) % SAISONS.length; const first = (base + ahead) * 4 + 2; return { ...e, courant: cur.evt === e && cur.etat === 'actif', annonce: cur.evt === e && cur.etat === 'annonce', semaineDebut: first, dans: Math.max(0, first - ensure().semaine) }; }); }
+
+  // ─── LOCAUX DE L'AGENCE (investissements) ─────────────────────────────────
+  const LOCAUX = {
+    studio:    { name: 'Studio photo',            icon: '📸', cout: [1500, 4500, 12000], niveau: [2, 4, 6],
+                 desc: n => n ? `Gains des métiers photo +${5 * n} %` : 'Aucun bonus' },
+    formation: { name: 'Salle de formation',      icon: '🎓', cout: [1200, 3600, 9000],  niveau: [2, 4, 6],
+                 desc: n => n ? `Formations : +${25 * n} % de points ; −${10 * n} % de coût (offres de la semaine suivante)` : 'Aucun bonus' },
+    juridique: { name: 'Juridique & communication', icon: '⚖️', cout: [2000, 6000, 15000], niveau: [3, 5, 7],
+                 desc: n => n ? `Scandales −${[0, 10, 20, 30][n]} % de probabilité` + (n >= 2 ? ' ; choix « avocat » offert' : '') + (n >= 3 ? ' ; pertes d\'argent −25 %' : '') : 'Aucun bonus' },
+    detente:   { name: 'Espace détente',          icon: '🛋️', cout: [1000, 3000, 8000],  niveau: [2, 4, 6],
+                 desc: n => n ? `+${2 * n} énergie chaque soir ; +${3 * n} humeur chaque semaine` : 'Aucun bonus' }
+  };
+  const LOCAL_MAX = 3, CHARGES_PAR_NIVEAU = 40;
+  const lvl = id => { const a = P().agence; return (a && a.locaux && a.locaux[id]) || 0; };
+  function locauxInfo() {
+    const a = ensure(); const niv = niveauAgence(a.renommee); const gold = P().currency.gold || 0;
+    return Object.keys(LOCAUX).map(id => { const d = LOCAUX[id]; const n = a.locaux[id] || 0; const max = n >= LOCAL_MAX;
+      return { id, name: d.name, icon: d.icon, niveau: n, max: LOCAL_MAX, actuel: d.desc(n), suivant: max ? null : d.desc(n + 1),
+               cout: max ? null : d.cout[n], niveauRequis: max ? null : d.niveau[n], assezNiveau: max || niv >= d.niveau[n], assezOr: max || gold >= d.cout[n] }; });
+  }
+  function ameliorerLocal(id) {
+    const a = ensure(); const d = LOCAUX[id]; if (!d) return { error: 'inconnu' }; const n = a.locaux[id] || 0;
+    if (n >= LOCAL_MAX) return { error: 'max' };
+    if (niveauAgence(a.renommee) < d.niveau[n]) return { error: 'niveau', requis: d.niveau[n] };
+    if ((P().currency.gold || 0) < d.cout[n]) return { error: 'or' };
+    CWGameState.modifyResources({ gold: -d.cout[n] }); a.locaux[id] = n + 1; return { ok: true, niveau: n + 1 };
+  }
+  const _charges = () => { const a = P().agence; return a && a.locaux ? CHARGES_PAR_NIVEAU * Object.values(a.locaux).reduce((x, y) => x + y, 0) : 0; };
 
   // ─── OUTILS ────────────────────────────────────────────────────────────────
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -107,6 +242,10 @@ const CWAgence = (() => {
     }
     a.actifs.forEach(id => { if (!a.mannequins[id]) a.mannequins[id] = freshMannequin(id); });
     if (!a.tenuesJour) a.tenuesJour = {};
+    if (!a.clients) a.clients = {};
+    if (!a.rivales) { a.rivales = {}; a.rang = 0; }
+    _archs().forEach((r, i) => { if (!a.rivales[r.id]) a.rivales[r.id] = { renommee: 25 + i * 14 + hashStr(r.id) % 20 }; });
+    if (!a.locaux) a.locaux = { studio: 0, formation: 0, juridique: 0, detente: 0 };
     if (!a.offres || !a.offres.length || a.version < 2 || a.offres.some(o => o.debut == null)) { a.version = 2; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine); }
     return a;
   }
@@ -131,6 +270,7 @@ const CWAgence = (() => {
     const out = CC().stats(def.rarity, k ? k.id : null, def.caractere2, _tagObjs(def), Math.min(inst.level || 1, R.cap));
     const mq = P().agence && P().agence.mannequins && P().agence.mannequins[instanceId];
     if (mq && mq.formation) STAT_IDS.forEach(s => { out[s] += mq.formation[s] || 0; });
+    if (mq && mq.mods) { const sem = P().agence.semaine; mq.mods = mq.mods.filter(m => m.jusqua > sem); mq.mods.forEach(m => { if (out[m.stat] != null) out[m.stat] = Math.max(0, out[m.stat] + m.val); }); }
     const sb = opts.tenue && opts.tenue.statBonus;
     if (sb && out[sb.stat] != null) out[sb.stat] = Math.round(out[sb.stat] * (1 + sb.pct / 100));
     return out;
@@ -222,8 +362,51 @@ const CWAgence = (() => {
   }
 
   // ─── OFFRES DE LA SEMAINE ──────────────────────────────────────────────────
-  const CLIENTS = ['Maison Valmont', 'Studio Éclat', 'Revue Lumière', 'Atelier Perle', 'Galerie Nocturne', 'Agence Mirage',
-                   'Parfums Opale', 'Magazine Orchidée', 'Café Concert Rivoli', 'Maison Aurore', 'Label Soie', 'Club Velours'];
+  // Clients récurrents : fidélité 0–100 (niveaux 0–4), goûts découverts au fil de la relation
+  const CLIENTS_DEF = [
+    { id: 'valmont',  name: 'Maison Valmont',      icon: '🏛️', fam: 'photo',     tenue: 'business', aime: 'charme',     min: 1 },
+    { id: 'eclat',    name: 'Studio Éclat',        icon: '📷', fam: 'photo',     tenue: 'maillot',  aime: 'candeur',    min: 1 },
+    { id: 'lumiere',  name: 'Revue Lumière',       icon: '📰', fam: 'photo',     tenue: 'soiree',   aime: 'sensualite', min: 1 },
+    { id: 'perle',    name: 'Atelier Perle',       icon: '💎', fam: 'digital',   tenue: 'business', aime: 'malice',     min: 1 },
+    { id: 'rivoli',   name: 'Café Concert Rivoli', icon: '🎷', fam: 'spectacle', tenue: 'soiree',   aime: 'endurance',  min: 1 },
+    { id: 'nocturne', name: 'Galerie Nocturne',    icon: '🌙', fam: 'video',     tenue: 'soiree',   aime: 'audace',     min: 2 },
+    { id: 'mirage',   name: 'Agence Mirage',       icon: '🪞', fam: 'video',     tenue: 'fantasy',  aime: 'charme',     min: 2 },
+    { id: 'opale',    name: 'Parfums Opale',       icon: '🧴', fam: 'video',     tenue: 'business', aime: 'candeur',    min: 2 },
+    { id: 'soie',     name: 'Label Soie',          icon: '🎵', fam: 'digital',   tenue: 'sport',    aime: 'endurance',  min: 2 },
+    { id: 'orchidee', name: 'Magazine Orchidée',   icon: '🌺', fam: 'photo',     tenue: 'lingerie', aime: 'sensualite', min: 3 },
+    { id: 'aurore',   name: 'Maison Aurore',       icon: '🌅', fam: 'spectacle', tenue: 'fantasy',  aime: 'audace',     min: 3 },
+    { id: 'velours',  name: 'Club Velours',        icon: '🎭', fam: 'spectacle', tenue: 'lingerie', aime: 'sensualite', min: 4 }
+  ];
+  const CLIENT_BY_NAME = {}; CLIENTS_DEF.forEach(c => { CLIENT_BY_NAME[c.name] = c; });
+  const CLIENT_SEUILS = [0, 10, 30, 60, 90], CLIENT_NIVEAUX = ['Inconnu', 'Connaissance', 'Habitué', 'Partenaire', 'Légende'];
+  const clientNiveau = fid => { let n = 0; CLIENT_SEUILS.forEach((x, i) => { if (fid >= x) n = i; }); return n; };
+  const clientTag = c => { const t = S().tags || []; return t.length ? t[hashStr(c.id) % t.length].id : null; };
+  function _cst(id) { const a = ensure(); return a.clients[id] || (a.clients[id] = { fid: 0, boude: 0 }); }
+  const clientGainPct = o => { const c = o && CLIENT_BY_NAME[o.client]; const n = c ? clientNiveau(_cst(c.id).fid) : 0; return 0.03 * n + (o && o.vip ? 0.25 : 0); };
+  function clientsInfo() {
+    const a = ensure(); const tags = S().tags || [];
+    return CLIENTS_DEF.map(c => { const st = _cst(c.id); const n = clientNiveau(st.fid); const tg = clientTag(c);
+      return { id: c.id, name: c.name, icon: c.icon, fam: c.fam, min: c.min, dispo: niveauAgence(a.renommee) >= c.min, fid: st.fid, niveau: n, label: CLIENT_NIVEAUX[n], boude: st.boude > a.semaine ? st.boude : 0,
+        prochain: n < 4 ? CLIENT_SEUILS[n + 1] : null, seuil: CLIENT_SEUILS[n], bonus: Math.round(clientGainPct({ client: c.name }) * 100),
+        gouts: { tag: n >= 1 ? ((tags.find(t => t.id === tg) || {}).name || null) : undefined, tenue: n >= 2 ? c.tenue : undefined, caractere: n >= 3 ? c.aime : undefined },
+        vip: a.offres.some(o => o.vip && o.client === c.name) }; });
+  }
+  /** Évolution de la fidélité après une prestation ; retourne { delta, niveau, monte }. */
+  function _fideliser(o, ligne, defM, tn, grav) {
+    const c = CLIENT_BY_NAME[o.client]; if (!c) return null; const st = _cst(c.id); const avant = clientNiveau(st.fid);
+    let d = { superbe: 8, reussi: 4, correct: 2, echec: -4 }[ligne.resultat] || 0;
+    const kar = CC().of(defM); const tg = clientTag(c);
+    if (ligne.resultat !== 'echec') { if (tg && (defM.tags || []).includes(tg)) d += 2; if (tn && tn.id === c.tenue) d += 2; if (kar && kar.aimee === c.aime) d += 2; }
+    if (grav === 'moyen') d -= 4; if (grav === 'majeur') { d -= 10; st.boude = ensure().semaine + 3; }
+    st.fid = clamp(st.fid + d, 0, 100); const apres = clientNiveau(st.fid);
+    return { delta: d, niveau: apres, monte: apres > avant, id: c.id };
+  }
+  function _clientPour(metier, r, niv, a, allowAny) {
+    const dispo = CLIENTS_DEF.filter(c => c.min <= niv && !((a.clients && a.clients[c.id] || {}).boude > a.semaine));
+    const pool = dispo.length ? dispo : CLIENTS_DEF.slice(0, 3);
+    const w = pool.map(c => (c.fam === (metier && metier.famille) ? 3 : allowAny ? 1 : 0.4) * (1 + 0.4 * clientNiveau(((a.clients || {})[c.id] || {}).fid || 0)));
+    let t = r() * w.reduce((x, y) => x + y, 0); for (let i = 0; i < pool.length; i++) { t -= w[i]; if (t <= 0) return pool[i]; } return pool[pool.length - 1];
+  }
   function metiersOuverts(renommee = ensure().renommee) {
     const niv = niveauAgence(renommee);
     return METIERS.filter(m => m.rep <= niv && !m.longTerme);
@@ -251,18 +434,25 @@ const CWAgence = (() => {
     const ouverts = metiersOuverts(a.renommee); const niv = niveauAgence(a.renommee); const offres = []; let k = 0;
     const durees = niv < 2 ? [1, 2, 2] : niv < 4 ? [1, 2, 2, 3] : [1, 2, 3, 3, 2];
     const pick = arr => arr[Math.floor(r() * arr.length)];
+    let nbDuo = 0;
     for (let jour = 0; jour < CONFIG.jours; jour++) {
+      if (niv >= 2 && nbDuo < 2 && r() < 0.3) {                                  // contrat à deux : deux places simultanées
+        const m = pick(ouverts.filter(x => !x.repas)); const duree = pick([2, 3]); const poss = _debuts(duree); const debut = pick(poss); const prestige = clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5);
+        const cl = _clientPour(m, r, niv, a).name; const did = `d${semaine}_${nbDuo}`;
+        [1, 2].forEach(role => { const o = { id: `o${semaine}_${k++}`, jour, debut, duree, kind: 'metier', metier: m.id, prestige, client: cl, duo: true, duoId: did, duoRole: role }; if (role === 1) _tagsOffre(o, r, pick); offres.push(o); });
+        { const o1 = offres[offres.length - 2], o2 = offres[offres.length - 1]; if (o1.tagsVoulus) o2.tagsVoulus = o1.tagsVoulus.slice(); if (o1.tagTabou) o2.tagTabou = o1.tagTabou; }
+        nbDuo++; }
       const nb = clamp(1 + niv + Math.floor(r() * 2), 2, 9);
       for (let i = 0; i < nb; i++) {
         const t = r(); const id = `o${semaine}_${k++}`;
         if (niv >= 2 && t < 0.12) {                                              // repas d'affaires (pause déjeuner)
           const debut = r() < 0.5 ? 12 : 13; const duree = debut === 12 ? 1 + (r() < 0.5 ? 1 : 0) : 1;
-          offres.push({ id, jour, debut, duree, kind: 'metier', metier: 'repas', prestige: 1 + Math.floor(r() * Math.min(3, niv)), client: pick(CLIENTS) }); continue;
+          offres.push({ id, jour, debut, duree, kind: 'metier', metier: 'repas', prestige: 1 + Math.floor(r() * Math.min(3, niv)), client: _clientPour(METIER_BY_ID.repas || { famille: 'digital' }, r, niv, a, true).name }); continue;
         }
-        if (t < 0.22) { const duree = 2; const db = _libre(offres, jour, duree, niv, pick); if (db < 0) continue; offres.push({ id, jour, debut: db, duree, kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: 100 + Math.floor(r() * 5) * 100 }); continue; }
+        if (t < 0.22) { const duree = 2; const db = _libre(offres, jour, duree, niv, pick); if (db < 0) continue; offres.push({ id, jour, debut: db, duree, kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: Math.round((100 + Math.floor(r() * 5) * 100) * (1 - 0.10 * lvl('formation') - ((_saisonActive(semaine) || {}).formation ? 0.30 : 0)) / 10) * 10 }); continue; }
         const m = pick(ouverts); const duree = pick(durees); const prestige = clamp(1 + Math.floor(r() * (1 + niv / 2)), 1, 5);
         const db2 = _libre(offres, jour, duree, niv, pick); if (db2 < 0) continue;
-        const o = { id, jour, debut: db2, duree, kind: 'metier', metier: m.id, prestige, client: pick(CLIENTS) };
+        const o = { id, jour, debut: db2, duree, kind: 'metier', metier: m.id, prestige, client: _clientPour(m, r, niv, a).name };
         _tagsOffre(o, r, pick);
         if (r() < 0.3) o.reqStat = { stat: m.stats[0], min: Math.round((CONFIG.difficulte.base + CONFIG.difficulte.parPrestige * prestige) * 0.6) };
         offres.push(o);
@@ -273,10 +463,20 @@ const CWAgence = (() => {
       for (let i = 0; i < nbLong; i++) {
         const m = pick(ouverts.filter(x => x.famille !== 'digital') .concat(ouverts)); const jours = 2 + Math.floor(r() * 2);
         const lo = { id: `o${semaine}_${k++}`, jour: Math.floor(r() * (CONFIG.jours - jours + 1)), debut: 10, duree: jours * 4, jours, long: true, kind: 'metier', metier: m.id,
-          prestige: clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5), client: pick(CLIENTS) };
+          prestige: clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5), client: _clientPour(m, r, niv, a).name };
         _tagsOffre(lo, r, pick); offres.push(lo);
       }
     }
+    // Temps fort : jusqu'à 2 offres concernées passent « événementielles » (prestige +1, gain majoré à l'estimation via la saison)
+    { const ev = _saisonActive(semaine); if (ev) { let n = 0; offres.filter(o => o.kind === 'metier' && !o.long && ev.aff(METIER_BY_ID[o.metier] || {})).slice(0, 6).forEach(o => { if (n < 2) { o.evt = ev.id; o.prestige = clamp((o.prestige || 1) + 1, 1, 5); n++; } });
+        if (ev.prestige) offres.forEach(o => { if (o.kind === 'metier' && !o.evt && ev.aff(METIER_BY_ID[o.metier] || {})) o.prestige = clamp((o.prestige || 1) + ev.prestige, 1, 5); }); } }
+    // Offres VIP : un client Partenaire (niveau 3) ou Légende (4) propose une prestation exclusive mieux payée
+    const ac = S().player.agence && S().player.agence.clients || {};
+    CLIENTS_DEF.filter(c => clientNiveau((ac[c.id] || {}).fid || 0) >= 3 && c.min <= niv && !((ac[c.id] || {}).boude > a.semaine)).forEach(c => {
+      const ms = ouverts.filter(x => x.famille === c.fam); const m = ms.length ? pick(ms) : pick(ouverts); const jour = Math.floor(r() * CONFIG.jours); const duree = pick([2, 3]);
+      const db = _libre(offres, jour, duree, niv, pick); if (db < 0) return;
+      const o = { id: `o${semaine}_v${c.id}`, jour, debut: db, duree, kind: 'metier', metier: m.id, prestige: clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5), client: c.name, vip: true };
+      _tagsOffre(o, r, pick); offres.push(o); });
     return offres;
   }
   /** Environ 1 activité sur 3 recherche 1 ou 2 tags, 1 sur 5 en refuse un (tag tabou). */
@@ -301,7 +501,7 @@ const CWAgence = (() => {
    * ctx : { st, mq (état mannequin), passifs, metier, prestige, affinite, bonusEquip }
    */
   function estimer(ctx) {
-    const { st, mq, metier, prestige = 1, passifs: ps = {}, affinite = 0, bonusEquip = 0, bonusMini = 0, tagPct = 0, tenueGain = 0 } = ctx;
+    const { st, mq, metier, prestige = 1, passifs: ps = {}, affinite = 0, bonusEquip = 0, bonusMini = 0, tagPct = 0, tenueGain = 0, clientGain = 0, saisonGain = 0, saisonScand = 1 } = ctx;
     const w = n => ps[n] || 0;
     const fEnergie = mq.energie < CONFIG.seuilFatigue ? 0.75 : 1;
     const fHumeur = 0.8 + 0.3 * (mq.humeur / 100);
@@ -315,15 +515,17 @@ const CWAgence = (() => {
     if (prestige >= 4) gain *= 1 + 0.10 * w('prestige');
     if (metier.risque === 'eleve') gain *= 1 + 0.10 * w('frisson');
     gain *= 1 + 0.08 * w('coup');
-    gain *= (1 + tagPct) * (1 + tenueGain);
+    gain *= (1 + tagPct) * (1 + tenueGain) * (1 + clientGain) * (1 + saisonGain);
+    if (metier.famille === 'photo') gain *= 1 + 0.05 * lvl('studio');
     gain *= CONFIG.lassitudeMalus[mq.lassitude || 0] || 1;
     if (mq.energie < CONFIG.seuilFatigue) gain *= 0.75;
     if (resultat === 'echec') gain = metier.gain * 0.2;
     if (resultat === 'superbe') gain *= 1.25;
+    gain *= CONFIG.gainMult;
     let pS = RISQUES[metier.risque] * (1 + (st.audace || 0) / CONFIG.scandale.audaceDiv) * (1 - (st.malice || 0) / CONFIG.scandale.maliceDiv);
-    pS *= (1 - 0.20 * w('imagesage')) * (1 + 0.15 * w('coup'));
+    pS *= (1 - 0.20 * w('imagesage')) * (1 + 0.15 * w('coup')) * (1 - [0, 0.10, 0.20, 0.30][lvl('juridique')]);
     if (mq.energie < CONFIG.seuilFatigue) pS *= CONFIG.scandale.fatigueMult;
-    pS = clamp(pS, 0, CONFIG.scandale.max);
+    pS = clamp(pS * saisonScand, 0, CONFIG.scandale.max);
     return { score: s, resultat, gain: Math.round(gain), scandale: pS };
   }
 
@@ -346,6 +548,7 @@ const CWAgence = (() => {
   /** Retourne null si l'envoi est possible, sinon un code d'erreur. */
   function peutAssigner(instanceId, o) {
     const a = ensure(); if (!o) return 'offre';
+    if (o.volee) return 'volee';
     if (!a.actifs.includes(instanceId)) return 'inactive';
     if (a.mannequins[instanceId].indispoJusqua > a.semaine) return 'indisponible';
     if (a.planning[o.id] && a.planning[o.id] !== instanceId) return 'prise';
@@ -384,11 +587,12 @@ const CWAgence = (() => {
     const m = METIER_BY_ID[o.metier]; const ps = passifs(instanceId); const tg = tagGain(def, o);
     const tenueGain = t && _vise(t.eff, o) ? (t.eff.gainPct || 0) / 100 : 0;
     const aff = (CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
-    const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), tagPct: tg.pct, tenueGain });
+    const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
     const f = _facteurGain(o); const cout = _coutEnergie(o, m) * (1 - 0.10 * (ps.distance || 0));
-    const sc = clamp(1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2)), 0, 0.6);
-    return { gain: Math.round(e.gain * f), scandale: sc, resultat: e.resultat, score: e.score, energie: Math.round(cout), energieApres: Math.round(mq.energie - cout), st, metier: m,
-      tenue: t ? t.def : null, tenueGain, tagPct: tg.pct, tagDetail: tg.detail };
+    const dfx = o.duo ? _duoFx(o, instanceId) : null;
+    const sc = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
+    return { duo: dfx, gain: Math.round(e.gain * f * (dfx ? dfx.gain : 1)), scandale: sc, resultat: e.resultat, score: e.score, energie: Math.round(cout), energieApres: Math.round(mq.energie - cout), st, metier: m,
+      tenue: t ? t.def : null, tenueGain, tagPct: tg.pct, tagDetail: tg.detail, clientPct: clientGainPct(o), saisonPct: saisonGainPct(m, a.semaine), saison: _saisonActive(a.semaine) };
   }
 
   /** Planification automatique simple : meilleur gain estimé, en respectant toutes les règles. */
@@ -403,6 +607,183 @@ const CWAgence = (() => {
     return Object.keys(a.planning).length;
   }
 
+
+  // ─── SCANDALES À CHOIX ─────────────────────────────────────────────────────
+  // Coefficients d'un choix : or (×90×gravité×niveau), rep (×gravité), en (énergie ×6×gravité), hu (humeur ×5×gravité), st {stat, sens} (±5×gravité, 2 semaines), ind (semaines d'indisponibilité)
+  const SCEN = [
+    { id: 'fuite', fam: ['photo', 'digital'], titre: 'Photos qui fuitent', texte: n => `Des clichés de ${n} circulent sur les réseaux avant leur publication officielle. La presse people s'empare de l'affaire.`,
+      choix: [ { l: 'Racheter les droits et faire retirer', h: 'Discret mais coûteux', or: -2, hu: 0.6 },
+               { l: 'Laisser buzzer', h: 'Mauvais pour son moral, bon pour la notoriété', rep: 1.5, hu: -1.2, st: ['candeur', -1] },
+               { l: 'Porter plainte', h: 'Long et fatigant, mais ça rassure', or: -0.8, en: -1, rep: 0.6 } ] },
+    { id: 'client', fam: ['photo', 'video', 'spectacle', 'digital'], titre: 'Client mécontent', texte: n => `Le client reproche à ${n} un comportement « peu professionnel » et menace de ternir la réputation de l'agence.`,
+      choix: [ { l: 'Présenter des excuses publiques', h: 'Elle encaisse, l\'agence garde la face', hu: -0.8, rep: 0.4 },
+               { l: 'Offrir un geste commercial', h: 'Ça coûte, mais ça calme tout le monde', or: -1.5 },
+               { l: 'Défendre sa mannequin', h: 'Fierté de l\'équipe, mais bras de fer', hu: 1, rep: -0.8, or: -0.5 } ] },
+    { id: 'rumeur', fam: ['video', 'photo'], titre: 'Rumeur sur le plateau', texte: n => `Une rumeur de liaison avec un membre de l'équipe de tournage poursuit ${n}. Tout le monde en parle.`,
+      choix: [ { l: 'Démentir fermement', h: 'Ça la fatigue de se justifier', en: -1, rep: 0.5 },
+               { l: 'Entretenir le mystère', h: 'Le mystère fait vendre', rep: 1.2, hu: -0.5, st: ['malice', 1] },
+               { l: 'La mettre au repos', h: 'Elle disparaît un moment des radars', ind: 1, hu: 1.2 } ] },
+    { id: 'soiree', fam: ['spectacle'], titre: 'Soirée qui dérape', texte: n => `Après le show, ${n} est photographiée dans un état un peu trop festif. Les vidéos tournent déjà.`,
+      choix: [ { l: 'La rattraper et la ramener', h: 'Nuit blanche pour toi, elle est soulagée', en: -1, hu: 1 },
+               { l: 'Assumer l\'image fêtarde', h: 'Les fans adorent', rep: 1.4, st: ['audace', 1], en: -0.6 },
+               { l: 'Étouffer avec un chèque', h: 'La facture est salée', or: -2.2, hu: 0.4 } ] },
+    { id: 'polemique', fam: ['digital', 'spectacle'], titre: 'Propos polémiques', texte: n => `En direct, ${n} lâche une phrase qui fait polémique. Les réseaux s'enflamment en quelques minutes.`,
+      choix: [ { l: 'Publier un communiqué d\'excuses', h: 'Sobre et efficace', hu: -0.5, rep: 0.3 },
+               { l: 'Surfer sur la polémique', h: 'Audace récompensée, ou pas', rep: 1.6, hu: -1, st: ['malice', -1] },
+               { l: 'Couper les réseaux une semaine', h: 'Elle souffle, mais disparaît des écrans', ind: 1, or: -0.6, hu: 1 } ] },
+    { id: 'rival', fam: ['photo', 'video', 'spectacle', 'digital'], titre: 'Sabotage d\'une agence rivale', texte: n => `Une agence concurrente fait circuler une histoire gênante sur ${n} pour la discréditer.`,
+      choix: [ { l: 'Contre-attaquer dans la presse', h: 'Ça fait du bruit, dans les deux sens', rep: 1, or: -1 },
+               { l: 'Ignorer', h: 'Elle le vit mal', hu: -1.2, rep: -0.5 },
+               { l: 'Payer un enquêteur', h: 'Coûteux, mais tu apprends tout', or: -1.6, st: ['malice', 1], hu: 0.5 } ] },
+    { id: 'fan', fam: ['photo', 'spectacle', 'digital'], titre: 'Fan envahissant', texte: n => `Un admirateur obsessionnel suit ${n} après son travail et publie tous ses déplacements.`,
+      choix: [ { l: 'Engager un garde du corps', h: 'Elle se sent protégée', or: -1.3, hu: 0.7 },
+               { l: 'Lui répondre en direct', h: 'Le public adore, elle un peu moins', rep: 0.9, hu: -0.8, en: -0.5 },
+               { l: 'Faire bloquer le compte et porter plainte', h: 'Long, mais ça calme tout', or: -0.5, en: -0.8, hu: 0.4 } ] },
+    { id: 'clause', fam: ['video', 'photo', 'digital'], titre: 'Clause litigieuse', texte: n => `Le contrat de ${n} contenait une clause que personne n'avait lue. Le producteur menace de la faire jouer.`,
+      choix: [ { l: 'Renégocier avec un avocat', h: 'Cher, mais propre', or: -1.2, rep: 0.3 },
+               { l: 'Tout assumer', h: 'Elle se plie aux exigences', en: -1.4, or: 0.6, hu: -0.6 },
+               { l: 'Annuler la suite du contrat', h: 'Tu perds la face, elle respire', rep: -0.9, hu: 1.2 } ] },
+    { id: 'accident', fam: ['spectacle', 'video'], titre: 'Petit accident de plateau', texte: n => `${n} chute pendant une prise. Rien de grave, mais elle boite.`,
+      choix: [ { l: 'La faire soigner et la mettre au repos', h: 'Elle sera absente quelque temps', ind: 1, hu: 0.9 },
+               { l: 'Finir la journée quand même', h: 'Elle serre les dents', en: -1.6, rep: 0.5, hu: -0.5 },
+               { l: 'Faire jouer l\'assurance', h: 'Paperasse et frais', or: -1.1, en: 0.5 } ] },
+    { id: 'chantage', fam: ['photo', 'digital', 'video'], titre: 'Tentative de chantage', texte: n => `Un inconnu menace de publier des images privées de ${n} si l'agence ne paie pas.`,
+      choix: [ { l: 'Payer pour avoir la paix', h: 'Cher, et rien ne garantit la suite', or: -2.4, hu: 0.5 },
+               { l: 'Refuser et laisser faire', h: 'Dur à vivre, mais tu ne cèdes pas', rep: -1, hu: -1.2 },
+               { l: 'Mener ta propre contre-enquête', h: 'Fatigant, mais tu en sors plus rusée', or: -1, en: -0.8, st: ['malice', 1] } ] },
+    { id: 'ex', fam: ['photo', 'video', 'spectacle', 'digital'], titre: 'Un ex bavard', texte: n => `L'ex de ${n} raconte tout dans un podcast. Les détails circulent déjà.`,
+      choix: [ { l: 'Démentir point par point', h: 'Ça la fatigue, ça rassure le public', en: -0.9, rep: 0.4 },
+               { l: 'Laisser dire', h: 'Le mystère entretient le feu', rep: 1.1, hu: -0.9 },
+               { l: 'Négocier son silence', h: 'Il a un prix', or: -1.7, hu: 0.5 } ] },
+    { id: 'critique', fam: ['video', 'spectacle'], titre: 'Critique assassine', texte: n => `Un influent critique éreinte la prestation de ${n} dans sa chronique.`,
+      choix: [ { l: 'Répondre sur le même ton', h: 'Ça fait réagir, elle se défoule', rep: 1, hu: -0.6 },
+               { l: 'Lancer une tournée de promo', h: 'Épuisant, mais payant', en: -1.1, rep: 1.3 },
+               { l: 'Ignorer', h: 'Elle encaisse en silence', hu: -0.6, rep: -0.3 } ] },
+    { id: 'sponsor', fam: ['photo', 'digital', 'video'], titre: 'Sponsor frileux', texte: n => `Un sponsor hésite à continuer avec ${n} après la dernière polémique.`,
+      choix: [ { l: 'Rembourser une partie', h: 'Tu gardes le partenaire', or: -1.4, rep: 0.3 },
+               { l: 'Contre-proposer une exclusivité', h: 'Elle devra se donner à fond', en: -0.8, rep: 0.6, or: 0.5 },
+               { l: 'Changer d\'image', h: 'Elle se réinvente, avec un petit creux', st: ['charme', -1], rep: 0.9, hu: 0.5 } ] },
+    { id: 'retard', fam: ['photo', 'video', 'spectacle', 'digital'], titre: 'Retards et caprices', texte: n => `${n} arrive en retard pour la troisième fois et fait attendre toute l'équipe.`,
+      choix: [ { l: 'Lui faire des excuses publiques', h: 'Elle s\'en veut', rep: -0.3, hu: -0.4 },
+               { l: 'La sanctionner', h: 'Tu montres qui commande, elle boude', rep: 0.6, hu: -1 },
+               { l: 'La mettre au repos forcé', h: 'Elle disparaît une semaine, ravie', ind: 1, hu: 1.2 } ] },
+    { id: 'offre', fam: ['spectacle', 'digital', 'photo'], titre: 'Offre d\'une rivale', texte: n => `Une agence concurrente tente de débaucher ${n} avec un pont d'or.`,
+      choix: [ { l: 'Refuser fermement', h: 'Elle apprécie ta loyauté', hu: 0.6, rep: 0.5 },
+               { l: 'Lui verser une prime de fidélité', h: 'Ça coûte, ça paie', or: -1.5, hu: 1.2 },
+               { l: 'La laisser réfléchir une semaine', h: 'Un risque calculé', ind: 1, hu: 0.9, rep: -0.4 } ] },
+    { id: 'viral', fam: ['digital', 'photo', 'spectacle'], titre: 'Moment viral', texte: n => `Une séquence de ${n} fait le tour des réseaux, pas forcément pour les bonnes raisons.`,
+      choix: [ { l: 'Surfer sur la vague', h: 'La notoriété explose, elle s\'épuise', rep: 1.5, en: -1, or: 1.2 },
+               { l: 'Monétiser tout de suite', h: 'Les sponsors se pressent', or: 2.2, hu: -0.5 },
+               { l: 'Protéger son image', h: 'Moins de buzz, plus de sérénité', hu: 0.9, rep: 0.3 } ] },
+    { id: 'remarque', fam: ['photo', 'video', 'spectacle', 'digital'], titre: 'Remarque déplacée', texte: n => `Un client se permet une remarque déplacée devant ${n} et toute l'équipe.`,
+      choix: [ { l: 'Le recadrer devant tout le monde', h: 'Tu gagnes le respect, pas le client', rep: 0.6, or: -0.6, hu: 0.5 },
+               { l: 'Laisser passer', h: 'Elle encaisse, le client paie', hu: -1, or: 0.6 },
+               { l: 'Quitter le plateau', h: 'Il y a un prix, elle en est fière', or: -1.2, hu: 1, rep: 0.6 } ] },
+    { id: 'surmenage', fam: ['photo', 'video', 'spectacle', 'digital'], titre: 'Journée de trop', texte: n => `${n} craque nerveusement après des semaines de travail intense.`,
+      choix: [ { l: 'La mettre au repos', h: 'Elle revient plus tard, en forme', ind: 1, hu: 1.1, en: 1 },
+               { l: 'Lui demander de tenir', h: 'Elle le fait pour toi', en: -2, rep: 0.4, hu: -0.8 },
+               { l: 'Lui offrir une prime et un week-end', h: 'Moral au beau fixe, caisse en baisse', or: -1.2, hu: 1.3 } ] }
+  ];
+  const REACT = {
+    charme: { note: 'Son charme arrondit les angles : les frais baissent de 20 %.', f: (k, v) => k === 'or' && v < 0 ? v * 0.8 : v },
+    sensualite: { note: 'Elle assume son image : réputation +20 %, mais le regard des autres la touche (humeur −20 %).', f: (k, v) => k === 'rep' && v > 0 ? v * 1.2 : k === 'humeur' && v < 0 ? v * 1.2 : v },
+    candeur: { note: 'Très sensible : l\'humeur et l\'énergie encaissent 50 % de plus, mais le public est clément (réputation négative ÷2).', f: (k, v) => (k === 'humeur' || k === 'energie') && v < 0 ? v * 1.5 : k === 'rep' && v < 0 ? v / 2 : v },
+    audace: { note: 'Elle adore faire le buzz : réputation +30 %, humeur encaissée −30 %.', f: (k, v) => k === 'rep' && v > 0 ? v * 1.3 : k === 'humeur' && v < 0 ? v * 0.7 : v },
+    malice: { note: 'Elle retourne la situation : réputation +50 %, pertes de stat réduites de moitié.', f: (k, v) => k === 'rep' && v > 0 ? v * 1.5 : v },
+    endurance: { note: 'Solide : les pertes d\'énergie et d\'humeur sont réduites de moitié.', f: (k, v) => (k === 'humeur' || k === 'energie') && v < 0 ? v * 0.5 : v }
+  };
+  let _usedScen = [];
+  function _scenario(metier, grav, id, rng) {
+    const k = { mineur: 1, moyen: 2, majeur: 3 }[grav]; const niv = niveauAgence(ensure().renommee);
+    let pool = SCEN.filter(x => x.fam.includes(metier.famille)); const frais = pool.filter(x => !_usedScen.includes(x.id)); if (frais.length) pool = frais;
+    const sc = pool[Math.floor(rng() * pool.length)] || SCEN[1]; _usedScen.push(sc.id);
+    const inst = CWGameState.getPlayerChar(id); const def = inst ? _def(inst) : null; const kar = def ? CC().of(def) : null; const rc = kar && REACT[kar.aimee];
+    const nm = inst ? (inst.nickname || (CWGameState.getCharDef(inst.charId) || {}).name || 'la mannequin') : 'la mannequin';
+    const choix = sc.choix.map(c => {
+      const eff = {};
+      if (c.or) eff.or = Math.round(c.or * 90 * k * (1 + 0.2 * niv) / 10) * 10;
+      if (c.rep) eff.rep = Math.round(c.rep * k);
+      if (c.en) eff.energie = Math.round(c.en * 6 * k);
+      if (c.hu) eff.humeur = Math.round(c.hu * 5 * k);
+      if (c.st) eff.stat = { stat: c.st[0], val: c.st[1] * 5 * k, semaines: 2 };
+      if (c.ind) eff.indispo = c.ind + (grav === 'majeur' ? 1 : 0);
+      if (rc) { ['or', 'rep', 'energie', 'humeur'].forEach(key => { if (eff[key]) eff[key] = Math.round(rc.f(key, eff[key])); });
+        if (kar.aimee === 'malice' && eff.stat && eff.stat.val < 0) eff.stat.val = Math.round(eff.stat.val / 2); }
+      return { label: c.l, hint: c.h, eff };
+    });
+    if (lvl('juridique') >= 2) { const e = { or: -Math.round(0.4 * 90 * k * (1 + 0.2 * niv) / 10) * 10, humeur: Math.round(0.3 * 5 * k) }; choix.push({ label: 'Confier l\'affaire au service juridique', hint: 'Discret et efficace, grâce à tes locaux', eff: e }); }
+    if (lvl('juridique') >= 3) choix.forEach(c => { if (c.eff.or && c.eff.or < 0) c.eff.or = Math.round(c.eff.or * 0.75 / 10) * 10; });
+    return { id: sc.id, titre: sc.titre, texte: sc.texte(nm) + (grav === 'majeur' ? ' C\'est du très lourd.' : grav === 'moyen' ? ' L\'affaire prend de l\'ampleur.' : ''), choix,
+      profil: rc ? { nom: kar.name, note: rc.note } : null };
+  }
+
+  // ─── BONNES SURPRISES (évènements positifs) ────────────────────────────────
+  const CHANCES = [
+    { id: 'conquis', fam: ['photo', 'video', 'spectacle', 'digital'], res: ['superbe'], titre: 'Client conquis', texte: n => `Le client est sous le charme de ${n} et veut aller plus loin.`,
+      choix: [ { l: 'Accepter un contrat bonus', h: 'Plus de travail, plus d\'argent', or: 2, en: -0.8 },
+               { l: 'Demander une recommandation publique', h: 'La notoriété de l\'agence grimpe', rep: 1.6 },
+               { l: 'Négocier une prime', h: 'Elle est ravie', or: 1.2, hu: 0.6 } ] },
+    { id: 'journaliste', fam: ['photo', 'video', 'digital'], res: ['superbe', 'reussi'], titre: 'Un journaliste s\'intéresse à elle', texte: n => `Un journaliste influent a repéré ${n} et propose un sujet sur l'agence.`,
+      choix: [ { l: 'Accorder une interview exclusive', h: 'Beaucoup de visibilité, un peu de fatigue', rep: 1.8, en: -0.8 },
+               { l: 'Vendre un photo-reportage', h: 'L\'argent et un peu de notoriété', or: 1.4, rep: 0.6 },
+               { l: 'Décliner poliment', h: 'Elle préfère rester discrète', hu: 0.7 } ] },
+    { id: 'casting', fam: ['video', 'spectacle'], res: ['superbe', 'reussi'], titre: 'Casting-surprise', texte: n => `Un réalisateur de passage propose à ${n} une audition immédiate pour un rôle.`,
+      choix: [ { l: 'Y aller tout de suite', h: 'Elle se dépasse, ça fatigue', rep: 1.2, en: -1.2, st: ['self', 1] },
+               { l: 'Négocier un cachet pour une autre fois', h: 'Un petit pécule d\'avance', or: 1.1 },
+               { l: 'Laisser passer', h: 'Elle souffle un peu', hu: 0.6 } ] },
+    { id: 'mecene', fam: ['photo', 'video', 'spectacle', 'digital'], res: ['superbe'], titre: 'Un mécène généreux', texte: n => `Un admirateur fortuné propose de soutenir ${n} et l'agence.`,
+      choix: [ { l: 'Accepter le don', h: 'Simple et efficace', or: 2.4 },
+               { l: 'Lui faire financer une formation', h: 'Elle y gagne en compétence', or: 0.5, st: ['self', 1] },
+               { l: 'Le faire offrir un cadeau à la mannequin', h: 'Moral au plus haut', or: 1, hu: 1.5 } ] },
+    { id: 'fans', fam: ['digital', 'spectacle', 'photo'], res: ['superbe', 'reussi'], titre: 'Vague de fans', texte: n => `Les fans de ${n} se mobilisent : messages, cadeaux et réclamations de nouveaux contenus.`,
+      choix: [ { l: 'Organiser une séance de dédicaces', h: 'Joli coup de pub, elle s\'use un peu', rep: 1.3, en: -1 },
+               { l: 'Lancer un live de remerciements', h: 'Les dons affluent', or: 1.2, hu: 0.8 },
+               { l: 'La laisser se reposer', h: 'Elle en profite', hu: 1.2, en: 1 } ] },
+    { id: 'collab', fam: ['video', 'photo', 'spectacle'], res: ['superbe'], titre: 'Collaboration prestigieuse', texte: n => `Un grand nom du milieu propose une collaboration à ${n}.`,
+      choix: [ { l: 'Accepter aussitôt', h: 'Excellente exposition', rep: 1.7, or: -0.5 },
+               { l: 'Exiger de meilleures conditions', h: 'Plus d\'argent, un peu de tension', or: 1.6, hu: -0.4 },
+               { l: 'Refuser pour rester libre', h: 'Elle y gagne en assurance', hu: 0.8, rep: 0.3 } ] },
+    { id: 'nomination', fam: ['photo', 'video', 'spectacle', 'digital'], res: ['superbe'], titre: 'Une nomination', texte: n => `${n} est nommée dans la catégorie « révélation de l'année ».`,
+      choix: [ { l: 'Aller au gala', h: 'Soirée mondaine réussie', rep: 1.5, or: -0.6, hu: 0.8 },
+               { l: 'Rester travailler', h: 'Elle empoche une petite prime', or: 0.7 } ] }
+  ];
+  function _chance(metier, ligne, id, rng) {
+    const pr = ligne.prestige || 1; const k = 1 + (pr - 1) * 0.5; const niv = niveauAgence(ensure().renommee);
+    let pool = CHANCES.filter(x => x.fam.includes(metier.famille) && x.res.includes(ligne.resultat)); const fr = pool.filter(x => !_usedScen.includes(x.id)); if (fr.length) pool = fr;
+    if (!pool.length) return null; const sc = pool[Math.floor(rng() * pool.length)]; _usedScen.push(sc.id);
+    const inst = CWGameState.getPlayerChar(id); const def = inst ? _def(inst) : null; const kar = def ? CC().of(def) : null; const rc = kar && REACT[kar.aimee];
+    const nm = inst ? (inst.nickname || (CWGameState.getCharDef(inst.charId) || {}).name || 'la mannequin') : 'la mannequin';
+    const choix = sc.choix.map(c => { const eff = {};
+      if (c.or) eff.or = Math.round(c.or * 90 * k * (1 + 0.2 * niv) / 10) * 10;
+      if (c.rep) eff.rep = Math.max(1, Math.round(c.rep * k));
+      if (c.en) eff.energie = Math.round(c.en * 6 * k);
+      if (c.hu) eff.humeur = Math.round(c.hu * 5 * k);
+      if (c.st) eff.stat = { stat: c.st[0] === 'self' ? metier.stats[0] : c.st[0], val: c.st[1] * Math.round(4 * k), semaines: 2 };
+      if (rc) ['or', 'rep', 'energie', 'humeur'].forEach(key => { if (eff[key]) eff[key] = Math.round(rc.f(key, eff[key])); });
+      return { label: c.l, hint: c.h, eff }; });
+    return { id: sc.id, titre: sc.titre, texte: sc.texte(nm), choix, profil: rc ? { nom: kar.name, note: rc.note } : null };
+  }
+  /** Applique le choix du joueur à un scandale du bilan. Retourne les effets réellement appliqués. */
+  function resoudreScandale(s, idx) {
+    if (!s || s.resolu) return s && s.issue;
+    const c = s.scenario.choix[idx] || s.scenario.choix[0]; const e = c.eff; const a = ensure(); const mq = a.mannequins[s.id];
+    const done = {};
+    if (e.or) { const g = (P().currency.gold || 0); const v = e.or < 0 ? -Math.min(g, -e.or) : e.or; CWGameState.modifyResources({ gold: v }); done.or = v; }
+    if (e.rep) { P().reputation = Math.max(0, (P().reputation || 0) + e.rep); done.rep = e.rep; }
+    if (mq) {
+      if (e.energie) { mq.energie = clamp(mq.energie + e.energie, 0, energieMax(s.id)); done.energie = e.energie; }
+      if (e.humeur) { mq.humeur = clamp(mq.humeur + e.humeur, 0, 100); done.humeur = e.humeur; }
+      if (e.stat) { mq.mods = mq.mods || []; mq.mods.push({ stat: e.stat.stat, val: e.stat.val, jusqua: a.semaine + e.stat.semaines }); done.stat = e.stat; }
+      if (e.indispo) { mq.indispoJusqua = Math.max(mq.indispoJusqua || 0, a.semaine + e.indispo); done.indispo = e.indispo; }
+    }
+    if (e.humeurAutre && s.autre && a.mannequins[s.autre]) { const m2 = a.mannequins[s.autre]; m2.humeur = clamp(m2.humeur + e.humeurAutre, 0, 100); done.humeurAutre = e.humeurAutre; }
+    s.resolu = true; s.choix = idx; s.issue = { label: c.label, effets: done };
+    return s.issue;
+  }
+  function scandalesEnAttente() { const b = ensure().derniersResultats; return b ? b.scandales.concat(b.chances || []).filter(s => !s.resolu && s.scenario) : []; }
+  /** Filet de sécurité : tranche d'office les scandales laissés en attente (premier choix). */
+  function resoudreAuto() { scandalesEnAttente().forEach(s => resoudreScandale(s, 0)); }
+
   // ─── RÉSOLUTION DE LA SEMAINE ──────────────────────────────────────────────
   /**
    * Lance la semaine : résout les 21 créneaux, applique gains/réputation/renommée,
@@ -410,9 +791,10 @@ const CWAgence = (() => {
    * opts.rng : générateur aléatoire (tests) ; opts.bonusMini : { offreId: +score }
    */
   function lancerSemaine(opts = {}) {
+    resoudreAuto(); _usedScen = [];
     const a = ensure(); const rng = opts.rng || rngFrom(a.semaine * 104729 + 7);
-    const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], loyer: 0, parMannequin: {} };
-    const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
+    const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], chances: [], clients: [], loyer: 0, parMannequin: {} };
+    const servis = new Set(); bilan.saison = (() => { const sa = saison(a.semaine); return sa.etat === 'actif' ? { id: sa.evt.id, name: sa.evt.name, icon: sa.evt.icon, desc: sa.evt.desc } : null; })(); const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
     const malus = {};                                          // instanceId -> jour jusqu'auquel les gains sont −20 %
     for (let j = 0; j < CONFIG.jours; j++) {
       a.actifs.forEach(id => {
@@ -424,7 +806,7 @@ const CWAgence = (() => {
             if ((P().currency.gold || 0) >= o.cout) {
               CWGameState.modifyResources({ gold: -o.cout });
               bilan.gains -= o.cout; bilan.lignes.push({ id, j, debut: o.debut, kind: 'formation', cout: o.cout, stat: o.stat });
-              mq.formation = mq.formation || {}; mq.formation[o.stat] = (mq.formation[o.stat] || 0) + CONFIG.formationGain;
+              mq.formation = mq.formation || {}; mq.formation[o.stat] = (mq.formation[o.stat] || 0) + Math.round(CONFIG.formationGain * (1 + 0.25 * lvl('formation') + ((_saisonActive(a.semaine) || {}).formation ? 0.25 : 0)));
             }
             mq.energie = Math.max(0, mq.energie - 6); heures += o.duree; return;
           }
@@ -435,24 +817,24 @@ const CWAgence = (() => {
           const aff = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
           const tn = tenuePortee(id, o); const stT = stats(id, { tenue: tn && tn.eff }); const tg = tagGain(defM, o, a.semaine);
           const tenueGain = tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
-          const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain });
-          const f = _facteurGain(o);
-          let gain = e.gain * f; const ligne = { tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
+          const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
+          const f = _facteurGain(o); const dfx = o.duo ? _duoFx(o, id) : null;
+          let gain = e.gain * f * (dfx ? dfx.gain : 1); const ligne = { tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
           if ((malus[id] ?? -1) >= j) gain *= 0.8;
-          const pS = clamp(1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2)), 0, 0.6);
+          const pS = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
           if (rng() < pS) {
             const sev = rng() * (1 + (st.audace || 0) / 300);
             const grav = sev < 0.6 ? 'mineur' : sev < 1.1 ? 'moyen' : 'majeur';
-            const annul = false;
-            if (!annul) {
-              ligne.scandale = grav; bilan.scandales.push({ id, j, debut: o.debut, gravite: grav, metier: m.id });
-              if (grav === 'mineur') mq.humeur = clamp(mq.humeur - 10, 0, 100);
-              if (grav === 'moyen')  { bilan.reputation -= 3; malus[id] = j + 3; mq.humeur = clamp(mq.humeur - 15, 0, 100); }
-              if (grav === 'majeur') { bilan.reputation -= 8; gain = 0; mq.indispoJusqua = a.semaine + 2; mq.humeur = clamp(mq.humeur - 30, 0, 100); }
-            } else ligne.scandaleAnnule = true;
+            ligne.scandale = grav;
+            // Les conséquences (humeur, réputation, énergie, argent, stat, indisponibilité) sont tranchées par le joueur : voir resoudreScandale().
+            if (grav === 'moyen') malus[id] = j + 3;
+            if (grav === 'majeur') gain = 0;
+            bilan.scandales.push({ id, j, debut: o.debut, gravite: grav, metier: m.id, ligne: bilan.lignes.length, resolu: false, scenario: _scenario(m, grav, id, rng) });
           }
+          const fid = _fideliser(o, ligne, defM, tn, ligne.scandale); if (fid) { ligne.clientId = fid.id; ligne.fid = fid.delta; ligne.fidNiveau = fid.niveau; ligne.fidMonte = fid.monte; servis.add(fid.id);
+            const bc = bilan.clients.find(x => x.id === fid.id) || (bilan.clients.push({ id: fid.id, delta: 0, monte: false }), bilan.clients[bilan.clients.length - 1]); bc.delta += fid.delta; bc.niveau = fid.niveau; if (fid.monte) bc.monte = true; }
           gain = Math.round(gain); ligne.gain = gain;
-          let rep = Math.max(0, Math.round(gain / 100)) * (e.resultat === 'superbe' ? 2 : 1);
+          let rep = Math.max(0, Math.round(gain / CONFIG.gainMult * CONFIG.repMult / 100)) * (e.resultat === 'superbe' ? 2 : 1); { const se = _saisonActive(a.semaine); if (se && se.rep && rep > 0) rep = Math.round(rep * se.rep); }
           if (e.resultat === 'echec') rep = -1; if (rep > 0 && ps.carnet) rep = Math.round(rep * (1 + 0.10 * ps.carnet));
           ligne.reputation = rep; bilan.gains += gain; bilan.reputation += rep; if (rep > 0) bilan.renommee += rep;
           mq.energie = Math.max(0, mq.energie - cout); mq.humeur = clamp(mq.humeur + (e.resultat === 'echec' ? -5 : e.resultat === 'superbe' ? 5 : 1) + Math.round(gain * CONFIG.primeMannequin / 100), 0, 100);
@@ -463,9 +845,13 @@ const CWAgence = (() => {
           mq.reussites[m.famille] = (mq.reussites[m.famille] || 0) + (e.resultat === 'echec' ? 0 : 1);
           if (e.resultat !== 'echec') { mq.compteurs = mq.compteurs || { metier: {}, fam: {} }; mq.compteurs.metier[m.id] = (mq.compteurs.metier[m.id] || 0) + 1; mq.compteurs.fam[m.famille] = (mq.compteurs.fam[m.famille] || 0) + 1; }
           bilan.lignes.push(ligne);
+          if (!ligne.scandale && bilan.chances.length < 2 && (e.resultat === 'superbe' || e.resultat === 'reussi')) {
+            const pc = (e.resultat === 'superbe' ? 0.3 : 0.08) * (1 + 0.1 * ((o.prestige || 1) - 1));
+            if (rng() < pc) { const scn = _chance(m, ligne, id, rng); if (scn) bilan.chances.push({ id, j, debut: o.debut, metier: m.id, ligne: bilan.lignes.length - 1, resolu: false, scenario: scn }); }
+          }
         });
         // Récupération du soir : plus on a de plages libres dans la journée, plus on récupère
-        if (!longJour) mq.energie = Math.min(energieMax(id), mq.energie + CONFIG.reposJour + CONFIG.reposParHeureLibre * Math.max(0, 9 - heures) + 5 * (ps.distance || 0));
+        if (!longJour) mq.energie = Math.min(energieMax(id), mq.energie + CONFIG.reposJour + 2 * lvl('detente') + CONFIG.reposParHeureLibre * Math.max(0, 9 - heures) + 5 * (ps.distance || 0));
       });
     }
     // Application des gains, loyer, lassitude
@@ -473,19 +859,37 @@ const CWAgence = (() => {
     CWGameState.modifyResources({ gold: Math.max(0, bilan.gains + bilan.lignes.filter(l => l.kind === 'formation').reduce((s, l) => s + l.cout, 0)) });
     P().reputation = Math.max(0, plafondRep);
     P().stats = P().stats || {}; P().stats.totalReputationEarned = (P().stats.totalReputationEarned || 0) + Math.max(0, bilan.reputation);
-    a.renommee += Math.max(0, bilan.renommee);
-    bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee);
+    a.renommee += Math.max(0, bilan.renommee); _avancerRivales(a, Math.max(0, bilan.renommee), rng);
+    bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee); bilan.charges = _charges(); bilan.loyer += bilan.charges;
     if ((P().currency.gold || 0) >= bilan.loyer) CWGameState.modifyResources({ gold: -bilan.loyer });
     else { P().reputation = Math.max(0, (P().reputation || 0) - 1); bilan.loyerImpaye = true; }
     a.actifs.forEach(id => { const mq = a.mannequins[id];
       mq.lassitude = travailSemaine[id] ? Math.min(CONFIG.lassitudeMax, (mq.lassitude || 0) + 1) : 0;
       mq.semainesTravaillees = (mq.semainesTravaillees || 0) + (travailSemaine[id] ? 1 : 0);
-      mq.energie = Math.min(energieMax(id), mq.energie + 15); });
+      mq.energie = Math.min(energieMax(id), mq.energie + 15); mq.humeur = clamp(mq.humeur + 3 * lvl('detente'), 0, 100); });
+    CLIENTS_DEF.forEach(c => { const st = _cst(c.id); if (!servis.has(c.id) && st.fid > 0) { st.fid = Math.max(0, st.fid - 1); } });
+    bilan.clients.forEach(x => { const c = CLIENTS_DEF.find(d => d.id === x.id); x.name = c.name; x.icon = c.icon; x.label = CLIENT_NIVEAUX[x.niveau]; x.fid = _cst(x.id).fid; });
     bilan.niveau = niveauAgence(a.renommee); bilan.tenuesDebloquees = [];
     a.actifs.forEach(id => verifierTenues(id).forEach(t => bilan.tenuesDebloquees.push({ id, tenue: t.def.name, icon: t.def.icon })));
+    // Ententes : disputes entre mannequins en tension, complicités entre mannequins qui s'entendent
+    { const act = a.actifs.filter(id => !(a.mannequins[id].indispoJusqua > a.semaine)); const paires = [];
+      for (let i = 0; i < act.length; i++) for (let j2 = i + 1; j2 < act.length; j2++) paires.push([act[i], act[j2], entente(act[i], act[j2])]);
+      const tens = paires.filter(p => p[2].niveau === 'tension'); const syn = paires.filter(p => p[2].niveau === 'synergie' && travailSemaine[p[0]] && travailSemaine[p[1]]);
+      if (tens.length && rng() < 0.3) { const [x, y] = tens[Math.floor(rng() * tens.length)]; const nmy = (() => { const i2 = CWGameState.getPlayerChar(y); return i2 ? (i2.nickname || (CWGameState.getCharDef(i2.charId) || {}).name) : '?'; })();
+        bilan.scandales.push({ id: x, autre: y, j: 5, debut: 18, gravite: 'mineur', metier: null, lieu: 'Dispute avec ' + nmy, ligne: -1, resolu: false, scenario: _scenDuo('dispute', x, y, rng) }); }
+      if (syn.length && rng() < 0.35) { const [x, y] = syn[Math.floor(rng() * syn.length)]; const nmy = (() => { const i2 = CWGameState.getPlayerChar(y); return i2 ? (i2.nickname || (CWGameState.getCharDef(i2.charId) || {}).name) : '?'; })();
+        bilan.chances.push({ id: x, autre: y, j: 5, debut: 18, metier: null, lieu: 'Complicité avec ' + nmy, ligne: -1, resolu: false, scenario: _scenDuo('complices', x, y, rng) }); } }
+    // Débauchage : une mannequin démotivée peut être démarchée par une rivale puissante
+    { const fortes = _archs().filter(r => a.rivales[r.id].renommee > a.renommee * 0.8);
+      const cand = fortes.length ? a.actifs.filter(id => a.mannequins[id].humeur < 40 && !(a.mannequins[id].indispoJusqua > a.semaine)) : [];
+      if (cand.length && rng() < 0.4) { const id = cand[Math.floor(rng() * cand.length)]; const r = fortes[Math.floor(rng() * fortes.length)];
+        bilan.scandales.push({ id, j: 5, debut: 18, gravite: 'moyen', metier: null, rival: r.id, lieu: 'Offre de ' + rivaleNom(r.id), ligne: -1, resolu: false, scenario: _scenDebauchage(id, r.id, rng) }); } }
+    bilan.rangAvant = a.rang || 0; bilan.rang = rangJoueur(); a.rang = bilan.rang; bilan.nbAgences = _archs().length + 1;
+    if (bilan.semaine % CONFIG.semainesParCasting === 0) { const rw = RECOMPENSES[bilan.rang - 1] || { or: 0, rep: 0 };
+      if (rw.or) CWGameState.modifyResources({ gold: rw.or }); if (rw.rep) P().reputation = (P().reputation || 0) + rw.rep; bilan.classement = { rang: bilan.rang, ...rw }; }
     a.derniersResultats = bilan; a.historique.push({ semaine: a.semaine, gains: bilan.gains, reputation: bilan.reputation, scandales: bilan.scandales.length });
     if (a.historique.length > 52) a.historique.shift();
-    a.semaine += 1; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine);
+    a.semaine += 1; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine); _voler(a, rngFrom(a.semaine * 31 + 5));
     // Grand Casting mensuel : toutes les 4 semaines (la seule source de nouvelles mannequins)
     if (bilan.semaine % CONFIG.semainesParCasting === 0) {
       try { bilan.casting = !!CWGameState.openMonthlyCasting(bilan.semaine / CONFIG.semainesParCasting); a.castingSemaine = bilan.semaine; } catch (e) { console.error('[Casting]', e); }
@@ -504,6 +908,6 @@ const CWAgence = (() => {
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     genererOffres, metiersOuverts, difficulte, estimer, assigner, retirer, viderPlanning, autoPlanifier,
-    lancerSemaine, fiche, rngFrom };
+    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), classement, rangJoueur, semainesAvantClassement, recupererOffre, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
