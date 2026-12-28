@@ -2791,6 +2791,48 @@
   }
   .hub-zone:active{ background:rgba(124,58,237,.4); }
 
+
+  /* ── Hub Agence Lumière ── */
+  .hub2{ background:#150E24; }
+  .hub2-art{ position:absolute; inset:-2%; background-size:cover; background-position:center; animation:hubDrift 28s ease-in-out infinite alternate; }
+  @keyframes hubDrift{ from{ transform:scale(1.02) translate3d(-.6%,0,0);} to{ transform:scale(1.07) translate3d(.8%,-.6%,0);} }
+  .hub2-shade{ position:absolute; inset:0; background:
+    radial-gradient(ellipse at 50% 45%,rgba(21,14,36,0) 0%,rgba(21,14,36,.35) 70%,rgba(21,14,36,.75) 100%),
+    linear-gradient(180deg,rgba(21,14,36,.55) 0%,rgba(21,14,36,0) 22%,rgba(21,14,36,0) 50%,rgba(21,14,36,.92) 100%); pointer-events:none; }
+  .hub2-dust{ position:absolute; inset:0; pointer-events:none; opacity:.55;
+    background-image:radial-gradient(2px 2px at 12% 30%,#F0D9A4 50%,transparent 51%),radial-gradient(1.5px 1.5px at 33% 62%,#F0D9A4 50%,transparent 51%),radial-gradient(2px 2px at 58% 22%,#F0D9A4 50%,transparent 51%),radial-gradient(1.5px 1.5px at 77% 48%,#F0D9A4 50%,transparent 51%),radial-gradient(2px 2px at 90% 18%,#F0D9A4 50%,transparent 51%),radial-gradient(1.5px 1.5px at 45% 80%,#F0D9A4 50%,transparent 51%);
+    animation:hubDust 14s linear infinite; }
+  @keyframes hubDust{ from{ transform:translateY(0); opacity:.2;} 50%{opacity:.7;} to{ transform:translateY(-40px); opacity:.2;} }
+  .hub2-brand{ position:absolute; left:28px; top:20px; display:flex; flex-direction:column; gap:2px; animation:hubIn .8s both; }
+  .hub2-brand small{ font-size:.62rem; letter-spacing:.32em; color:#E3C58F; opacity:.85; }
+  .hub2-brand b{ font-family:'Red Hat Display','Figtree',sans-serif; font-size:1.7rem; font-weight:800; color:#F6E7C6; text-shadow:0 2px 18px rgba(0,0,0,.7); }
+  .hub2-brand i{ display:block; width:64px; height:2px; margin-top:4px; background:linear-gradient(90deg,#E3C58F,transparent); }
+  .hub-bg .hub2-hero{ position:absolute; left:50%; bottom:25%; transform:translateX(-50%); display:flex; align-items:center; gap:18px;
+    min-width:min(520px,86%); padding:16px 22px; border-radius:20px; border:2px solid #E3C58F; cursor:pointer;
+    background:linear-gradient(135deg,rgba(33,23,54,.92),rgba(59,32,70,.88)); backdrop-filter:blur(6px);
+    box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 34px rgba(227,197,143,.35); color:#F6E7C6; animation:hubIn .7s .15s both, hubGlow 3.2s ease-in-out infinite; transition:transform .18s, filter .18s; }
+  .hub-bg .hub2-hero:hover{ background:linear-gradient(135deg,rgba(45,31,72,.95),rgba(80,42,90,.92)); border-color:#F6E7C6; transform:translateX(-50%) translateY(-3px) scale(1.02); }
+  .hub2-hero .hh-ico{ font-size:2.4rem; filter:drop-shadow(0 0 12px rgba(227,197,143,.6)); }
+  .hub2-hero .hh-txt{ flex:1; display:flex; flex-direction:column; gap:3px; }
+  .hub2-hero .hh-txt b{ font-family:'Red Hat Display','Figtree',sans-serif; font-size:1.45rem; font-weight:800; }
+  .hub2-hero .hh-txt em{ font-style:normal; font-size:.78rem; color:#CBBFE0; }
+  .hub2-hero .hh-go{ padding:9px 16px; border-radius:12px; font-weight:800; font-size:.85rem; color:#150E24; background:linear-gradient(135deg,#F0D9A4,#D4AC66); }
+  @keyframes hubGlow{ 0%,100%{ box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 22px rgba(227,197,143,.25);} 50%{ box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 44px rgba(227,197,143,.5);} }
+  .hub2-row{ position:absolute; left:50%; bottom:3.5%; transform:translateX(-50%); width:min(960px,94%); display:grid; grid-template-columns:repeat(7,1fr); gap:10px; }
+  .hub2-row .hub-tile{ position:relative; }
+  .hub2-row .hub-tile{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; height:74px; border-radius:16px; border:1px solid rgba(227,197,143,.4);
+    background:rgba(21,14,36,.82); backdrop-filter:blur(5px); color:#F6E7C6; animation:hubIn .6s both; transition:transform .16s, border-color .16s, background .16s, box-shadow .16s; }
+  .hub2-row .hub-tile:nth-child(1){animation-delay:.25s} .hub2-row .hub-tile:nth-child(2){animation-delay:.3s} .hub2-row .hub-tile:nth-child(3){animation-delay:.35s}
+  .hub2-row .hub-tile:nth-child(4){animation-delay:.4s} .hub2-row .hub-tile:nth-child(5){animation-delay:.45s} .hub2-row .hub-tile:nth-child(6){animation-delay:.5s} .hub2-row .hub-tile:nth-child(7){animation-delay:.55s}
+  .hub2-row .hub-tile:hover{ transform:translateY(-5px); border-color:#E3C58F; background:rgba(45,31,72,.92); box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 18px rgba(227,197,143,.3); }
+  .hub2-row .hub-tile .ic{ font-size:1.5rem; line-height:1; }
+  .hub2-row .hub-tile b{ font-size:.74rem; font-weight:700; letter-spacing:.03em; }
+  .hub2-row .hub-tile .lk{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; border-radius:16px; background:rgba(15,9,26,.8); font-size:.62rem; font-weight:700; color:#E3C58F; pointer-events:none; }
+  @keyframes hubIn{ from{ opacity:0; transform:translateY(14px);} to{ opacity:1; } }
+  .hub-bg .hub2-hero{ animation-name:hubInC, hubGlow; }
+  @keyframes hubInC{ from{ opacity:0; transform:translateX(-50%) translateY(16px);} to{ opacity:1; transform:translateX(-50%);} }
+  @media (max-height:640px){ .hub-bg .hub2-hero{ bottom:27% } .hub2-row .hub-tile{ height:62px } }
+
   /* ── Nouvelle navigation ── */
   .app-nav-new{
     flex-shrink:0; height:64px;
@@ -6927,32 +6969,28 @@
     </div>
 
     <main class="main-content">
-      <!-- Hub central — premier écran affiché -->
+      <!-- Hub central — Agence Lumière -->
       <div id="screen-hub" class="active">
-        <div class="hub-bg">
-          <img src="hub.png" alt="Hub ChronoWaifu Chronicles">
-          <!-- Zones cliquables — coordonnées validées -->
-          <div class="hub-zone" style="left:33.0%;top:12.5%;width:23.3%;height:30.8%" data-target="quests"    title="Escapades"></div>
-          <div class="hub-zone" style="left:58.4%;top:12.5%;width:23.0%;height:30.8%" data-target="combat-select" title="Combat"></div>
-          <div class="hub-zone" id="hub-agence-btn" data-target="agence" title="Agence de mannequins" style="left:2%;top:2%;width:auto;height:auto;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:14px;background:linear-gradient(135deg,#f4c267,#c9913c);color:#1a0f2e;font-weight:800;font-size:.95rem;box-shadow:0 4px 18px rgba(244,194,103,.45);cursor:pointer;z-index:5">🏢 Mon agence</div>
-          <div class="hub-zone" style="left:81.9%;top:12.5%;width:17.0%;height:30.8%" data-target="collection" title="Collection"></div>
-          <div class="hub-zone" style="left:40.6%;top:50.8%;width:31.8%;height:17.6%" data-target="team-hub"    title="Équipe"></div>
-          <div class="hub-zone" style="left:6.8%;top:59.0%;width:24.8%;height:14.4%"  data-target="catalogue"  title="Galerie"></div>
-          <div class="hub-zone" style="left:41.2%;top:70.5%;width:21.8%;height:12.0%" data-target="gacha" title="Gacha" id="hub-zone-gacha"></div>
-          <!-- Badge verrou gacha — affiché si non débloqué -->
-          <div id="hub-gacha-lock" style="
-            position:absolute; left:41.2%; top:70.5%; width:21.8%; height:12.0%;
-            display:flex; align-items:center; justify-content:center;
-            pointer-events:none; z-index:2;
-          ">
-            <div style="
-              background:rgba(0,0,0,.65); border:1px solid rgba(167,139,250,.4);
-              border-radius:8px; padding:3px 7px; text-align:center;
-              font-size:.62rem; color:#c4b5fd; font-weight:700; letter-spacing:.04em;
-              line-height:1.3;
-            ">🔒 Chap.2<br>Stage 5</div>
+        <div class="hub-bg hub2">
+          <div class="hub2-art" style="background-image:url(https://res.cloudinary.com/subframe/image/upload/v1798482420/uploads/64458/he2cmy7jvdndn3c3gyaf.jpg),url(hub.png)"></div>
+          <div class="hub2-shade"></div>
+          <div class="hub2-dust" aria-hidden="true"></div>
+          <div class="hub2-brand"><small>BIENVENUE À</small><b>Agence Lumière</b><i></i></div>
+          <div class="hub2-hero hub-zone hub-tile" id="hub-agence-btn" data-target="agence" title="Agence de mannequins">
+            <span class="hh-ico">🏢</span>
+            <span class="hh-txt"><b>Mon agence</b><em id="hub-ag-stat">Compose le planning de la semaine</em></span>
+            <span class="hh-go">Entrer →</span>
           </div>
-          <div class="hub-zone" style="left:71.6%;top:59.0%;width:26.8%;height:16.1%" data-target="inventory"  title="Inventaire"></div>
+          <div class="hub2-row">
+            <div class="hub-zone hub-tile" data-target="quests" title="Escapades"><span class="ic">🧭</span><b>Escapades</b></div>
+            <div class="hub-zone hub-tile" data-target="combat-select" title="Combat"><span class="ic">⚔️</span><b>Combat</b></div>
+            <div class="hub-zone hub-tile" data-target="team-hub" title="Équipe"><span class="ic">👥</span><b>Équipe</b></div>
+            <div class="hub-zone hub-tile" data-target="collection" title="Collection"><span class="ic">✨</span><b>Collection</b></div>
+            <div class="hub-zone hub-tile" data-target="catalogue" title="Galerie"><span class="ic">🖼️</span><b>Galerie</b></div>
+            <div class="hub-zone hub-tile" data-target="gacha" id="hub-zone-gacha" title="Gacha"><span class="ic">🎰</span><b>Gacha</b>
+              <div id="hub-gacha-lock" class="lk">🔒 Chap.2 · Stage 5</div></div>
+            <div class="hub-zone hub-tile" data-target="inventory" title="Inventaire"><span class="ic">🎒</span><b>Inventaire</b></div>
+          </div>
         </div>
       </div>
 
@@ -7147,6 +7185,15 @@
   <script src="casting-ui.js"></script>
   <script src="seq-ui.js"></script>
   <script src="progression.js"></script>
+<script>
+/* Hub : état de l'agence */
+setInterval(()=>{ try{
+  const el=document.getElementById('hub-ag-stat'); if(!el||!document.getElementById('screen-hub').classList.contains('active')) return;
+  const a=CWGameState.getPlayer().agence; if(!a) return;
+  const lv=(window.CWProg&&CWProg.level())||1;
+  el.textContent='Niveau '+lv+' · Semaine '+(a.semaine||1)+' · '+Math.round(a.renommee||0)+' de renommée';
+}catch(e){} },1200);
+</script>
   <script src="admin.js"></script>
   <script src="backend.js"></script>
   <script src="save.js"></script>
