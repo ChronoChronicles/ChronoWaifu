@@ -189,7 +189,7 @@ const CWAgenceUI = (() => {
   & .ef .ag-btn{margin-left:auto}
   & .bh{display:flex;justify-content:space-between;align-items:flex-end;flex:none}
   & .net{text-align:right;display:flex;flex-direction:column}& .net b{font-size:2.4rem;line-height:1;color:var(--gold)}
-  & .bpills{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:none}
+  & .bpills{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;flex:none}
   & .ag-pill2{background:rgba(33,23,54,.85);border:1px solid var(--line);border-radius:12px;padding:6px 12px;display:flex;flex-direction:column;animation:agIn .4s both}& .ag-pill2 span{font-size:.68rem;color:var(--dim)}& .ag-pill2 b{font-size:1.05rem}
   & .bbody{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr;gap:14px}
   & .bl-l,& .bl-r{min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden}& .bl-l{overflow-y:auto;padding-right:4px}
@@ -292,7 +292,7 @@ const CWAgenceUI = (() => {
         <div class="ag-stats">
           <span class="ag-coin"><i>$</i>${fmt(p.currency?.gold || 0)}</span>
           <span>Réputation <b>${p.reputation || 0}</b></span>
-          <span>Loyer <b>${A().CONFIG.loyerParNiveau * niv + A().chargesLocaux()}</b>/sem.</span>
+          <span>Loyer <b>${A().CONFIG.loyerParNiveau * niv + A().chargesLocaux()}</b>/sem.</span><span>Salaires <b>${A().salaires()}</b>/sem.</span>
           ${(typeof CWProg === 'undefined' || CWProg.has('saisons')) ? _saisonChip() : ''}
           <span class="ag-lvl">Niveau ${niv}</span>
           <button class="ag-btn" id="ag-back" style="padding:5px 13px">Retour</button>
@@ -489,7 +489,7 @@ const CWAgenceUI = (() => {
       ${longs.length ? `<div class="ag-hint" style="font-size:.74rem">Contrats multi-jours : ${longs.map(o => `${esc(meta(o).name)} (${esc(name(a.planning[o.id]))})`).join(' · ')}</div>` : ''}</div></section>`;
   }
   function _recapSide(a, T, niv) {
-    const per = _recapData(a); const loyer = A().CONFIG.loyerParNiveau * niv; const net = T.gains - T.form - loyer;
+    const per = _recapData(a); const loyer = A().CONFIG.loyerParNiveau * niv; const sal = A().salaires(); const net = T.gains - T.form - loyer - sal;
     const al = [];
     a.actifs.forEach(id => { const d = per[id]; const mx = A().energieMax(id);
       if (d.sc >= .15) al.push(['warn', `Scandale ${Math.round(d.sc * 100)} % possible (${name(id)})`]);
@@ -497,7 +497,7 @@ const CWAgenceUI = (() => {
       if (!d.n) al.push(['dim', `${name(id)} n'a rien de prévu : repos`]); });
     const tn = a.actifs.filter(id => Object.keys(per[id].tenues).length).map(id => `<div class="al">${esc(name(id))} : ${Object.entries(per[id].tenues).map(([n, i]) => esc(i + ' ' + n)).join(', ')}</div>`).join('');
     return `<aside class="ag-fj"><div class="ag-lbl">Bilan prévisionnel · semaine ${a.semaine}</div><h3 class="ag-h">Prêt à lancer ?</h3>
-      <div class="sec"><div class="ln"><span>Gains estimés</span><b style="color:var(--gold)">+${fmt(T.gains)}</b></div><div class="ln"><span>Formations</span><b>−${fmt(T.form)}</b></div><div class="ln"><span>Loyer de l'agence</span><b>−${fmt(loyer)}</b></div>
+      <div class="sec"><div class="ln"><span>Gains estimés</span><b style="color:var(--gold)">+${fmt(T.gains)}</b></div><div class="ln"><span>Formations</span><b>−${fmt(T.form)}</b></div><div class="ln"><span>Loyer de l'agence</span><b>−${fmt(loyer)}</b></div><div class="ln"><span>Salaires de l'équipe</span><b>−${fmt(sal)}</b></div>
         <div class="ln" style="border-top:1px solid var(--line);padding-top:4px"><span style="color:var(--ink)">Net attendu</span><b class="big ag-h ${net < 0 ? 'ag-bad' : 'ag-ok'}" style="color:inherit">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</b></div></div>
       <div class="sec"><div class="ag-lbl">À vérifier</div>${al.map(([c, t]) => `<div class="al ${c === 'warn' ? 'ag-warn' : ''}">${c === 'warn' ? '⚠' : '·'} ${esc(t)}</div>`).join('')}<div class="al ag-ok">✔ Aucun chevauchement d'horaires</div><div class="al ag-ok">✔ Pause déjeuner respectée</div></div>
       ${tn ? `<div class="sec"><div class="ag-lbl">Tenues portées</div>${tn}</div>` : ''}
@@ -610,7 +610,7 @@ const CWAgenceUI = (() => {
   }
 
   function _bilanHtml(b) {
-    const a = A().ensure(); const net = b.gains - b.loyer;
+    const a = A().ensure(); const net = b.gains - b.loyer - (b.salaires || 0);
     const res = { echec: 0, correct: 0, reussi: 0, superbe: 0 }; b.lignes.filter(l => l.kind === 'metier').forEach(l => res[l.resultat]++);
     const nres = Math.max(1, res.echec + res.correct + res.reussi + res.superbe);
     const RES = [['superbe', 'Superbes', '#E3C58F'], ['reussi', 'Réussis', '#9CC9AE'], ['correct', 'Corrects', '#B9ADCB'], ['echec', 'Échecs', '#EE8A97']];
@@ -628,7 +628,7 @@ const CWAgenceUI = (() => {
       <div class="bh"><div><div class="ag-lbl">Semaine ${b.semaine}</div><h3 class="ag-h">Bilan de la semaine</h3></div>
         <div class="net"><span class="ag-lbl">Gain net</span><b class="ag-h ${net < 0 ? 'ag-bad' : ''}">${net >= 0 ? '+' : '−'}<span data-count="${Math.abs(Math.round(net))}">0</span></b></div></div>
       <div class="bpills"><div class="ag-pill2"><span>Gains</span><b>+${fmt(b.gains)}</b></div><div class="ag-pill2"><span>Réputation</span><b class="${b.reputation < 0 ? 'ag-bad' : 'ag-ok'}">${b.reputation >= 0 ? '+' : ''}${b.reputation}</b></div>
-        <div class="ag-pill2"><span>Loyer</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.loyer)}${b.loyerImpaye ? ' (impayé !)' : ''}</b></div>${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? `<div class="ag-pill2"><span>Agence · classement</span><b>Niv. ${b.niveau} · ${b.rang || '–'}<sup style="font-size:.6em">${b.rang === 1 ? 're' : 'e'}</sup>/${b.nbAgences || 6}${b.rangAvant && b.rang !== b.rangAvant ? ` <span class="${b.rang < b.rangAvant ? 'ag-ok' : 'ag-bad'}">${b.rang < b.rangAvant ? '▲' : '▼'}</span>` : ''}</b></div>` : `<div class="ag-pill2"><span>Agence</span><b>Niv. ${b.niveau}</b></div>`}</div>
+        <div class="ag-pill2"><span>Loyer</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.loyer)}${b.loyerImpaye ? ' (impayé !)' : ''}</b></div><div class="ag-pill2"><span>Salaires</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.salaires || 0)}</b></div>${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? `<div class="ag-pill2"><span>Agence · classement</span><b>Niv. ${b.niveau} · ${b.rang || '–'}<sup style="font-size:.6em">${b.rang === 1 ? 're' : 'e'}</sup>/${b.nbAgences || 6}${b.rangAvant && b.rang !== b.rangAvant ? ` <span class="${b.rang < b.rangAvant ? 'ag-ok' : 'ag-bad'}">${b.rang < b.rangAvant ? '▲' : '▼'}</span>` : ''}</b></div>` : `<div class="ag-pill2"><span>Agence</span><b>Niv. ${b.niveau}</b></div>`}</div>
       <div class="bbody"><div class="bl-l"><div class="ag-lbl">Résultats des activités</div>
         <div class="rbar">${RES.map(([k, l, c]) => res[k] ? `<i style="flex:${res[k]};background:${c}" title="${l}">${res[k]}</i>` : '').join('')}</div>
         <div class="rleg">${RES.map(([k, l, c]) => `<span><u style="background:${c}"></u>${l} <b>${res[k]}</b></span>`).join('')}</div>

@@ -236,7 +236,7 @@ const CWSeq = (() => {
     _o.el.querySelector('#sq-next').addEventListener('click', _next); _fx('conf'); _timer(_o.skipping ? 60 : 2400);
   }
   function _renderEnd() {
-    const b = _o.b; const net = b.gains - b.loyer;
+    const b = _o.b; const net = b.gains - b.loyer - (b.salaires || 0);
     _shell(6, `<div class="sq-stage"><div class="sq-end"><div class="sq-day">Fin de semaine ${b.semaine}</div><b>${fmt(b.gains)}</b><div class="sq-ph2" style="font-style:normal">de gains cette semaine${b.reputation ? ` · ${b.reputation > 0 ? '+' : ''}${b.reputation} réputation` : ''}</div></div></div>`, '<button class="sq-next" id="sq-next">Voir le bilan ▸</button>');
     _o.el.querySelector('#sq-next').addEventListener('click', _finish); _fx('spark'); _o.timer = setTimeout(_finish, _o.skipping ? 200 : 2200);
   }

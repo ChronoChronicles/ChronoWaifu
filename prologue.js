@@ -214,7 +214,7 @@ Le Conseil du Nexus examinera l'agence au prochain Grand Casting. Ne les déçoi
     function fin() {
       setBg('hub', 1.08);
       const nom = playerName();
-      body.innerHTML = `<div class="stage"><div class="kick">SEMAINE 1</div><h1>L'Agence Lumière rouvre ses portes</h1><p class="ln" style="animation-delay:.7s">Le loyer tombe à la fin de la semaine, le Conseil du Nexus vous observe et les rivales ont déjà pris de l'avance.</p><p class="ln" style="animation-delay:1.8s">Composez votre premier planning, ${esc(nom)}. Le Nexus a besoin de lumière.</p><div id="cwpr-act"></div></div>`;
+      body.innerHTML = `<div class="stage"><div class="kick">SEMAINE 1</div><h1>L'Agence Lumière rouvre ses portes</h1><p class="ln" style="animation-delay:.7s">Le loyer et les salaires tombent à la fin de la semaine, le Conseil du Nexus vous observe et les rivales ont déjà pris de l'avance.</p><p class="ln" style="animation-delay:1.8s">Composez votre premier planning, ${esc(nom)}. Le Nexus a besoin de lumière.</p><div id="cwpr-act"></div></div>`;
       body.querySelector('#cwpr-act').appendChild(nextBtn('Ouvrir l\'agence ›', end, 2.6));
     }
 

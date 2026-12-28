@@ -29,7 +29,7 @@
         { h: 'Le principe', t: 'Chaque semaine, une frise de 6 jours propose des activités rémunérées. Tu y envoies tes mannequins ; le résultat dépend de leurs statistiques, de leur énergie et de leur humeur.' },
         { h: 'Énergie et humeur', t: 'Chaque activité fatigue la mannequin. Une mannequin épuisée ou de mauvaise humeur rapporte moins et risque davantage. Laisse-lui des soirées de repos.' },
         { h: 'Lancer la semaine', t: '« Récap & valider » affiche un dernier résumé. Ensuite la semaine se déroule jour par jour, puis le bilan arrive. Tu peux passer la séquence avec Échap.' },
-        { h: 'Plafonds', t: 'Une mannequin travaille au maximum 6 h par jour et 30 h par semaine. Le loyer de l\'agence est prélevé à chaque fin de semaine.' }] },
+        { h: 'Plafonds', t: 'Une mannequin travaille au maximum 6 h par jour et 30 h par semaine. Chaque fin de semaine, l\'agence paie son loyer et le salaire de chaque mannequin de l\'équipe active (selon sa rareté et son niveau).' }] },
 
     { id: 'casting', level: 2, icon: '🎬', title: 'Le Grand Casting', pitch: 'Tous les 4 semaines, de nouvelles mannequins se présentent. Remporte les enchères face aux agences rivales.', reward: { or: 400, rep: 0 }, grant: { or: 400 },
       steps: [

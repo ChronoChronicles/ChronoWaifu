@@ -70,6 +70,8 @@ const CWAgence = (() => {
     gainMult: 0.25,                                        // échelle globale des gains en or (la réputation n'est pas touchée)
     repMult: 0.8,                                          // échelle de la réputation gagnée
     primeMannequin: 0.20,
+    // Salaire hebdomadaire par mannequin de l'équipe active : base selon la rareté × (1 + 2,5 % par niveau au-delà du 1er)
+    salaireBase: { common: 30, uncommon: 55, rare: 100, epic: 190, legendary: 350, mythic: 650 }, salaireParNiveau: 0.025,
     scandale: { max: 0.35, audaceDiv: 600, maliceDiv: 900, fatigueMult: 1.5 },
     formationGain: 8,                                      // points de stat par formation
     tagPct: 0.05, tagPlafond: 0.10,                        // tags : ±5 % de gain, plafond ±10 %
@@ -211,6 +213,13 @@ const CWAgence = (() => {
     if ((P().currency.gold || 0) < d.cout[n]) return { error: 'or' };
     CWGameState.modifyResources({ gold: -d.cout[n] }); a.locaux[id] = n + 1; return { ok: true, niveau: n + 1 };
   }
+  // Salaire d'une mannequin : dépend de sa rareté et de son niveau
+  function salaire(id) {
+    try { const inst = CWGameState.getPlayerChar(id); const def = inst && CWGameState.getCharDef(inst.charId); if (!def) return 0;
+      const base = CONFIG.salaireBase[def.rarity] || CONFIG.salaireBase.common; const lv = Math.max(1, inst.level || 1);
+      return Math.max(5, Math.round(base * (1 + CONFIG.salaireParNiveau * (lv - 1)) / 5) * 5); } catch (e) { return 0; }
+  }
+  const salaires = () => { const a = P().agence; return a ? a.actifs.reduce((s, id) => s + salaire(id), 0) : 0; };
   const _charges = () => { const a = P().agence; return a && a.locaux ? CHARGES_PAR_NIVEAU * Object.values(a.locaux).reduce((x, y) => x + y, 0) : 0; };
 
   // ─── OUTILS ────────────────────────────────────────────────────────────────
@@ -872,7 +881,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     P().stats = P().stats || {}; P().stats.totalReputationEarned = (P().stats.totalReputationEarned || 0) + Math.max(0, bilan.reputation);
     a.renommee += Math.max(0, bilan.renommee); _avancerRivales(a, Math.max(0, bilan.renommee), rng);
     bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee); bilan.charges = _charges(); bilan.loyer += bilan.charges;
-    if ((P().currency.gold || 0) >= bilan.loyer) CWGameState.modifyResources({ gold: -bilan.loyer });
+    bilan.salairesDetail = a.actifs.map(id => ({ id, montant: salaire(id) })); bilan.salaires = bilan.salairesDetail.reduce((s, x) => s + x.montant, 0);
+    if ((P().currency.gold || 0) >= bilan.loyer + bilan.salaires) CWGameState.modifyResources({ gold: -(bilan.loyer + bilan.salaires) });
     else { P().reputation = Math.max(0, (P().reputation || 0) - 1); bilan.loyerImpaye = true; }
     a.actifs.forEach(id => { const mq = a.mannequins[id];
       mq.lassitude = travailSemaine[id] ? Math.min(CONFIG.lassitudeMax, (mq.lassitude || 0) + 1) : 0;
@@ -919,6 +929,6 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     genererOffres, metiersOuverts, difficulte, estimer, assigner, retirer, viderPlanning, autoPlanifier,
-    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
+    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
