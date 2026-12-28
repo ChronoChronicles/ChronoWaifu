@@ -2680,6 +2680,14 @@ const CWGameState = (() => {
     _state.player.castingThreshold = _rollCastingThreshold();
   }
 
+  /** Grand Casting mensuel de l'agence : remplace tout Casting resté ouvert. Retourne true si des candidates sont proposées. */
+  function openMonthlyCasting(mois) {
+    _openNewCasting();
+    const c = _state.player.currentCasting; if (c) c.mois = mois || null;
+    _notify('castingUpdated'); _autoSave();
+    return !!(c && c.candidates.length);
+  }
+
   /** [TEST] Crédite 10 000 Réputation et force l'ouverture immédiate d'un Casting */
   function debugForceCasting() {
     _state.player.reputation = (_state.player.reputation || 0) + 10000;
@@ -3566,7 +3574,7 @@ const CWGameState = (() => {
     getRecordTotemState, claimNextRecordTier, claimAllRecordTiers,
     getAffinityPercent, registerAffinityGain, addAffinityDirect, getAllAffinityProgress, getAllSublimationProgress, getOwnedLineageCount,
     grantHouseXp, processDefileHouseGains, getAllHouseProgress, buyHouseEquipment, buyHouseElixir, clearAllEquipment,
-    registerReputationGain, placeCastingBid, getCastingConvictionBonus: _getCastingConvictionBonus, getCastingRivalInterest, debugForceCasting,
+    registerReputationGain, openMonthlyCasting, placeCastingBid, getCastingConvictionBonus: _getCastingConvictionBonus, getCastingRivalInterest, debugForceCasting,
     getStoryChapterProgress, completeStoryStage, isFeatureUnlocked,
     addDailyLoginCycle, updateDailyLoginCycle, removeDailyLoginCycle, getDailyLoginClaimable, claimDailyLoginReward,
     addDailyQuest, updateDailyQuest, removeDailyQuest, checkDailyQuests, trackQuestProgress, claimDailyQuest,

@@ -61,7 +61,7 @@ const CWAgence = (() => {
     heures: { debut: 10, fin: 19, pauseDebut: 12, pauseFin: 14 },   // agenda 10h–19h, pause déjeuner 12h–14h
     energieBase: 60, energiePartEndurance: 0.2,
     repos: 20, reposJourneeBonus: 15, seuilFatigue: 30,
-    maxHeuresParJour: [[0, 5], [180, 6], [320, 7]],        // [endurance min, heures d'activité/jour]
+    maxHeuresJour: 6, maxHeuresSemaine: 30, semainesParCasting: 4,                // plafonds de travail par mannequin (formations exclues)
     reposJour: 12, reposParHeureLibre: 3,                  // énergie récupérée chaque soir
     difficulte: { base: 50, parPrestige: 40 },
     seuilsRenommee: [0, 100, 300, 700, 1300, 2200, 3500, 5200, 7500, 10500],
@@ -151,7 +151,7 @@ const CWAgence = (() => {
     return w;
   }
   function energieMax(instanceId) { const st = stats(instanceId); return Math.round(CONFIG.energieBase + (st ? st.endurance : 0) * CONFIG.energiePartEndurance); }
-  function maxHeuresParJour(endurance) { let m = 5; CONFIG.maxHeuresParJour.forEach(([e, n]) => { if (endurance >= e) m = n; }); return m; }
+  function maxHeuresParJour() { return CONFIG.maxHeuresJour; }
 
 
   // ─── TAGS DE LA SEMAINE ────────────────────────────────────────────────────
@@ -239,6 +239,7 @@ const CWAgence = (() => {
     const poss = _debuts(duree);
     const charge = h => { let m = 0; for (let t = h; t < h + duree; t++) m = Math.max(m, offres.filter(x => !x.long && x.jour === jour && x.debut <= t && t < x.debut + x.duree).length); return m; };
     const mn = Math.min(...poss.map(charge));
+    if (mn >= 2) return -1;                                 // jamais plus de 2 activités simultanées (agenda lisible)
     return pick(poss.filter(h => charge(h) === mn));
   }
   /**
@@ -258,9 +259,10 @@ const CWAgence = (() => {
           const debut = r() < 0.5 ? 12 : 13; const duree = debut === 12 ? 1 + (r() < 0.5 ? 1 : 0) : 1;
           offres.push({ id, jour, debut, duree, kind: 'metier', metier: 'repas', prestige: 1 + Math.floor(r() * Math.min(3, niv)), client: pick(CLIENTS) }); continue;
         }
-        if (t < 0.22) { const duree = 2; offres.push({ id, jour, debut: _libre(offres, jour, duree, niv, pick), duree, kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: 100 + Math.floor(r() * 5) * 100 }); continue; }
+        if (t < 0.22) { const duree = 2; const db = _libre(offres, jour, duree, niv, pick); if (db < 0) continue; offres.push({ id, jour, debut: db, duree, kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: 100 + Math.floor(r() * 5) * 100 }); continue; }
         const m = pick(ouverts); const duree = pick(durees); const prestige = clamp(1 + Math.floor(r() * (1 + niv / 2)), 1, 5);
-        const o = { id, jour, debut: _libre(offres, jour, duree, niv, pick), duree, kind: 'metier', metier: m.id, prestige, client: pick(CLIENTS) };
+        const db2 = _libre(offres, jour, duree, niv, pick); if (db2 < 0) continue;
+        const o = { id, jour, debut: db2, duree, kind: 'metier', metier: m.id, prestige, client: pick(CLIENTS) };
         _tagsOffre(o, r, pick);
         if (r() < 0.3) o.reqStat = { stat: m.stats[0], min: Math.round((CONFIG.difficulte.base + CONFIG.difficulte.parPrestige * prestige) * 0.6) };
         offres.push(o);
@@ -328,10 +330,17 @@ const CWAgence = (() => {
   // ─── PLANNING ──────────────────────────────────────────────────────────────
   /** planning[offreId] = instanceId. Une mannequin ne peut faire qu'une activité à la fois (plages horaires disjointes). */
   const _offre = id => ensure().offres.find(x => x.id === id);
+  /** Heures de travail d'une mannequin un jour donné (activités de métier, repas d'affaires compris ; formations exclues). */
   const _heuresJour = (instanceId, jour, sauf) => {
     const a = ensure(); let h = 0;
     Object.entries(a.planning).forEach(([oid, mid]) => { if (mid !== instanceId || oid === sauf) return; const x = _offre(oid);
-      if (x && !x.long && x.jour === jour && x.kind === 'metier' && !x.repas && x.metier !== 'repas') h += x.duree; });
+      if (x && !x.long && x.jour === jour && x.kind === 'metier') h += x.duree; });
+    return h;
+  };
+  /** Heures de travail sur la semaine (un contrat de plusieurs jours compte sa durée totale). */
+  const _heuresSemaine = (instanceId, sauf) => {
+    const a = ensure(); let h = 0;
+    Object.entries(a.planning).forEach(([oid, mid]) => { if (mid !== instanceId || oid === sauf) return; const x = _offre(oid); if (x && x.kind === 'metier') h += x.duree; });
     return h;
   };
   /** Retourne null si l'envoi est possible, sinon un code d'erreur. */
@@ -345,7 +354,8 @@ const CWAgence = (() => {
     if (o.kind === 'metier') {
       const st = stats(instanceId);
       if (o.reqStat && st[o.reqStat.stat] < o.reqStat.min) return 'stat';
-      if (!o.long && o.metier !== 'repas' && _heuresJour(instanceId, o.jour, o.id) + o.duree > maxHeuresParJour(st.endurance)) return 'limite_jour';
+      if (!o.long && _heuresJour(instanceId, o.jour, o.id) + o.duree > CONFIG.maxHeuresJour) return 'limite_jour';
+      if (_heuresSemaine(instanceId, o.id) + o.duree > CONFIG.maxHeuresSemaine) return 'limite_semaine';
     }
     return null;
   }
@@ -476,6 +486,10 @@ const CWAgence = (() => {
     a.derniersResultats = bilan; a.historique.push({ semaine: a.semaine, gains: bilan.gains, reputation: bilan.reputation, scandales: bilan.scandales.length });
     if (a.historique.length > 52) a.historique.shift();
     a.semaine += 1; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine);
+    // Grand Casting mensuel : toutes les 4 semaines (la seule source de nouvelles mannequins)
+    if (bilan.semaine % CONFIG.semainesParCasting === 0) {
+      try { bilan.casting = !!CWGameState.openMonthlyCasting(bilan.semaine / CONFIG.semainesParCasting); a.castingSemaine = bilan.semaine; } catch (e) { console.error('[Casting]', e); }
+    }
     CWGameState.modifyResources({});
     return bilan;
   }
@@ -488,7 +502,7 @@ const CWAgence = (() => {
   }
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
-    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, peutAssigner, estimerOffre,
+    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     genererOffres, metiersOuverts, difficulte, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     lancerSemaine, fiche, rngFrom };
 })();

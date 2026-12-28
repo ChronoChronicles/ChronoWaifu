@@ -1899,6 +1899,8 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   }
 
   function _openCharDetail(instanceId) {
+    // Nouveau « book » de mannequin (pages à feuilleter) ; l'ancienne fiche reste en secours si book.js est absent.
+    if (window.CWBook && CWGameState.getPlayerChar(instanceId)) { try { CWBook.open(instanceId); return; } catch (e) { console.error('[CWBook]', e); } }
     const inst  = CWGameState.getPlayerChar(instanceId);
     if (!inst) return;
     const realDef = CWGameState.getCharDef(inst.charId);
@@ -9958,6 +9960,7 @@ function _buildDefileEnemyTeam(playerTeam, cfg, state, count = 3, scaleMult = 1)
   function renderCasting() {
     const el = document.getElementById('screen-casting');
     if (!el) return;
+    if (window.CWCastingUI) { try { CWCastingUI.render(); return; } catch (e) { console.error('[CWCastingUI]', e); } }
     if (_dpbxEnabled()) { _renderCastingStage(el); return; }   // PC : salle des ventes plein écran
     const state = CWGameState.get();
     const player = state.player;
