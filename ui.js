@@ -222,9 +222,12 @@ const CWGameUI = (() => {
     if (!tutorialDone) {
       // Première ouverture : écran titre → tutoriel → récompenses connexion
       _showTitleScreen(() => {
-        _runTutorial(() => {
-          _launchDailyRewards();
-        });
+        if (window.CWPrologue) {
+          // Nouvelle intro : histoire → nom → lettre → premières mannequins → agence
+          CWPrologue.start(() => { showScreen('agence'); _updateHUD(); _launchDailyRewards(); });
+        } else {
+          _runTutorial(() => { _launchDailyRewards(); });
+        }
       });
     } else {
       // Joueur connu : récompenses de connexion directement
@@ -251,7 +254,7 @@ const CWGameUI = (() => {
 
   function _showTitleScreen(onStart) {
     const state  = CWGameState.get();
-    const tplMsg = state.config.tutorial?.welcomeMessage || 'Le Nexus Glamour vous attend...';
+    const tplMsg = state.config.tutorial?.welcomeMessage || 'Le Nexus s\'efface. Une agence peut encore le sauver.';
 
     const el = document.getElementById('title-screen');
     const tagEl = document.getElementById('title-tagline');

@@ -340,7 +340,7 @@
     try {
       const p = prog(); const lv = level();
       const f = FEATS.find(x => x.level <= lv && x.level > 1 && !p.seen[x.id]);
-      if (f) { p.seen[f.id] = true; const act = await showNouveaute(f); if (act === 'play') { await wait(300); startTuto(f.id); } else refreshAid(); }
+      if (f) { p.seen[f.id] = true; await readLetter(f.level); const act = await showNouveaute(f); if (act === 'play') { await wait(300); startTuto(f.id); } else refreshAid(); }
       else if (!p.seen.core && a.semaine <= 1) { p.seen.core = true; const act = await showNouveaute({ ...BY.core, level: 1 }); if (act === 'play') { await wait(300); startTuto('core'); } }
     } finally { running = false; }
   }
@@ -360,6 +360,9 @@
     const o = _overlay(`<div class="cwp-card cwp-help" style="text-align:left"><div style="text-align:center"><div class="ic">🏅</div><span class="tag">LÉGENDE</span><h2>Objectifs de l'agence</h2></div>${rows}<div class="cwp-acts"><button class="cwp-btn go" data-a="ok">Fermer</button></div></div>`);
     o.addEventListener('click', e => { if (e.target.closest('[data-a]') || e.target === o) _close(o); });
   }
+  function readLetter(lvl, force) {
+    return new Promise(res => { try { const p = prog(); if (!window.CWPrologue || !CWPrologue.letterFor(lvl) || (!force && p.done['l_' + lvl])) return res(); p.done['l_' + lvl] = true; CWPrologue.showLetter(lvl, res); } catch (e) { res(); } });
+  }
   function openHelp() {
     const lv = level(); const p = prog();
     const item = f => { const ok = has(f.id); const todo = ok && !p.done[f.id] && f.id !== 'core' && p.seen[f.id];
@@ -368,9 +371,10 @@
     const o = _overlay(`<div class="cwp-card cwp-help"><div style="text-align:center"><div class="ic">📖</div><span class="tag">AIDE</span><h2>Guide de l'agence</h2><p>Niveau ${lv} · équipe active : ${cap()} mannequins</p></div>
       <div class="cwp-grid">${FEATS.map(item).join('')}</div>
       <div class="cwp-sec" style="margin-top:14px"><b>Raretés recrutables</b><span>Ta réputation attire des mannequins de plus en plus confirmées.</span><div style="margin-top:4px">${raret}</div></div>
+      ${(() => { const L = window.CWPrologue ? Object.keys(CWPrologue.letters).map(Number).filter(n => p.done['l_' + n]) : []; return L.length ? `<div class="cwp-sec" style="margin-top:14px"><b>✉️ Lettres de Madame Vance</b><span>Relis les messages laissés pour toi.</span><div style="margin-top:6px">${L.map(n => `<button class="cwp-btn" data-l="${n}" style="margin:3px 5px 0 0;padding:4px 12px;font-size:.75rem">Niveau ${n}</button>`).join('')}</div></div>` : ''; })()}
       <div style="margin-top:10px;font-size:.78rem;color:#A79CC0"><label><input type="checkbox" id="cwp-all" ${p.all ? 'checked' : ''}> Mode test : tout débloquer</label></div>
       <div class="cwp-acts"><button class="cwp-btn go" data-a="ok">Fermer</button></div></div>`);
-    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-a]')) return _close(o); const g = e.target.closest('[data-g]'); if (g && g.dataset.g) { _close(o); setTimeout(() => showGuide(g.dataset.g, false), 250); } });
+    o.addEventListener('click', e => { const lt = e.target.closest('[data-l]'); if (lt) return CWPrologue.showLetter(+lt.dataset.l); if (e.target === o || e.target.closest('[data-a]')) return _close(o); const g = e.target.closest('[data-g]'); if (g && g.dataset.g) { _close(o); setTimeout(() => showGuide(g.dataset.g, false), 250); } });
     o.querySelector('#cwp-all').addEventListener('change', e => { setAll(e.target.checked); _close(o); window.CWAgenceUI && CWAgenceUI.render && CWAgenceUI.render(); });
   }
   function aidButton() {
