@@ -81,6 +81,7 @@ const CWAgence = (() => {
     scandale: { max: 0.35, audaceDiv: 600, maliceDiv: 900, fatigueMult: 1.5 },
     formationGain: 8,                                      // points de stat par formation
     tagPct: 0.05, tagPlafond: 0.10, tagPlafondPlus: 0.15, tagMaison: 0.03,
+    xp: { base: 80, exposant: 0.6 },                       // courbe d'XP propre à l'agence : coût du niveau n = 80 × n^0,6 (niveau 10 ≈ 18 sem., 50 ≈ 120, 99 ≈ 285)
     reqStatMult: 0.85,                                     // stat minimale d'une offre = 85 % de sa difficulté (prestige 1 → 76 ... prestige 5 → 212)
     lassMetier: { seuil: 3, pas: 0.10, min: 0.5 },         // dès la 4e fois le même métier dans la semaine : −10 % de gain par répétition (plancher −50 %)
                             // tags : ±5 % de gain, plafond ±10 %
@@ -693,6 +694,28 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   }
   function viderPlanning() { const a = ensure(); a.planning = {}; a.tenuesJour = {}; }
 
+  // ─── XP DE L'AGENCE ─────────────────────────────────────────────────────────
+  /** XP nécessaire pour passer au niveau n (courbe propre à l'agence, indépendante du combat). */
+  const xpNiveau = n => Math.round(CONFIG.xp.base * Math.pow(Math.max(2, n), CONFIG.xp.exposant));
+  /** XP d'agence accumulée vers le prochain niveau (stockée dans la fiche de gestion de la mannequin). */
+  function xpActuel(instanceId) { const mq = ensure().mannequins[instanceId]; return mq ? Math.round(mq.xpa || 0) : 0; }
+  /** Ajoute de l'XP ; chaque niveau franchi passe par le moteur du jeu (évolutions, stats) : on lui donne exactement ce qu'il faut pour un niveau. */
+  function gagnerXp(instanceId, xp) {
+    const a = ensure(); const mq = a.mannequins[instanceId]; const ci = CWGameState.getPlayerChar(instanceId); if (!mq || !ci) return;
+    const cap = CC().RARETES[(_def(ci) || {}).rarity || 'common'].cap;
+    if (mq.xpa == null) mq.xpa = ci.xp || 0;
+    if ((ci.level || 1) >= cap) { mq.xpa = 0; return; }
+    mq.xpa += xp;
+    while ((ci.level || 1) < cap && mq.xpa >= xpNiveau((ci.level || 1) + 1)) {
+      mq.xpa -= xpNiveau((ci.level || 1) + 1); const avant = ci.level || 1;
+      let need = 0; try { need = CWGameDatabase.xpForLevel(avant + 1, CWGameState.get().config.level); } catch (_) {}
+      if (need > 0 && Number.isFinite(need)) { ci.xp = Math.min(ci.xp || 0, need - 1); CWGameState.addXpToCharacter(instanceId, need - ci.xp); }
+      if ((ci.level || 1) === avant) { ci.level = avant + 1; }
+      ci.xp = 0;
+      if (ci.level > cap) ci.level = cap;
+    }
+    if ((ci.level || 1) >= cap) mq.xpa = 0;
+  }
   /** Rang (à partir de 0) de cette activité parmi les mêmes métiers confiés à la même mannequin dans la semaine. */
   function repetitionMetier(instanceId, o) {
     const a = ensure(); const t0 = _plage(o)[0]; let n = 0;
@@ -978,8 +1001,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           mq.energie = Math.max(0, mq.energie - cout); mq.humeur = clamp(mq.humeur + (e.resultat === 'echec' ? -5 : e.resultat === 'superbe' ? 5 : 1) + Math.round(gain * CONFIG.primeMannequin / 100), 0, 100);
           travailSemaine[id] = (travailSemaine[id] || 0) + 1;
           const pm = bilan.parMannequin[id] = bilan.parMannequin[id] || { gain: 0, creneaux: 0 }; pm.gain += gain; pm.creneaux++;
-          try { const cap = CC().RARETES[defM.rarity].cap; const ci = CWGameState.getPlayerChar(id); if (ci && ci.level < cap) CWGameState.addXpToCharacter(id, Math.round((8 + (o.prestige || 1) * 4) * Math.max(1, f)));
-            if (ci && ci.level > cap) ci.level = cap; } catch (_) {}
+          try { gagnerXp(id, Math.round((8 + (o.prestige || 1) * 4) * Math.max(1, f))); } catch (_) {}
           mq.reussites[m.famille] = (mq.reussites[m.famille] || 0) + (e.resultat === 'echec' ? 0 : 1);
           mq.compteurs = mq.compteurs || { metier: {}, fam: {} }; if (e.resultat === 'superbe') mq.compteurs.superbes = (mq.compteurs.superbes || 0) + 1;
           if (e.resultat !== 'echec') { mq.compteurs.parStat = mq.compteurs.parStat || {}; (m.stats || []).forEach(s => { mq.compteurs.parStat[s] = (mq.compteurs.parStat[s] || 0) + 1; }); mq.compteurs.metier[m.id] = (mq.compteurs.metier[m.id] || 0) + 1; mq.compteurs.fam[m.famille] = (mq.compteurs.fam[m.famille] || 0) + 1; }
@@ -1060,7 +1082,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;

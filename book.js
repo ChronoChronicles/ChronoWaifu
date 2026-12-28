@@ -147,7 +147,7 @@ const CWBook = (() => {
   }
   function pIntro(d) {
     const cap = (CC().RARETES[d.def.rarity] || CC().RARETES.common).cap; const lvl = d.inst.level || 1; const k = d.k;
-    const need = (window.CWGameDatabase && CWGameDatabase.xpForLevel) ? CWGameDatabase.xpForLevel(lvl + 1, S().get().config.level) : 0;
+    const need = A().xpNiveau(lvl + 1); const xpCur = A().xpActuel(d.inst.instanceId);
     const tier = S().getCharacterAffectionTier ? S().getCharacterAffectionTier(d.inst) : null;
     const hon = A().tagsHonneur(d.a.semaine);
     const tags = (d.def.tags || []).map(tagObj).map(t => { const e = CC().tagEffet(t);
@@ -157,8 +157,8 @@ const CWBook = (() => {
         <div class="bk-dim" style="font-size:.76rem">Aime <b style="color:${SC(k.aimee)}">${SL(k.aimee)}</b> (+20 %) · déteste <b style="color:${SC(k.detestee)}">${SL(k.detestee)}</b> (−10 %)</div>
         <div style="font-size:.78rem;margin-top:3px"><b style="color:var(--gold)">${esc(k.passif.nom)}</b> — <span class="bk-dim">${esc(k.passif.desc)}</span></div></div></div>` : '<div class="bk-dim">Aucun caractère défini.</div>'}
       <div class="bk-sec"><div class="bk-row"><span class="bk-lbl">Niveau</span><span><b>${lvl}</b> / ${cap}</span></div>
-        <div class="bk-bar"><i style="width:${lvl >= cap ? 100 : Math.min(100, Math.round(100 * (d.inst.xp || 0) / Math.max(1, need)))}%"></i></div>
-        <div class="bk-dim" style="font-size:.7rem">${lvl >= cap ? 'Niveau maximal de sa rareté.' : `${fmt(d.inst.xp || 0)} / ${fmt(need)} XP`}</div></div>
+        <div class="bk-bar"><i style="width:${lvl >= cap ? 100 : Math.min(100, Math.round(100 * xpCur / Math.max(1, need)))}%"></i></div>
+        <div class="bk-dim" style="font-size:.7rem">${lvl >= cap ? 'Niveau maximal de sa rareté.' : `${fmt(xpCur)} / ${fmt(need)} XP`}</div></div>
       ${tier ? `<div class="bk-sec"><div class="bk-row"><span class="bk-lbl">Affinité</span><span>Niveau <b>${tier.level}</b></span></div>
         <div class="bk-bar"><i style="width:${tier.nextThreshold ? Math.min(100, Math.round(100 * (tier.points - (tier.prevThreshold || 0)) / Math.max(1, tier.nextThreshold - (tier.prevThreshold || 0)))) : 100}%;background:#E58BB3"></i></div></div>` : ''}
       <div class="bk-sec" style="flex:1;min-height:0"><div class="bk-lbl">Tags</div>${tags || '<div class="bk-dim">Aucun tag.</div>'}

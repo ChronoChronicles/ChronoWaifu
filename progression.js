@@ -33,7 +33,7 @@
 
     { id: 'casting', level: 2, icon: '🎬', title: 'Le Grand Casting', pitch: 'Tous les 4 semaines, de nouvelles mannequins se présentent. Remporte les enchères face aux agences rivales.', reward: { or: 400, rep: 0 }, grant: { or: 400 },
       steps: [
-        { sel: '#ag-casting', text: 'Le Grand Casting est ouvert ! Clique ici pour y entrer. (Il se représente tous les 4 semaines.)', wait: 'click' },
+        { before: 'casting', sel: '#ag-casting', text: 'Le Grand Casting est ouvert ! Clique ici pour y entrer. (Il se représente tous les 4 semaines.)', wait: 'click' },
         { sel: '.ct-bid', text: 'Chaque candidate a un prix de départ. Si tu la veux, surenchéris : les agences rivales feront de même.', wait: 'next' },
         { sel: '#ct-bid', text: 'Fais une enchère sur la candidate qui te plaît (tu peux aussi passer).', wait: 'click' }],
       guide: [
@@ -289,7 +289,10 @@
   }
   function nextStep() { T.i++; T.waitStart = Date.now(); T.click = false;
     const f = T.f; const s = f.steps[T.i]; if (!s) { endTuto(true); return; }
-    if (s.before) { try { const a = A().ensure(); if (s.before === 'vol') A().forceVol && A().forceVol();
+    if (s.before === 'casting') { try {                                       // pas de casting en cours : on en ouvre un pour que le tuto soit jouable
+        if (!CWGameState.getPlayer().currentCasting) CWGameState.openMonthlyCasting(Math.max(1, Math.round(A().ensure().semaine / 4)));
+        if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) { console.error('[Tuto casting]', e); } }
+    else if (s.before) { try { const a = A().ensure(); if (s.before === 'vol') A().forceVol && A().forceVol();
         const o = a.offres.find(x => s.before === 'vol' ? x.volee : s.before === 'formation' ? x.kind === 'formation' : s.before === 'duo' ? x.duo : false);
         if (o && window.CWAgenceUI && CWAgenceUI.focusDay) CWAgenceUI.focusDay(o.long ? 0 : o.jour); else if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) {} }
     T.step = s; T.shown = -1; tick();
@@ -299,7 +302,7 @@
     if (!T || !T.step) return; const s = T.step; let el = targetOf(s); const tip = $('.tip', T.root);
     const missing = !el || !el.offsetParent && el.tagName !== 'BODY'; const waitedLong = Date.now() - T.waitStart > 1600;
     if (missing && s.sel && !waitedLong) { tip.style.display = 'none'; $('.ring', T.root).style.display = 'none'; layoutBlock(null); return; }
-    const needNext = s.wait === 'next' || !s.sel || missing;                   // pas de cible : message à lire
+    const needNext = s.wait === 'next' || !s.sel || missing || (el && el.disabled === true);                   // pas de cible : message à lire
     if (typeof s.wait === 'function' && s.wait()) { return nextStep(); }
     if (T.step !== s) return;
     const key = s.sel + ':' + needNext + ':' + (missing ? 'm' : 'o'); const rect = (!missing && el) ? el.getBoundingClientRect() : null;
