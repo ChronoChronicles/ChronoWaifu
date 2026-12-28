@@ -7185,6 +7185,7 @@
   <script src="casting-ui.js"></script>
   <script src="seq-ui.js"></script>
   <script src="prologue.js"></script>
+<script src="title.js"></script>
 <script src="progression.js"></script>
 <script>
 /* Hub : état de l'agence */
@@ -7388,18 +7389,22 @@ setInterval(()=>{ try{
       window.__cwSuspendAutosave = () => { _autosaveSuspended = true; };
       window.__cwRestoreAutosave = () => { _autosaveSuspended = false; };
 
-      // 5. Initialiser l'interface
-      CWGameUI.init();
-
-      // 6. Panneau d'administration : initialisé et accessible UNIQUEMENT si
+      // 5. Panneau d'administration : initialisé et accessible UNIQUEMENT si
       //    ce compte a les droits admin (vérifié côté serveur, cf. Supabase RLS —
-      //    le masquage ici n'est qu'un confort d'affichage, pas la vraie sécurité)
+      //    le masquage ici n'est qu'un confort d'affichage, pas la vraie sécurité).
+      //    Initialisé avant l'écran titre pour être disponible dès l'accueil.
       if (isAdmin) {
         CWAdminPanel.init();
         const toggleBtn = document.getElementById('admin-toggle');
         toggleBtn?.classList.add('visible');
         toggleBtn?.addEventListener('click', () => CWAdminPanel.toggle());
       }
+
+      // 6. Écran titre : choix de la partie (3 emplacements + sauvegarde auto),
+      //    puis initialisation de l'interface sur la partie choisie
+      await CWTitle.open({ userId, isAdmin });
+      CWGameUI.init();
+      CWTitle.attach();
 
       // 7. Sauvegarder aussi quand on quitte/rafraîchit la page (best effort :
       //    une requête réseau au unload n'est jamais garantie d'aboutir, mais

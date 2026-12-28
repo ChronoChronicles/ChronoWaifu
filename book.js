@@ -144,6 +144,7 @@ const CWBook = (() => {
       <div class="bk-radar"><svg viewBox="0 0 300 300" width="100%" height="100%">${[.25, .5, .75, 1].map(f => `<polygon points="${ring(f)}" fill="none" stroke="#3B2D57" stroke-width="${f === 1 ? 1.6 : 1}"/>`).join('')}
         ${ids.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${pt(i, 1)[0]}" y2="${pt(i, 1)[1]}" stroke="#3B2D57"/>`).join('')}
         <g class="poly"><polygon points="${poly}" fill="rgba(227,197,143,.28)" stroke="#E3C58F" stroke-width="2.4" stroke-linejoin="round"/>${dots}</g>${lab}</svg></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px 10px;font-size:.7rem;margin:4px 0 6px">${ids.map(s => `<div title="${Math.round(100 * st[s] / (cap[s] || 1))} % du cap"><span style="color:${SC(s)}">${SI(s)} ${SL(s)}</span> <b>${st[s]}</b><span class="bk-dim"> / ${cap[s]} · ${Math.round(100 * st[s] / (cap[s] || 1))} %</span></div>`).join('')}</div>
       <div class="bk-row" style="justify-content:center;gap:16px"><span class="bk-dim">Total</span><b class="bk-h" style="font-size:1.4rem;color:var(--gold)">${fmt(tot)}</b></div>`, pn: 2 };
   }
   function pStats(d) {
@@ -160,7 +161,7 @@ const CWBook = (() => {
     const ps = Object.entries(pas).map(([p, w]) => { const stt = PS[p]; const info = CC().PASSIFS[stt]; return `<div style="font-size:.76rem"><b style="color:${SC(stt)}">${esc(info.nom)}${w < 1 ? ' (½)' : ''}</b> <span class="bk-dim">${esc(info.desc)}</span></div>`; }).join('');
     return { html: `<div class="bk-lbl">Détail</div><div style="display:flex;flex-direction:column;gap:7px">${rows}</div>
       <div class="bk-sec" style="margin-top:auto"><div class="bk-lbl">Passifs</div>${ps || '<div class="bk-dim">Aucun passif.</div>'}
-        <div class="bk-dim" style="font-size:.68rem">Énergie max ${A().energieMax(id)} · plafond de travail ${A().CONFIG.maxHeuresJour} h/jour, ${A().CONFIG.maxHeuresSemaine} h/semaine.</div></div>`, pn: 3 };
+        <div class="bk-dim" style="font-size:.68rem">Salaire <b style="color:var(--gold)">${A().salaire(id)} / sem.</b> · Énergie max ${A().energieMax(id)} · plafond de travail ${A().CONFIG.maxHeuresJour} h/jour, ${A().CONFIG.maxHeuresSemaine} h/semaine.</div></div>`, pn: 3 };
   }
   function tenueCards(d) {
     const id = d.inst.instanceId; const info = A().tenuesInfo(id);

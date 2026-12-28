@@ -221,7 +221,7 @@ const CWGameUI = (() => {
 
     if (!tutorialDone) {
       // Première ouverture : écran titre → tutoriel → récompenses connexion
-      _showTitleScreen(() => {
+      (window.CWTitle ? (cb => cb()) : _showTitleScreen)(() => {
         if (window.CWPrologue) {
           // Nouvelle intro : histoire → nom → lettre → premières mannequins → agence
           CWPrologue.start(() => { showScreen('agence'); _updateHUD(); _launchDailyRewards(); });

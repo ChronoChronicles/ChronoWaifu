@@ -292,7 +292,7 @@ const CWAgenceUI = (() => {
         <div class="ag-stats">
           <span class="ag-coin"><i>$</i>${fmt(p.currency?.gold || 0)}</span>
           <span>Réputation <b>${p.reputation || 0}</b></span>
-          <span>Loyer <b>${A().CONFIG.loyerParNiveau * niv + A().chargesLocaux()}</b>/sem.</span><span>Salaires <b>${A().salaires()}</b>/sem.</span>
+          <span>Loyer <b>${A().CONFIG.loyerParNiveau * niv + A().chargesLocaux()}</b>/sem.</span><span>Salaires <b>${A().salaires()}</b>/sem.</span>${A().dette() > 0 ? `<span class="ag-bad" title="Faillite si la dette atteint ${A().CONFIG.faillite.detteBase + A().CONFIG.faillite.detteParNiveau * niv} ou dure encore ${A().joursAvantFaillite()} semaines">Dette <b>${fmt(A().dette())}</b></span>` : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('saisons')) ? _saisonChip() : ''}
           <span class="ag-lvl">Niveau ${niv}</span>
           <button class="ag-btn" id="ag-back" style="padding:5px 13px">Retour</button>
@@ -334,7 +334,7 @@ const CWAgenceUI = (() => {
     const R = CWCaracteres.RARETES[def.rarity] || CWCaracteres.RARETES.common; const st = A().stats(id), cap = A().statsCap(id);
     const mq = a.mannequins[id] || { energie: 0 }; const max = A().energieMax(id); const mt = o ? meta(o) : null; const used = mt ? mt.stats : [];
     const hon = A().tagsHonneur(a.semaine); const tags = (def.tags || []).slice(0, 5);
-    const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span>${SN(s)}<b>${st[s]}</b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
+    const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span title="${Math.round(100 * st[s] / (cap[s] || 1))} % du cap">${SN(s)}<b>${st[s]}<small style="font-weight:500;color:var(--dim);font-size:.68em"> / ${cap[s]}</small></b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
     const im = o ? tenueImg(id, o) : null; const jj = o ? o.jour : Math.min(_jour, 5); const jH = A().heuresJour(id, jj), sH = A().heuresSemaine(id);
     let tenue = '';
     if (!(typeof CWProg === 'undefined' || CWProg.has('tags'))) tenue = ''; else if (o && o.kind === 'metier') tenue = _tenuesHtml(a, o);
@@ -344,6 +344,7 @@ const CWAgenceUI = (() => {
         <div class="ag-kr">${k ? `<span class="k" title="${esc(String(k.passif && k.passif.desc || ''))}">${CWCaracteres.emblem(k.id, 18)} ${esc(k.name)}</span>` : ''}<span>Niv. ${inst.level || 1} / ${R.cap}</span></div>
         <div class="ag-en"><span>Énergie</span><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%;background:${mq.energie / max < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><b>${Math.round(mq.energie)}/${max}</b></div>
         <div class="ag-en" title="Maximum ${A().CONFIG.maxHeuresJour} h par jour et ${A().CONFIG.maxHeuresSemaine} h par semaine"><span>Heures</span><b>Jour ${jH}/${A().CONFIG.maxHeuresJour} h</b><b style="margin-left:auto">Sem. ${sH}/${A().CONFIG.maxHeuresSemaine} h</b></div>
+        <div class="ag-en" title="Prélevé chaque fin de semaine tant qu'elle est dans l'équipe active (selon sa rareté et son niveau)"><span>Salaire</span><b style="margin-left:auto;color:var(--gold)">${fmt(A().salaire(id))} / sem.</b></div>
         <div class="ag-st">${stRows}</div>
         ${tags.length ? `<div class="ag-chips">${tags.map(t => `<span class="${hon.includes(t) ? 'hon' : ''}" title="${hon.includes(t) ? 'À l\'honneur cette semaine' : ''}">${esc(tagName(t))}</span>`).join('')}</div>` : ''}
         ${tenue}
@@ -495,6 +496,7 @@ const CWAgenceUI = (() => {
       if (d.sc >= .15) al.push(['warn', `Scandale ${Math.round(d.sc * 100)} % possible (${name(id)})`]);
       if (d.n && d.fin < mx * .25) al.push(['warn', `${name(id)} finit la semaine à ${Math.max(0, d.fin)}/${mx} d'énergie`]);
       if (!d.n) al.push(['dim', `${name(id)} n'a rien de prévu : repos`]); });
+    { const gold = (CWGameState.getPlayer().currency.gold || 0); if (gold + net < 0) al.push(['warn', `Trésorerie insuffisante : environ ${fmt(-(gold + net))} de dette à la fin de la semaine`]); }
     const tn = a.actifs.filter(id => Object.keys(per[id].tenues).length).map(id => `<div class="al">${esc(name(id))} : ${Object.entries(per[id].tenues).map(([n, i]) => esc(i + ' ' + n)).join(', ')}</div>`).join('');
     return `<aside class="ag-fj"><div class="ag-lbl">Bilan prévisionnel · semaine ${a.semaine}</div><h3 class="ag-h">Prêt à lancer ?</h3>
       <div class="sec"><div class="ln"><span>Gains estimés</span><b style="color:var(--gold)">+${fmt(T.gains)}</b></div><div class="ln"><span>Formations</span><b>−${fmt(T.form)}</b></div><div class="ln"><span>Loyer de l'agence</span><b>−${fmt(loyer)}</b></div><div class="ln"><span>Salaires de l'équipe</span><b>−${fmt(sal)}</b></div>
@@ -522,7 +524,7 @@ const CWAgenceUI = (() => {
     const cards = list.map((x, n) => { const id = x.i.instanceId; const on = a.actifs.includes(id); const k = CWCaracteres.of(x.d); const st = A().stats(id); const t = A().STAT_IDS.reduce((s, q) => s + st[q], 0);
       return `<div class="ag-eq ${on ? 'on' : ''}" data-e="${id}" style="animation-delay:${Math.min(n, 24) * 18}ms" title="${on ? 'Clique pour retirer de l\'équipe' : 'Clique pour l\'ajouter à l\'équipe'}">
         <div class="sqw">${sq(id)}<span class="rr" style="color:${RAR_COL[x.d.rarity] || '#fff'}">${'★'.repeat(RARI[x.d.rarity] || 1)}</span>${k ? `<span class="kk">${CWCaracteres.emblem(k.id, 22)}</span>` : ''}${on ? '<span class="tk">✓ En poste</span>' : ''}<button class="bk" data-bk="${id}" title="Ouvrir son book">📖</button></div>
-        <div class="nm">${esc(x.i.nickname || x.d.name)}</div><div class="sb">Niv. ${x.i.level || 1}${k ? ' · ' + esc(k.name) : ''} · ${fmt(t)}</div></div>`; }).join('');
+        <div class="nm">${esc(x.i.nickname || x.d.name)}</div><div class="sb">Niv. ${x.i.level || 1}${k ? ' · ' + esc(k.name) : ''} · ${fmt(t)}</div><div class="sb" style="color:var(--gold)" title="Salaire hebdomadaire (rareté et niveau)">💰 ${fmt(A().salaire(id))} / sem.</div></div>`; }).join('');
     const slots = Array.from({ length: sl }, (_, n) => { const id = a.actifs[n]; return id ? `<div class="sl full" data-e="${id}" title="${esc(name(id))}"><div class="sqw">${sq(id)}</div></div>` : '<div class="sl"><span>+</span></div>'; }).join('');
     return `<div class="ag-modal" id="ag-modal"><div class="ag-box eq">
       <div class="eh"><div><div class="ag-lbl">Ton agence</div><h3 class="ag-h">Équipe active</h3></div>
@@ -531,7 +533,7 @@ const CWAgenceUI = (() => {
       <div class="ag-hint" style="font-size:.76rem">Clique sur une mannequin pour l'ajouter ou la retirer. Retirer une mannequin efface son planning de la semaine. Reste appuyé sur 📖 pour feuilleter son book.</div>
       <div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide : rendez-vous au Grand Casting.</div>'}</div>
       ${_ententesHtml(a)}
-      <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
+      <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements · salaires <b style="color:var(--gold)">${fmt(A().salaires())}</b> / sem.${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
   }
   const RAR_COL = { common: '#B9ADCB', uncommon: '#9CC9AE', rare: '#7FD0E0', epic: '#C69CF0', legendary: '#E3C58F', mythic: '#EE8A97' };
 
@@ -628,7 +630,7 @@ const CWAgenceUI = (() => {
       <div class="bh"><div><div class="ag-lbl">Semaine ${b.semaine}</div><h3 class="ag-h">Bilan de la semaine</h3></div>
         <div class="net"><span class="ag-lbl">Gain net</span><b class="ag-h ${net < 0 ? 'ag-bad' : ''}">${net >= 0 ? '+' : '−'}<span data-count="${Math.abs(Math.round(net))}">0</span></b></div></div>
       <div class="bpills"><div class="ag-pill2"><span>Gains</span><b>+${fmt(b.gains)}</b></div><div class="ag-pill2"><span>Réputation</span><b class="${b.reputation < 0 ? 'ag-bad' : 'ag-ok'}">${b.reputation >= 0 ? '+' : ''}${b.reputation}</b></div>
-        <div class="ag-pill2"><span>Loyer</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.loyer)}${b.loyerImpaye ? ' (impayé !)' : ''}</b></div><div class="ag-pill2"><span>Salaires</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.salaires || 0)}</b></div>${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? `<div class="ag-pill2"><span>Agence · classement</span><b>Niv. ${b.niveau} · ${b.rang || '–'}<sup style="font-size:.6em">${b.rang === 1 ? 're' : 'e'}</sup>/${b.nbAgences || 6}${b.rangAvant && b.rang !== b.rangAvant ? ` <span class="${b.rang < b.rangAvant ? 'ag-ok' : 'ag-bad'}">${b.rang < b.rangAvant ? '▲' : '▼'}</span>` : ''}</b></div>` : `<div class="ag-pill2"><span>Agence</span><b>Niv. ${b.niveau}</b></div>`}</div>
+        <div class="ag-pill2"><span>Loyer</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.loyer)}${b.loyerImpaye ? ' (impayé !)' : ''}</b></div>${b.dette > 0 ? `<div class="ag-pill2"><span>Dette</span><b class="ag-bad">${fmt(b.dette)} / ${fmt(b.detteLimite)}</b></div>` : ''}<div class="ag-pill2"><span>Salaires</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.salaires || 0)}</b></div>${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? `<div class="ag-pill2"><span>Agence · classement</span><b>Niv. ${b.niveau} · ${b.rang || '–'}<sup style="font-size:.6em">${b.rang === 1 ? 're' : 'e'}</sup>/${b.nbAgences || 6}${b.rangAvant && b.rang !== b.rangAvant ? ` <span class="${b.rang < b.rangAvant ? 'ag-ok' : 'ag-bad'}">${b.rang < b.rangAvant ? '▲' : '▼'}</span>` : ''}</b></div>` : `<div class="ag-pill2"><span>Agence</span><b>Niv. ${b.niveau}</b></div>`}</div>
       <div class="bbody"><div class="bl-l"><div class="ag-lbl">Résultats des activités</div>
         <div class="rbar">${RES.map(([k, l, c]) => res[k] ? `<i style="flex:${res[k]};background:${c}" title="${l}">${res[k]}</i>` : '').join('')}</div>
         <div class="rleg">${RES.map(([k, l, c]) => `<span><u style="background:${c}"></u>${l} <b>${res[k]}</b></span>`).join('')}</div>
@@ -636,6 +638,7 @@ const CWAgenceUI = (() => {
         ${b.classement ? `<div class="ag-un"><div class="ic">${['🥇', '🥈', '🥉'][b.classement.rang - 1] || '🏁'}</div><div><div class="ag-lbl">Classement mensuel</div><b>${b.classement.rang}${b.classement.rang === 1 ? 're' : 'e'} place</b><div class="ag-hint" style="font-size:.72rem">${b.classement.or || b.classement.rep ? (b.classement.or ? '🪙 +' + fmt(b.classement.or) + ' · ' : '') + '🌟 +' + b.classement.rep : 'Pas de récompense ce mois-ci'}</div></div></div>` : ''}
         ${cl ? `<div class="ag-lbl" style="margin-top:6px">Clients</div>${cl}` : ''}
         ${ch ? `<div class="ag-lbl" style="margin-top:6px">Bonnes surprises</div>${ch}` : ''}
+        ${b.dette > 0 ? `<div class="ag-sc majeur" style="margin-top:6px"><div><b>⚠ Trésorerie dans le rouge</b><small>Dette de ${fmt(b.dette)} (limite ${fmt(b.detteLimite)}) · faillite dans ${Math.max(0, A().CONFIG.faillite.semainesMax - b.fauche)} semaine${A().CONFIG.faillite.semainesMax - b.fauche > 1 ? 's' : ''} si elle n'est pas remboursée${b.interets ? ` · intérêts +${fmt(b.interets)}` : ''}</small></div></div>` : ''}
         ${sc ? `<div class="ag-lbl" style="margin-top:6px">Scandales</div>${sc}` : ''}
         ${cast ? `<div class="ag-cast">🎬<div><b>Le Grand Casting est ouvert !</b><div class="ag-hint" style="font-size:.72rem">De nouvelles mannequins t'attendent.</div></div><button class="ag-btn gold" id="ag-to-casting">Y aller</button></div>` : ''}</div>
         <div class="bl-r"><div class="ag-lbl">Gains par mannequin</div><div class="bgrid">${cards || '<div class="ag-hint">Aucune activité cette semaine : tout le monde s\'est reposé.</div>'}</div></div></div>

@@ -70,6 +70,12 @@ const CWAgence = (() => {
     gainMult: 0.25,                                        // échelle globale des gains en or (la réputation n'est pas touchée)
     repMult: 0.8,                                          // échelle de la réputation gagnée
     primeMannequin: 0.20,
+    // Faillite : un loyer ou des salaires impayés deviennent une dette (avec intérêts). Perdu si la dette dépasse la limite, ou si elle dure trop longtemps.
+    faillite: { detteBase: 800, detteParNiveau: 500, interet: 0.05, semainesMax: 6 },
+    // Tenues alternatives : longues à obtenir, mais puissantes. Profil « metier » : gros bonus de gain sur ses métiers ; « stat » : gros bonus sur une seule stat.
+    tenueProfil: { lingerie: 'stat', maillot: 'metier', sport: 'stat', business: 'metier', soiree: 'metier', fantasy: 'stat' },
+    tenueMult: { metier: { gain: 4, stat: 1.5 }, stat: { gain: 1.2, stat: 7 }, mixte: { gain: 2.5, stat: 4 } },
+    tenueSemaines: [40, 50, 60, 70, 80, 90],               // semaines de travail avec la mannequin (≈ 4,5 min de jeu chacune : 3 h à 6,8 h)
     // Salaire hebdomadaire par mannequin de l'équipe active : base selon la rareté × (1 + 2,5 % par niveau au-delà du 1er)
     salaireBase: { common: 30, uncommon: 55, rare: 100, epic: 190, legendary: 350, mythic: 650 }, salaireParNiveau: 0.025,
     scandale: { max: 0.35, audaceDiv: 600, maliceDiv: 900, fatigueMult: 1.5 },
@@ -339,14 +345,49 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     else if (k.type === 'niveau') cur = inst ? inst.level || 1 : 1;
     else if (k.type === 'affinite') cur = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
     else if (k.type === 'agence') cur = niveauAgence(a.renommee);
-    let label = CC().condLabel(k); if (k.type === 'stat' && k.unite === 'pct') label = `${CC().STAT_LABEL[k.stat]} ≥ ${req} (${k.valeur} % du cap)`;
+    const SL = CC().STAT_LABEL, esprit = k.car ? `Esprit « ${k.car} » : ` : '';
+    if (k.type === 'semaines') { req = k.valeur; cur = (mq && mq.semainesTravaillees) || 0; }
+    else if (k.type === 'superbes') { req = k.n; cur = cpt.superbes || 0; }
+    else if (k.type === 'sansscandale') { req = k.n; cur = cpt.sansScandale || 0; }
+    else if (k.type === 'humeur') { req = k.n; cur = cpt.bonneHumeur || 0; }
+    else if (k.type === 'formation') { req = k.valeur; cur = (mq && mq.formation && mq.formation[k.stat]) || 0; }
+    else if (k.type === 'parstat') { req = k.n; cur = (cpt.parStat && cpt.parStat[k.stat]) || 0; }
+    else if (k.type === 'cibles') { req = k.n; cur = (k.cibles || []).reduce((s, c) => s + (String(c).startsWith('fam:') ? (cpt.fam[c.slice(4)] || 0) : (cpt.metier[c] || 0)), 0); }
+    let label = CC().condLabel(k);
+    if (k.type === 'stat' && k.unite === 'pct') { const cp = statsCap(instanceId)[k.stat] || 0; label = `${SL[k.stat]} ≥ ${req} sur un cap de ${cp} (${k.valeur} % du cap)`; }
+    else if (k.type === 'semaines') label = `Travailler ${req} semaines avec elle (≈ ${(req * 4.5 / 60).toFixed(1).replace('.0', '')} h de jeu)`;
+    else if (k.type === 'superbes') label = `${esprit}décrocher ${req} résultats Superbes`;
+    else if (k.type === 'sansscandale') label = `${esprit}${req} semaines de travail sans scandale`;
+    else if (k.type === 'humeur') label = `${esprit}${req} semaines avec une humeur ≥ 80`;
+    else if (k.type === 'formation') label = `Stat préférée : +${req} points de formation en ${SL[k.stat]}`;
+    else if (k.type === 'parstat') label = `Stat préférée : réussir ${req} activités qui misent sur ${SL[k.stat]}`;
+    else if (k.type === 'cibles') label = `Tenue : réussir ${req} activités qu'elle vise (${(k.cibles || []).map(c => _cibleLbl(c)).join(', ')})`;
     return { ok: cur >= req, cur: Math.min(cur, req), req, label };
+  }
+  const _h = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const _cibleLbl = c => { if (String(c).startsWith('fam:')) { const f = FAMILLES[c.slice(4)]; return f ? f.name : c; } const m = METIER_BY_ID[c]; return m ? m.name : c; };
+  /** Objectifs personnels d'une tenue pour une mannequin : 1 du caractère + 1 de la stat préférée + 1 de la tenue (2-3 variantes chacun, tirées selon la mannequin) + durée de travail. */
+  function objectifsTenue(def, v) {
+    const T = Math.max(0, CC().RAR_ORDER.indexOf(v.def.minRarity)); const tt = v.def.exclusive ? 3 : T; const wk = CONFIG.tenueSemaines[tt] || 60;
+    const k = CC().of(def); const car = k ? k.name : null; const st = k ? k.aimee : 'charme'; const seed = _h((def.id || '') + ':' + v.def.id);
+    const pick = (n, salt) => _h(seed + ':' + salt) % n;
+    const K = [{ type: 'superbes', n: 10 + 4 * tt, car }, { type: 'sansscandale', n: 20 + 6 * tt, car }, { type: 'humeur', n: 15 + 5 * tt, car }][pick(3, 'k')];
+    const S = [{ type: 'stat', stat: st, valeur: 75 + 4 * tt, unite: 'pct' }, { type: 'formation', stat: st, valeur: 40 + 16 * tt }, { type: 'parstat', stat: st, n: 25 + 10 * tt }][pick(3, 's')];
+    const cb = v.cibles || []; const i1 = cb.length ? pick(cb.length, 't1') : 0; const c1 = cb[i1];
+    const nm = c => String(c).startsWith('fam:') ? 20 + 6 * tt : 6 + 2 * tt;
+    const Tv = [{ type: 'cibles', cibles: cb, n: 30 + 10 * tt }, c1 ? { type: 'metier', cible: c1, n: nm(c1) } : { type: 'cibles', cibles: cb, n: 30 + 10 * tt },
+      cb.length > 1 ? { type: 'metier', cible: cb[(i1 + 1) % cb.length], n: nm(cb[(i1 + 1) % cb.length]) } : { type: 'cibles', cibles: cb, n: 30 + 10 * tt }][pick(3, 't')];
+    return [K, S, Tv, { type: 'semaines', valeur: wk }];
   }
   /** Tenues disponibles (selon la rareté / la fiche) d'une mannequin, avec l'avancement de leurs conditions. */
   function tenuesInfo(instanceId) {
     const inst = CWGameState.getPlayerChar(instanceId); if (!inst) return [];
     const def = _def(inst); const mq = ensure().mannequins[instanceId] || {};
-    return CC().tenuesDe(def, tenuesGlobales()).filter(v => v.dispo).map(v => {
+    return CC().tenuesDe(def, tenuesGlobales()).filter(v => v.dispo).map(v0 => {
+      // Bonus renforcés selon le profil de la tenue (spécialiste d'un métier, ou gros bonus sur une seule stat)
+      const profil = v0.def.profil || CONFIG.tenueProfil[v0.def.id] || 'mixte'; const M = CONFIG.tenueMult[profil] || CONFIG.tenueMult.mixte;
+      const conds = v0.surcharge && v0.surcharge.cond ? v0.conditions.concat(v0.conditions.some(k => k.type === 'semaines') ? [] : [{ type: 'semaines', valeur: CONFIG.tenueSemaines[Math.max(0, CC().RAR_ORDER.indexOf(v0.def.minRarity))] || 60 }]) : objectifsTenue(def, v0);
+      const v = { ...v0, profil, gainPct: Math.round((v0.gainPct || 0) * M.gain), statBonus: v0.statBonus ? { stat: v0.statBonus.stat, pct: Math.round(v0.statBonus.pct * M.stat) } : null, conditions: conds };
       const prog = v.conditions.map(k => _condEval(instanceId, k));
       return { id: v.def.id, def: v.def, eff: v, prog, debloquee: !!(mq.tenues && mq.tenues[v.def.id]) || prog.every(p => p.ok), image: v.image };
     });
@@ -863,7 +904,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           try { const cap = CC().RARETES[defM.rarity].cap; const ci = CWGameState.getPlayerChar(id); if (ci && ci.level < cap) CWGameState.addXpToCharacter(id, Math.round((8 + (o.prestige || 1) * 4) * Math.max(1, f)));
             if (ci && ci.level > cap) ci.level = cap; } catch (_) {}
           mq.reussites[m.famille] = (mq.reussites[m.famille] || 0) + (e.resultat === 'echec' ? 0 : 1);
-          if (e.resultat !== 'echec') { mq.compteurs = mq.compteurs || { metier: {}, fam: {} }; mq.compteurs.metier[m.id] = (mq.compteurs.metier[m.id] || 0) + 1; mq.compteurs.fam[m.famille] = (mq.compteurs.fam[m.famille] || 0) + 1; }
+          mq.compteurs = mq.compteurs || { metier: {}, fam: {} }; if (e.resultat === 'superbe') mq.compteurs.superbes = (mq.compteurs.superbes || 0) + 1;
+          if (e.resultat !== 'echec') { mq.compteurs.parStat = mq.compteurs.parStat || {}; (m.stats || []).forEach(s => { mq.compteurs.parStat[s] = (mq.compteurs.parStat[s] || 0) + 1; }); mq.compteurs.metier[m.id] = (mq.compteurs.metier[m.id] || 0) + 1; mq.compteurs.fam[m.famille] = (mq.compteurs.fam[m.famille] || 0) + 1; }
           bilan.lignes.push(ligne);
           if (has('scandales') && !ligne.scandale && bilan.chances.length < 2 && (e.resultat === 'superbe' || e.resultat === 'reussi')) {
             const pc = (e.resultat === 'superbe' ? 0.3 : 0.08) * (1 + 0.1 * ((o.prestige || 1) - 1));
@@ -882,9 +924,22 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     a.renommee += Math.max(0, bilan.renommee); _avancerRivales(a, Math.max(0, bilan.renommee), rng);
     bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee); bilan.charges = _charges(); bilan.loyer += bilan.charges;
     bilan.salairesDetail = a.actifs.map(id => ({ id, montant: salaire(id) })); bilan.salaires = bilan.salairesDetail.reduce((s, x) => s + x.montant, 0);
-    if ((P().currency.gold || 0) >= bilan.loyer + bilan.salaires) CWGameState.modifyResources({ gold: -(bilan.loyer + bilan.salaires) });
-    else { P().reputation = Math.max(0, (P().reputation || 0) - 1); bilan.loyerImpaye = true; }
-    a.actifs.forEach(id => { const mq = a.mannequins[id];
+    { // Paiement : loyer + salaires ; ce qui ne peut pas être payé devient une dette (avec intérêts), remboursée dès que l'argent revient
+      const due = bilan.loyer + bilan.salaires; let g = P().currency.gold || 0; const F = CONFIG.faillite; const niv = niveauAgence(a.renommee);
+      if (a.dette > 0) { const it = Math.round(a.dette * F.interet); a.dette += it; bilan.interets = it; }
+      const paye = Math.min(g, due); g -= paye; const reste = due - paye; a.dette = (a.dette || 0) + reste;
+      if (a.dette > 0 && g > 0) { const r = Math.min(g, a.dette); g -= r; a.dette -= r; bilan.detteRemboursee = r; }
+      if (g !== (P().currency.gold || 0)) { P().currency.gold = g; CWGameState.modifyResources({ gold: 0 }); }
+      if (reste > 0) { P().reputation = Math.max(0, (P().reputation || 0) - 1); bilan.loyerImpaye = true; }
+      a.fauche = a.dette > 0 ? (a.fauche || 0) + 1 : 0;
+      bilan.dette = Math.round(a.dette || 0); bilan.fauche = a.fauche; bilan.detteLimite = F.detteBase + F.detteParNiveau * niv;
+      if (a.dette >= bilan.detteLimite) a.faillite = { raison: 'dette', semaine: a.semaine, niveau: niv, renommee: Math.round(a.renommee), dette: bilan.dette };
+      else if (a.fauche >= F.semainesMax) a.faillite = { raison: 'duree', semaine: a.semaine, niveau: niv, renommee: Math.round(a.renommee), dette: bilan.dette };
+      if (a.faillite) bilan.faillite = a.faillite;
+    }
+    a.actifs.forEach(id => { const mq = a.mannequins[id]; mq.compteurs = mq.compteurs || { metier: {}, fam: {} };
+      if (travailSemaine[id] && !bilan.scandales.some(s => s.id === id)) mq.compteurs.sansScandale = (mq.compteurs.sansScandale || 0) + 1;
+      if (travailSemaine[id] && mq.humeur >= 80) mq.compteurs.bonneHumeur = (mq.compteurs.bonneHumeur || 0) + 1;
       mq.lassitude = travailSemaine[id] ? Math.min(CONFIG.lassitudeMax, (mq.lassitude || 0) + 1) : 0;
       mq.semainesTravaillees = (mq.semainesTravaillees || 0) + (travailSemaine[id] ? 1 : 0);
       mq.energie = Math.min(energieMax(id), mq.energie + 15); mq.humeur = clamp(mq.humeur + 3 * lvl('detente'), 0, 100); });
@@ -927,8 +982,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   }
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
-    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
+    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     genererOffres, metiersOuverts, difficulte, estimer, assigner, retirer, viderPlanning, autoPlanifier,
-    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
+    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
