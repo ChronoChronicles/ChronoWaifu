@@ -2637,7 +2637,9 @@ const CWGameState = (() => {
 
     for (let i = 0; i < candidateCount && (unowned.length > 0 || ownedBase.length > 0); i++) {
       const rollOwned = ownedBase.length > 0 && (unowned.length === 0 || Math.random() < ownedChance);
-      const pool = rollOwned ? ownedBase : unowned;
+      const pool0 = rollOwned ? ownedBase : unowned;
+      const pool = (typeof CWProg !== 'undefined') ? pool0.filter(c => CWProg.rarityOk(c.rarity)) : pool0;   // raretés encore hors de portée : jamais recrutables
+      if (!pool.length) continue;
       const picked = pickWeighted(pool);
       const basePriceRaw = cfg.castingBasePriceByRarity?.[picked.rarity] ?? 100;
       const basePrice = rollOwned ? Math.round(basePriceRaw * (cfg.castingOwnedLineagePriceMult ?? 0.6)) : basePriceRaw;
@@ -2659,6 +2661,15 @@ const CWGameState = (() => {
       ownedBase = ownedBase.filter(c => c.id !== picked.id);
     }
 
+    // « Vitrine » : une mannequin d'une rareté encore verrouillée est présentée, mais toujours remportée par une autre agence
+    let vitrine = null;
+    if (typeof CWProg !== 'undefined' && Math.random() < 0.8) {
+      const lockedR = RARITY_ORDER.filter(r => !CWProg.rarityOk(r)).slice(0, 2);
+      const lp = unowned.filter(c => lockedR.includes(c.rarity));
+      if (lp.length) { const pk = lp[Math.floor(Math.random() * lp.length)]; const bp = cfg.castingBasePriceByRarity?.[pk.rarity] ?? 300;
+        vitrine = { id: `cand_${Date.now()}_v`, charId: pk.id, rarity: pk.rarity, isOwnedLineage: false, basePrice: bp, currentBid: Math.ceil(bp * 1.45), currentLeader: null, status: 'won_rival', locked: true, lockedLevel: CWProg.rarityLevel(pk.rarity) };
+        candidates.push(vitrine); }
+    }
     // Agences rivales : identités persistantes piochées sans remise parmi les 5 archétypes —
     // le joueur peut apprendre à les reconnaître d'un Casting à l'autre.
     const archetypes = CWGameDatabase.CASTING_RIVAL_ARCHETYPES.slice();
@@ -2675,6 +2686,7 @@ const CWGameState = (() => {
       });
     }
 
+    if (vitrine && rivals.length) vitrine.currentLeader = rivals[Math.floor(Math.random() * rivals.length)].id;
     _state.player.currentCasting = { id: `casting_${Date.now()}`, openedAt: Date.now(), candidates, rivals, activeIndex: 0 };
     _state.player.defilesSinceLastCasting = 0;
     _state.player.castingThreshold = _rollCastingThreshold();

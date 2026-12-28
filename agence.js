@@ -64,9 +64,9 @@ const CWAgence = (() => {
     maxHeuresJour: 6, maxHeuresSemaine: 30, semainesParCasting: 4,                // plafonds de travail par mannequin (formations exclues)
     reposJour: 12, reposParHeureLibre: 3,                  // énergie récupérée chaque soir
     difficulte: { base: 50, parPrestige: 40 },
-    seuilsRenommee: [0, 100, 300, 700, 1300, 2200, 3500, 5200, 7500, 10500],
+    seuilsRenommee: [0, 280, 630, 1340, 2520, 3960, 5590, 8320, 11260, 14530, 18630, 22580, 26480, 30800, 35320],   // 15 niveaux, calés par simulation sur le calendrier de déblocage (L2 sem.12 … L15 sem.175)
     emplacementsBase: 2, emplacementsMax: 12,
-    loyerParNiveau: 150,
+    loyerParNiveau: 100,
     gainMult: 0.25,                                        // échelle globale des gains en or (la réputation n'est pas touchée)
     repMult: 0.8,                                          // échelle de la réputation gagnée
     primeMannequin: 0.20,
@@ -97,12 +97,15 @@ const CWAgence = (() => {
   }
   /** Les rivales les plus fortes « piquent » quelques offres en début de semaine (récupérables contre de la réputation). */
   function _voler(a, rng) {
+    if (!has('vols')) return;
     const niv = niveauAgence(a.renommee); const max = Math.min(3, 1 + Math.floor(niv / 3)); let n = 0;
     _archs().filter(r => (a.rivales[r.id] || {}).renommee > a.renommee * 0.6).sort(() => rng() - 0.5).forEach(r => {
       if (n >= max || rng() > 0.5) return; const meta = RIVALES_META[r.id] || {};
       const cand = a.offres.filter(o => !o.volee && o.kind === 'metier' && !o.long && !o.vip && (!meta.fam || (METIER_BY_ID[o.metier] || {}).famille === meta.fam)).sort((x, y) => (y.prestige || 1) - (x.prestige || 1));
       if (!cand.length) return; const o = cand[Math.floor(rng() * Math.min(3, cand.length))]; o.volee = r.id; n++; });
   }
+  /** Tutoriel : l'offre la mieux payée de la semaine est « volée » par une rivale. */
+  function forceVol() { const a = ensure(); const r = _archs()[0]; if (!r) return false; const o = a.offres.filter(x => x.kind === 'metier' && !x.long && !x.volee && !x.vip && !a.planning[x.id]).sort((x, y) => (y.prestige || 1) - (x.prestige || 1))[0]; if (!o) return false; o.volee = r.id; return true; }
   const coutRecuperer = o => 4 + 3 * (o.prestige || 1);
   function recupererOffre(id) {
     const a = ensure(); const o = a.offres.find(x => x.id === id); if (!o || !o.volee) return { error: 'inconnu' };
@@ -176,7 +179,7 @@ const CWAgence = (() => {
     if (w === 0) return { evt, etat: 'annonce', restantes: 1, semaine };
     return { evt: SAISONS[(mois + 1) % SAISONS.length], etat: null, restantes: 5 - w, semaine };
   }
-  const _saisonActive = semaine => { const s = saison(semaine); return s.etat === 'actif' ? s.evt : null; };
+  const _saisonActive = semaine => { if (!has('saisons')) return null; const s = saison(semaine); return s.etat === 'actif' ? s.evt : null; };
   const saisonGainPct = (m, semaine) => { const e = _saisonActive(semaine); return e && e.gain ? e.gain(m) : 0; };
   const saisonScandMult = (m, semaine) => { const e = _saisonActive(semaine); return e && e.scand ? e.scand(m) : 1; };
   function calendrier() { const cur = saison(); const base = Math.floor((ensure().semaine - 1) / 4);
@@ -184,13 +187,13 @@ const CWAgence = (() => {
 
   // ─── LOCAUX DE L'AGENCE (investissements) ─────────────────────────────────
   const LOCAUX = {
-    studio:    { name: 'Studio photo',            icon: '📸', cout: [1500, 4500, 12000], niveau: [2, 4, 6],
+    studio:    { name: 'Studio photo',            icon: '📸', cout: [1500, 4500, 12000], niveau: [7, 13, 14],
                  desc: n => n ? `Gains des métiers photo +${5 * n} %` : 'Aucun bonus' },
-    formation: { name: 'Salle de formation',      icon: '🎓', cout: [1200, 3600, 9000],  niveau: [2, 4, 6],
+    formation: { name: 'Salle de formation',      icon: '🎓', cout: [1200, 3600, 9000],  niveau: [7, 13, 14],
                  desc: n => n ? `Formations : +${25 * n} % de points ; −${10 * n} % de coût (offres de la semaine suivante)` : 'Aucun bonus' },
-    juridique: { name: 'Juridique & communication', icon: '⚖️', cout: [2000, 6000, 15000], niveau: [3, 5, 7],
+    juridique: { name: 'Juridique & communication', icon: '⚖️', cout: [2000, 6000, 15000], niveau: [7, 13, 14],
                  desc: n => n ? `Scandales −${[0, 10, 20, 30][n]} % de probabilité` + (n >= 2 ? ' ; choix « avocat » offert' : '') + (n >= 3 ? ' ; pertes d\'argent −25 %' : '') : 'Aucun bonus' },
-    detente:   { name: 'Espace détente',          icon: '🛋️', cout: [1000, 3000, 8000],  niveau: [2, 4, 6],
+    detente:   { name: 'Espace détente',          icon: '🛋️', cout: [1000, 3000, 8000],  niveau: [7, 13, 14],
                  desc: n => n ? `+${2 * n} énergie chaque soir ; +${3 * n} humeur chaque semaine` : 'Aucun bonus' }
   };
   const LOCAL_MAX = 3, CHARGES_PAR_NIVEAU = 40;
@@ -211,6 +214,8 @@ const CWAgence = (() => {
   const _charges = () => { const a = P().agence; return a && a.locaux ? CHARGES_PAR_NIVEAU * Object.values(a.locaux).reduce((x, y) => x + y, 0) : 0; };
 
   // ─── OUTILS ────────────────────────────────────────────────────────────────
+const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
+  const nvE = niv => Math.max(1, niv * 2 / 3);               // niveau « équivalent 10 niveaux » pour les formules d'origine
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   function rngFrom(seed) {                                   // mulberry32
     let a = (seed >>> 0) || 1;
@@ -254,7 +259,7 @@ const CWAgence = (() => {
   function niveauAgence(renommee = ensure().renommee) {
     let n = 1; CONFIG.seuilsRenommee.forEach((s, i) => { if (renommee >= s) n = i + 1; }); return n;
   }
-  function emplacements() { return clamp(CONFIG.emplacementsBase + niveauAgence(S().player.agence?.renommee || 0), 3, CONFIG.emplacementsMax); }
+  function emplacements() { if (typeof CWProg !== 'undefined') return CWProg.cap(); return clamp(CONFIG.emplacementsBase + niveauAgence(S().player.agence?.renommee || 0), 3, CONFIG.emplacementsMax); }
 
   // ─── STATS D'UN MANNEQUIN ──────────────────────────────────────────────────
   function _def(inst) { return CWGameState.getCharDef(inst.charId); }
@@ -306,7 +311,7 @@ const CWAgence = (() => {
   }
   /** Bonus / malus de gain dû aux tags (honneur, recherché par le client, tabou), plafonné à ±10 %. */
   function tagGain(def, o, semaine = ensure().semaine) {
-    const mine = def.tags || []; let g = 0; const detail = [];
+    const mine = def.tags || []; let g = 0; const detail = []; if (!has('tags')) return { pct: 0, detail };
     if (mine.some(t => tagsHonneur(semaine).includes(t))) { g += CONFIG.tagPct; detail.push('honneur'); }
     if (o && o.tagsVoulus && mine.some(t => o.tagsVoulus.includes(t))) { g += CONFIG.tagPct; detail.push('recherche'); }
     if (o && o.tagTabou && mine.includes(o.tagTabou)) { g -= CONFIG.tagPct; detail.push('tabou'); }
@@ -382,17 +387,18 @@ const CWAgence = (() => {
   const clientNiveau = fid => { let n = 0; CLIENT_SEUILS.forEach((x, i) => { if (fid >= x) n = i; }); return n; };
   const clientTag = c => { const t = S().tags || []; return t.length ? t[hashStr(c.id) % t.length].id : null; };
   function _cst(id) { const a = ensure(); return a.clients[id] || (a.clients[id] = { fid: 0, boude: 0 }); }
-  const clientGainPct = o => { const c = o && CLIENT_BY_NAME[o.client]; const n = c ? clientNiveau(_cst(c.id).fid) : 0; return 0.03 * n + (o && o.vip ? 0.25 : 0); };
+  const clientGainPct = o => { if (!has('clients')) return 0; const c = o && CLIENT_BY_NAME[o.client]; const n = c ? clientNiveau(_cst(c.id).fid) : 0; return 0.03 * n + (o && o.vip ? 0.25 : 0); };
   function clientsInfo() {
     const a = ensure(); const tags = S().tags || [];
     return CLIENTS_DEF.map(c => { const st = _cst(c.id); const n = clientNiveau(st.fid); const tg = clientTag(c);
-      return { id: c.id, name: c.name, icon: c.icon, fam: c.fam, min: c.min, dispo: niveauAgence(a.renommee) >= c.min, fid: st.fid, niveau: n, label: CLIENT_NIVEAUX[n], boude: st.boude > a.semaine ? st.boude : 0,
+      return { id: c.id, name: c.name, icon: c.icon, fam: c.fam, min: c.min, dispo: nvE(niveauAgence(a.renommee)) >= c.min, fid: st.fid, niveau: n, label: CLIENT_NIVEAUX[n], boude: st.boude > a.semaine ? st.boude : 0,
         prochain: n < 4 ? CLIENT_SEUILS[n + 1] : null, seuil: CLIENT_SEUILS[n], bonus: Math.round(clientGainPct({ client: c.name }) * 100),
         gouts: { tag: n >= 1 ? ((tags.find(t => t.id === tg) || {}).name || null) : undefined, tenue: n >= 2 ? c.tenue : undefined, caractere: n >= 3 ? c.aime : undefined },
         vip: a.offres.some(o => o.vip && o.client === c.name) }; });
   }
   /** Évolution de la fidélité après une prestation ; retourne { delta, niveau, monte }. */
   function _fideliser(o, ligne, defM, tn, grav) {
+    if (!has('clients')) return null;
     const c = CLIENT_BY_NAME[o.client]; if (!c) return null; const st = _cst(c.id); const avant = clientNiveau(st.fid);
     let d = { superbe: 8, reussi: 4, correct: 2, echec: -4 }[ligne.resultat] || 0;
     const kar = CC().of(defM); const tg = clientTag(c);
@@ -409,7 +415,7 @@ const CWAgence = (() => {
   }
   function metiersOuverts(renommee = ensure().renommee) {
     const niv = niveauAgence(renommee);
-    return METIERS.filter(m => m.rep <= niv && !m.longTerme);
+    return METIERS.filter(m => m.rep + 1 <= niv && !m.longTerme);
   }
   // Débuts possibles pour une activité de d heures, en dehors de la pause déjeuner
   function _debuts(d) {
@@ -431,12 +437,12 @@ const CWAgence = (() => {
    */
   function genererOffres(semaine) {
     const r = rngFrom(semaine * 7919 + 13); const a = S().player.agence || { renommee: 0 };
-    const ouverts = metiersOuverts(a.renommee); const niv = niveauAgence(a.renommee); const offres = []; let k = 0;
+    const ouverts = metiersOuverts(a.renommee); const niv0 = niveauAgence(a.renommee); const niv = nvE(niv0); const offres = []; let k = 0;
     const durees = niv < 2 ? [1, 2, 2] : niv < 4 ? [1, 2, 2, 3] : [1, 2, 3, 3, 2];
     const pick = arr => arr[Math.floor(r() * arr.length)];
     let nbDuo = 0;
     for (let jour = 0; jour < CONFIG.jours; jour++) {
-      if (niv >= 2 && nbDuo < 2 && r() < 0.3) {                                  // contrat à deux : deux places simultanées
+      if (has('duos') && nbDuo < 2 && r() < 0.3) {                                  // contrat à deux : deux places simultanées
         const m = pick(ouverts.filter(x => !x.repas)); const duree = pick([2, 3]); const poss = _debuts(duree); const debut = pick(poss); const prestige = clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5);
         const cl = _clientPour(m, r, niv, a).name; const did = `d${semaine}_${nbDuo}`;
         [1, 2].forEach(role => { const o = { id: `o${semaine}_${k++}`, jour, debut, duree, kind: 'metier', metier: m.id, prestige, client: cl, duo: true, duoId: did, duoRole: role }; if (role === 1) _tagsOffre(o, r, pick); offres.push(o); });
@@ -445,11 +451,11 @@ const CWAgence = (() => {
       const nb = clamp(1 + niv + Math.floor(r() * 2), 2, 9);
       for (let i = 0; i < nb; i++) {
         const t = r(); const id = `o${semaine}_${k++}`;
-        if (niv >= 2 && t < 0.12) {                                              // repas d'affaires (pause déjeuner)
+        if (niv0 >= 2 && t < 0.12) {                                              // repas d'affaires (pause déjeuner)
           const debut = r() < 0.5 ? 12 : 13; const duree = debut === 12 ? 1 + (r() < 0.5 ? 1 : 0) : 1;
           offres.push({ id, jour, debut, duree, kind: 'metier', metier: 'repas', prestige: 1 + Math.floor(r() * Math.min(3, niv)), client: _clientPour(METIER_BY_ID.repas || { famille: 'digital' }, r, niv, a, true).name }); continue;
         }
-        if (t < 0.22) { const duree = 2; const db = _libre(offres, jour, duree, niv, pick); if (db < 0) continue; offres.push({ id, jour, debut: db, duree, kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: Math.round((100 + Math.floor(r() * 5) * 100) * (1 - 0.10 * lvl('formation') - ((_saisonActive(semaine) || {}).formation ? 0.30 : 0)) / 10) * 10 }); continue; }
+        if (has('formation') && t < 0.22) { const duree = 2; const db = _libre(offres, jour, duree, niv, pick); if (db < 0) continue; offres.push({ id, jour, debut: db, duree, kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: Math.round((100 + Math.floor(r() * 5) * 100) * (1 - 0.10 * lvl('formation') - ((_saisonActive(semaine) || {}).formation ? 0.30 : 0)) / 10) * 10 }); continue; }
         const m = pick(ouverts); const duree = pick(durees); const prestige = clamp(1 + Math.floor(r() * (1 + niv / 2)), 1, 5);
         const db2 = _libre(offres, jour, duree, niv, pick); if (db2 < 0) continue;
         const o = { id, jour, debut: db2, duree, kind: 'metier', metier: m.id, prestige, client: _clientPour(m, r, niv, a).name };
@@ -458,7 +464,7 @@ const CWAgence = (() => {
         offres.push(o);
       }
     }
-    if (niv >= 3) {                                                                // activités sur plusieurs jours (7e colonne)
+    if (niv0 >= 3) {                                                                // activités sur plusieurs jours (7e colonne)
       const nbLong = niv >= 6 ? 2 : 1;
       for (let i = 0; i < nbLong; i++) {
         const m = pick(ouverts.filter(x => x.famille !== 'digital') .concat(ouverts)); const jours = 2 + Math.floor(r() * 2);
@@ -467,12 +473,17 @@ const CWAgence = (() => {
         _tagsOffre(lo, r, pick); offres.push(lo);
       }
     }
+    // Une formation au moins par semaine une fois débloquée (indispensable pour le tutoriel)
+    if (has('formation') && !offres.some(o => o.kind === 'formation')) {
+      const o = offres.find(x => x.kind === 'metier' && !x.long && !x.duo && x.metier !== 'repas' && x.duree === 2) || offres.find(x => x.kind === 'metier' && !x.long && !x.duo && x.metier !== 'repas');
+      if (o) { const du = o.duree; Object.keys(o).forEach(kk => { if (!['id', 'jour', 'debut', 'duree'].includes(kk)) delete o[kk]; });
+        Object.assign(o, { kind: 'formation', stat: STAT_IDS[Math.floor(r() * 6)], name: 'Formation', cout: Math.round(((100 + Math.floor(r() * 5) * 100) * (1 - 0.10 * lvl('formation'))) / 10) * 10 }); } }
     // Temps fort : jusqu'à 2 offres concernées passent « événementielles » (prestige +1, gain majoré à l'estimation via la saison)
     { const ev = _saisonActive(semaine); if (ev) { let n = 0; offres.filter(o => o.kind === 'metier' && !o.long && ev.aff(METIER_BY_ID[o.metier] || {})).slice(0, 6).forEach(o => { if (n < 2) { o.evt = ev.id; o.prestige = clamp((o.prestige || 1) + 1, 1, 5); n++; } });
         if (ev.prestige) offres.forEach(o => { if (o.kind === 'metier' && !o.evt && ev.aff(METIER_BY_ID[o.metier] || {})) o.prestige = clamp((o.prestige || 1) + ev.prestige, 1, 5); }); } }
     // Offres VIP : un client Partenaire (niveau 3) ou Légende (4) propose une prestation exclusive mieux payée
     const ac = S().player.agence && S().player.agence.clients || {};
-    CLIENTS_DEF.filter(c => clientNiveau((ac[c.id] || {}).fid || 0) >= 3 && c.min <= niv && !((ac[c.id] || {}).boude > a.semaine)).forEach(c => {
+    CLIENTS_DEF.filter(c => has('locaux2') && clientNiveau((ac[c.id] || {}).fid || 0) >= 3 && c.min <= niv && !((ac[c.id] || {}).boude > a.semaine)).forEach(c => {
       const ms = ouverts.filter(x => x.famille === c.fam); const m = ms.length ? pick(ms) : pick(ouverts); const jour = Math.floor(r() * CONFIG.jours); const duree = pick([2, 3]);
       const db = _libre(offres, jour, duree, niv, pick); if (db < 0) return;
       const o = { id: `o${semaine}_v${c.id}`, jour, debut: db, duree, kind: 'metier', metier: m.id, prestige: clamp(2 + Math.floor(r() * (1 + niv / 3)), 2, 5), client: c.name, vip: true };
@@ -585,7 +596,7 @@ const CWAgence = (() => {
     const inst = CWGameState.getPlayerChar(instanceId); const def = _def(inst);
     const t = tenuePortee(instanceId, o); const st = stats(instanceId, { tenue: t && t.eff });
     const m = METIER_BY_ID[o.metier]; const ps = passifs(instanceId); const tg = tagGain(def, o);
-    const tenueGain = t && _vise(t.eff, o) ? (t.eff.gainPct || 0) / 100 : 0;
+    const tenueGain = has('tags') && t && _vise(t.eff, o) ? (t.eff.gainPct || 0) / 100 : 0;
     const aff = (CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
     const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
     const f = _facteurGain(o); const cout = _coutEnergie(o, m) * (1 - 0.10 * (ps.distance || 0));
@@ -816,13 +827,13 @@ const CWAgence = (() => {
           const inst = CWGameState.getPlayerChar(id);
           const aff = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
           const tn = tenuePortee(id, o); const stT = stats(id, { tenue: tn && tn.eff }); const tg = tagGain(defM, o, a.semaine);
-          const tenueGain = tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
+          const tenueGain = has('tags') && tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
           const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
           const f = _facteurGain(o); const dfx = o.duo ? _duoFx(o, id) : null;
           let gain = e.gain * f * (dfx ? dfx.gain : 1); const ligne = { tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
           if ((malus[id] ?? -1) >= j) gain *= 0.8;
           const pS = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
-          if (rng() < pS) {
+          if (has('scandales') && (rng() < pS || (pS > 0 && typeof CWProg !== 'undefined' && e.resultat !== 'echec' && CWProg.consumeForce('scandale')))) {
             const sev = rng() * (1 + (st.audace || 0) / 300);
             const grav = sev < 0.6 ? 'mineur' : sev < 1.1 ? 'moyen' : 'majeur';
             ligne.scandale = grav;
@@ -845,7 +856,7 @@ const CWAgence = (() => {
           mq.reussites[m.famille] = (mq.reussites[m.famille] || 0) + (e.resultat === 'echec' ? 0 : 1);
           if (e.resultat !== 'echec') { mq.compteurs = mq.compteurs || { metier: {}, fam: {} }; mq.compteurs.metier[m.id] = (mq.compteurs.metier[m.id] || 0) + 1; mq.compteurs.fam[m.famille] = (mq.compteurs.fam[m.famille] || 0) + 1; }
           bilan.lignes.push(ligne);
-          if (!ligne.scandale && bilan.chances.length < 2 && (e.resultat === 'superbe' || e.resultat === 'reussi')) {
+          if (has('scandales') && !ligne.scandale && bilan.chances.length < 2 && (e.resultat === 'superbe' || e.resultat === 'reussi')) {
             const pc = (e.resultat === 'superbe' ? 0.3 : 0.08) * (1 + 0.1 * ((o.prestige || 1) - 1));
             if (rng() < pc) { const scn = _chance(m, ligne, id, rng); if (scn) bilan.chances.push({ id, j, debut: o.debut, metier: m.id, ligne: bilan.lignes.length - 1, resolu: false, scenario: scn }); }
           }
@@ -875,23 +886,23 @@ const CWAgence = (() => {
     { const act = a.actifs.filter(id => !(a.mannequins[id].indispoJusqua > a.semaine)); const paires = [];
       for (let i = 0; i < act.length; i++) for (let j2 = i + 1; j2 < act.length; j2++) paires.push([act[i], act[j2], entente(act[i], act[j2])]);
       const tens = paires.filter(p => p[2].niveau === 'tension'); const syn = paires.filter(p => p[2].niveau === 'synergie' && travailSemaine[p[0]] && travailSemaine[p[1]]);
-      if (tens.length && rng() < 0.3) { const [x, y] = tens[Math.floor(rng() * tens.length)]; const nmy = (() => { const i2 = CWGameState.getPlayerChar(y); return i2 ? (i2.nickname || (CWGameState.getCharDef(i2.charId) || {}).name) : '?'; })();
+      if (has('duos') && tens.length && rng() < 0.3) { const [x, y] = tens[Math.floor(rng() * tens.length)]; const nmy = (() => { const i2 = CWGameState.getPlayerChar(y); return i2 ? (i2.nickname || (CWGameState.getCharDef(i2.charId) || {}).name) : '?'; })();
         bilan.scandales.push({ id: x, autre: y, j: 5, debut: 18, gravite: 'mineur', metier: null, lieu: 'Dispute avec ' + nmy, ligne: -1, resolu: false, scenario: _scenDuo('dispute', x, y, rng) }); }
       if (syn.length && rng() < 0.35) { const [x, y] = syn[Math.floor(rng() * syn.length)]; const nmy = (() => { const i2 = CWGameState.getPlayerChar(y); return i2 ? (i2.nickname || (CWGameState.getCharDef(i2.charId) || {}).name) : '?'; })();
         bilan.chances.push({ id: x, autre: y, j: 5, debut: 18, metier: null, lieu: 'Complicité avec ' + nmy, ligne: -1, resolu: false, scenario: _scenDuo('complices', x, y, rng) }); } }
     // Débauchage : une mannequin démotivée peut être démarchée par une rivale puissante
-    { const fortes = _archs().filter(r => a.rivales[r.id].renommee > a.renommee * 0.8);
+    { const fortes = has('vols') ? _archs().filter(r => a.rivales[r.id].renommee > a.renommee * 0.8) : [];
       const cand = fortes.length ? a.actifs.filter(id => a.mannequins[id].humeur < 40 && !(a.mannequins[id].indispoJusqua > a.semaine)) : [];
       if (cand.length && rng() < 0.4) { const id = cand[Math.floor(rng() * cand.length)]; const r = fortes[Math.floor(rng() * fortes.length)];
         bilan.scandales.push({ id, j: 5, debut: 18, gravite: 'moyen', metier: null, rival: r.id, lieu: 'Offre de ' + rivaleNom(r.id), ligne: -1, resolu: false, scenario: _scenDebauchage(id, r.id, rng) }); } }
     bilan.rangAvant = a.rang || 0; bilan.rang = rangJoueur(); a.rang = bilan.rang; bilan.nbAgences = _archs().length + 1;
-    if (bilan.semaine % CONFIG.semainesParCasting === 0) { const rw = RECOMPENSES[bilan.rang - 1] || { or: 0, rep: 0 };
+    if (has('rivales') && bilan.semaine % CONFIG.semainesParCasting === 0) { const rw = RECOMPENSES[bilan.rang - 1] || { or: 0, rep: 0 };
       if (rw.or) CWGameState.modifyResources({ gold: rw.or }); if (rw.rep) P().reputation = (P().reputation || 0) + rw.rep; bilan.classement = { rang: bilan.rang, ...rw }; }
     a.derniersResultats = bilan; a.historique.push({ semaine: a.semaine, gains: bilan.gains, reputation: bilan.reputation, scandales: bilan.scandales.length });
     if (a.historique.length > 52) a.historique.shift();
     a.semaine += 1; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine); _voler(a, rngFrom(a.semaine * 31 + 5));
     // Grand Casting mensuel : toutes les 4 semaines (la seule source de nouvelles mannequins)
-    if (bilan.semaine % CONFIG.semainesParCasting === 0) {
+    if (has('casting') && bilan.semaine % CONFIG.semainesParCasting === 0) {
       try { bilan.casting = !!CWGameState.openMonthlyCasting(bilan.semaine / CONFIG.semainesParCasting); a.castingSemaine = bilan.semaine; } catch (e) { console.error('[Casting]', e); }
     }
     CWGameState.modifyResources({});
@@ -908,6 +919,6 @@ const CWAgence = (() => {
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     genererOffres, metiersOuverts, difficulte, estimer, assigner, retirer, viderPlanning, autoPlanifier,
-    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), classement, rangJoueur, semainesAvantClassement, recupererOffre, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
+    entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;

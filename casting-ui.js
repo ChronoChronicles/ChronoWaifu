@@ -145,9 +145,9 @@ const CWCastingUI = (() => {
     const rivals = _cur.rivals.map((r, n) => { const active = (c.activeRivals || _cur.rivals.map(x => x.id)).includes(r.id); const it = INTEREST[CWGameState.getCastingRivalInterest(r.id, c.id)] || ['', '#B9ADCB'];
       return `<div class="ct-rv ${active ? '' : 'out'} ${c.currentLeader === r.id ? 'lead' : ''}" style="--rc:${r.color || '#B9ADCB'};animation-delay:${n * 60}ms"><b>${esc(r.icon || '')} ${esc(r.name)}</b><span>${esc(r.tagline || '')}</span>
         <span style="color:${active ? it[1] : 'var(--dim)'};font-weight:600">${active ? it[0] : 'A abandonné'}${c.currentLeader === r.id ? ' · mène' : ''}</span></div>`; }).join('');
-    const log = _log.slice(-3).map(l => `<div class="${l.cls || ''}">${l.txt}</div>`).join('') || '<div>La candidate est présentée : à toi de miser ou de passer.</div>';
+    const log = c.locked ? `<div>🔒 Cette mannequin (${esc((RAR[c.rarity] || [''])[0])}) est promise à une agence plus renommée. Ta réputation d'agence ne l'attire pas encore : elle sera à ta portée au niveau ${c.lockedLevel}.</div>` : (_log.slice(-3).map(l => `<div class="${l.cls || ''}">${l.txt}</div>`).join('') || '<div>La candidate est présentée : à toi de miser ou de passer.</div>');
     const poor = c.currentBid > rep;
-    return `<section class="ct-stage"><div class="ct-bid"><div class="ct-lbl">Offre actuelle · ${c.status === 'active' ? 'candidate ' + (_cur.candidates.indexOf(c) + 1) + '/' + _cur.candidates.length : 'terminée'}</div>
+    return `<section class="ct-stage"><div class="ct-bid"><div class="ct-lbl">Offre actuelle · ${c.locked ? 'hors de portée · niveau ' + c.lockedLevel : c.status === 'active' ? 'candidate ' + (_cur.candidates.indexOf(c) + 1) + '/' + _cur.candidates.length : 'terminée'}</div>
         <div class="ct-price" id="ct-price">${fmt(c.currentBid)}</div><div class="ag-hint" style="color:var(--dim);font-size:.8rem">points de Réputation</div><span class="ct-lead ${lead[0]}">${lead[1]}</span></div>
       <div class="ct-riv" style="grid-template-columns:repeat(${Math.max(1, _cur.rivals.length)},minmax(0,1fr))">${rivals}</div><div class="ct-log">${log}</div>
       <div class="ct-acts"><button class="ct-go" id="ct-bid" ${act && !poor && !_busy ? '' : 'disabled'}>Surenchérir · ${fmt(next)}</button><button class="ct-go ghost" id="ct-pass" ${act && !_busy ? '' : 'disabled'}>Passer</button></div>
@@ -156,7 +156,7 @@ const CWCastingUI = (() => {
   function _sideHtml(c, rep) {
     const inc = incPct(c); const sq = _cur.candidates.map((x, n) => {
       const d = defOf(x); const cur = n === _focus; const pend = x.status === 'active' && n > (_cur.activeIndex ?? 0);
-      const st = x.status === 'won_player' ? ['won', '✓ Recrutée'] : x.status === 'won_rival' ? ['lost', 'Perdue'] : (pend ? ['pend', '?'] : ['', '']);
+      const st = x.status === 'won_player' ? ['won', '✓ Recrutée'] : x.locked ? ['lost', '🔒 Réservée'] : x.status === 'won_rival' ? ['lost', 'Perdue'] : (pend ? ['pend', '?'] : ['', '']);
       return `<div class="ct-sq ${cur ? 'cur' : ''} ${pend ? 'pend' : ''} ${st[0] === 'won' || st[0] === 'lost' ? st[0] : ''}" title="${pend ? 'Pas encore révélée' : esc(d.name)}">${sqImg(d)}${st[1] ? `<div class="tg">${st[1]}</div>` : ''}</div>`; }).join('');
     return `<aside class="ct-side"><div class="ct-lbl">Les candidates</div><div class="ct-ln">${sq}</div>
       <div class="ct-lbl" style="margin-top:2px">Bonus de conviction</div>

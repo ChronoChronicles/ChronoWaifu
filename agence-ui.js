@@ -293,7 +293,7 @@ const CWAgenceUI = (() => {
           <span class="ag-coin"><i>$</i>${fmt(p.currency?.gold || 0)}</span>
           <span>Réputation <b>${p.reputation || 0}</b></span>
           <span>Loyer <b>${A().CONFIG.loyerParNiveau * niv + A().chargesLocaux()}</b>/sem.</span>
-          ${_saisonChip()}
+          ${(typeof CWProg === 'undefined' || CWProg.has('saisons')) ? _saisonChip() : ''}
           <span class="ag-lvl">Niveau ${niv}</span>
           <button class="ag-btn" id="ag-back" style="padding:5px 13px">Retour</button>
         </div>
@@ -309,9 +309,9 @@ const CWAgenceUI = (() => {
         <div class="ag-acts">
           ${a.derniersResultats ? '<button class="ag-btn" id="ag-last">Dernier bilan</button>' : ''}
           ${CWGameState.get().player.currentCasting ? '<button class="ag-btn gold" id="ag-casting">🎬 Grand Casting ✨</button>' : ''}
-          <button class="ag-btn" id="ag-rivales">🏆 Rivales</button>
-          <button class="ag-btn" id="ag-clients">📇 Clients</button>
-          <button class="ag-btn" id="ag-locaux">🏗️ Locaux</button>
+          ${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? '<button class="ag-btn" id="ag-rivales">🏆 Rivales</button>' : ''}
+          ${(typeof CWProg === 'undefined' || CWProg.has('clients')) ? '<button class="ag-btn" id="ag-clients">📇 Clients</button>' : ''}
+          ${(typeof CWProg === 'undefined' || CWProg.has('locaux')) ? '<button class="ag-btn" id="ag-locaux">🏗️ Locaux</button>' : ''}
           <button class="ag-btn" id="ag-equipe">Équipe ${a.actifs.length}/${sl}</button>
           <button class="ag-btn" id="ag-vider">Vider</button>
           <button class="ag-btn gold" id="ag-auto">Auto-planifier</button>
@@ -337,7 +337,7 @@ const CWAgenceUI = (() => {
     const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span>${SN(s)}<b>${st[s]}</b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
     const im = o ? tenueImg(id, o) : null; const jj = o ? o.jour : Math.min(_jour, 5); const jH = A().heuresJour(id, jj), sH = A().heuresSemaine(id);
     let tenue = '';
-    if (o && o.kind === 'metier') tenue = _tenuesHtml(a, o);
+    if (!(typeof CWProg === 'undefined' || CWProg.has('tags'))) tenue = ''; else if (o && o.kind === 'metier') tenue = _tenuesHtml(a, o);
     else { const info = A().tenuesInfo(id); if (info.length) tenue = `<div><div class="ag-lbl" style="margin-bottom:4px">Tenues</div><div class="ag-tn">${info.map(t => `<span class="${t.debloquee ? '' : 'lock'}" title="${esc(t.debloquee ? t.def.name : t.prog.map(q => (q.ok ? '✔ ' : '✘ ') + q.label + ' (' + q.cur + '/' + q.req + ')').join('\n'))}">${t.debloquee ? '' : '🔒 '}${esc(t.def.icon || '')} ${esc(t.def.name)}</span>`).join('')}</div></div>`; }
     return `<div class="pt" data-book="${id}" title="Clique ou reste appuyé : le book de ${esc(name(id))}" style="cursor:pointer">${(im || portrait(id)) ? `<img key="${id}" src="${esc(im || portrait(id))}">` : '<div class="ph">👤</div>'}<div class="nm"><b class="ag-h">${esc(name(id))}</b><small>${stars({ common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6 }[def.rarity])} ${esc(RAR[def.rarity] || '')}</small></div></div>
       <div class="bd">
@@ -383,7 +383,7 @@ const CWAgenceUI = (() => {
     const nm = o.kind === 'formation' ? 'Formation' : (small ? (COURT[o.metier] || mt.name) : mt.name);
     const when = o.long ? `${JC[o.jour]} → ${JC[Math.min(5, o.jour + o.jours - 1)]}` : `${o.debut}h–${o.debut + o.duree}h`;
     return `<div class="ag-o ${small ? 's' : ''} ${who ? 'done' : ''} ${sel ? 'sel' : ''} ${o.volee ? 'stolen' : ''}" data-o="${o.id}" style="--fc:var(--f-${mt.fam});${style}" title="${esc(mt.name)} — ${when}">
-      <b${who ? ' class="w"' : ''}>${o.duo ? '👭 ' : ''}${o.evt ? '✨ ' : ''}${esc(nm)}${o.tagsVoulus ? ' ★' : ''}${o.tagTabou ? ' ⚠' : ''}</b><div class="r"><span>${when}${o.long && o.client ? ' · ' + esc(o.client) : ''}</span><em>${_gainTxt(o, a)}</em></div>${who ? (portrait(who) ? `<img src="${esc(portrait(who))}">` : '<div class="ph">👤</div>') : ''}</div>`;
+      <b${who ? ' class="w"' : ''}>${o.duo ? '👭 ' : ''}${o.evt ? '✨ ' : ''}${esc(nm)}${(typeof CWProg === 'undefined' || CWProg.has('tags')) && o.tagsVoulus ? ' ★' : ''}${(typeof CWProg === 'undefined' || CWProg.has('tags')) && o.tagTabou ? ' ⚠' : ''}</b><div class="r"><span>${when}${o.long && o.client ? ' · ' + esc(o.client) : ''}</span><em>${_gainTxt(o, a)}</em></div>${who ? (portrait(who) ? `<img src="${esc(portrait(who))}">` : '<div class="ph">👤</div>') : ''}</div>`;
   }
   function _tabsHtml(a, cls) {
     return JC.map((j, i) => { const l = a.offres.filter(o => !o.long && o.jour === i); const d = l.filter(o => a.planning[o.id]).length;
@@ -431,7 +431,7 @@ const CWAgenceUI = (() => {
       const seuils = A().CONFIG.seuilsRenommee; const next = seuils[niv] ?? null; const prev = seuils[niv - 1] || 0; const hon = A().tagsHonneur(a.semaine);
       return `<aside class="ag-fj empty"><div class="ag-lbl">Semaine ${a.semaine}</div><h3 class="ag-h">Compose ton planning</h3>
         <div class="ag-hint">Choisis un jour, clique sur une activité de la frise : sa fiche s'affiche ici, et tu vois ce que chaque mannequin y gagnerait.</div>
-        <div class="sec"><div class="ag-lbl">Tags à l'honneur</div><div class="ag-chips">${hon.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('')}</div><div class="ag-hint" style="font-size:.7rem">+5 % de gain pour les mannequins qui les portent.</div></div>
+        ${(typeof CWProg === 'undefined' || CWProg.has('tags')) ? `<div class="sec"><div class="ag-lbl">Tags à l'honneur</div><div class="ag-chips">${hon.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('')}</div><div class="ag-hint" style="font-size:.7rem">+5 % de gain pour les mannequins qui les portent.</div></div>` : ''}
         <div class="sec" style="margin-top:auto"><div class="ag-lbl">Agence niveau ${niv}</div><div class="ag-bar" style="margin:4px 0"><i style="width:${next ? clampPct(100 * (a.renommee - prev) / (next - prev)) : 100}%"></i></div>
           <div class="ag-hint" style="font-size:.72rem">${next ? `Renommée ${a.renommee}/${next} : plus d'activités et de contrats au niveau suivant.` : 'Niveau maximal.'}</div></div></aside>`;
     }
@@ -544,6 +544,7 @@ const CWAgenceUI = (() => {
     const e = A().entente(id, w); return `· ${esc(name(id))} &amp; ${esc(name(w))} : <b class="${e.niveau === 'tension' ? 'ag-bad' : e.niveau === 'synergie' ? 'ag-ok' : ''}">${e.label} ${e.pct > 0 ? '+' : ''}${Math.round(e.pct * 100)} %</b>`;
   }
   function _clientBadge(o) {
+    if (!(typeof CWProg === 'undefined' || CWProg.has('clients'))) return '';
     const c = A().clientsInfo().find(x => x.name === o.client); if (!c) return o.client ? esc(o.client) : '';
     return `${c.icon} ${esc(c.name)} <span class="ag-cl">${esc(c.label)}${c.bonus ? ' · +' + c.bonus + ' %' : ''}</span>${o.vip ? ' <span class="ag-cl vip">⭐ VIP</span>' : ''}`;
   }
@@ -586,7 +587,7 @@ const CWAgenceUI = (() => {
   function _rivalesHtml() {
     const L = A().classement(); const a = A().ensure(); const max = Math.max(...L.map(x => x.renommee), 1); const k = A().semainesAvantClassement();
     const rows = L.map((x, n) => `<div class="ag-rk ${x.joueur ? 'me' : ''}" style="animation-delay:${n * 70}ms"><div class="rg">${x.rang}</div><div class="lic">${x.icon}</div>
-      <div class="rb"><div class="rt"><b>${esc(x.name)}</b><span>${esc(x.tagline)}${x.fam ? ' · ' + esc(A().FAMILLES[x.fam].name) : ''}</span></div><div class="fb"><i style="width:${Math.round(x.renommee / max * 100)}%;${x.joueur ? '' : 'background:linear-gradient(90deg,#8A7BA6,#B9ADCB)'}"></i></div></div><div class="rn">${fmt(x.renommee)}</div></div>`).join('');
+      <div class="rb"><div class="rt"><b>${esc(x.name)}</b><span>${esc(x.tagline)}${x.fam ? ' · ' + esc(A().FAMILLES[x.fam].name) : ''}</span>${(() => { const v = !x.joueur && typeof CWProg !== 'undefined' && CWProg.vitrine(x.id); return v ? `<span style="color:var(--gold)">⭐ Mannequin phare : ${esc(v.name)} (${esc(v.rarityName)})${v.locked ? ' · hors de portée 🔒' : ''}</span>` : ''; })()}</div><div class="fb"><i style="width:${Math.round(x.renommee / max * 100)}%;${x.joueur ? '' : 'background:linear-gradient(90deg,#8A7BA6,#B9ADCB)'}"></i></div></div><div class="rn">${fmt(x.renommee)}</div></div>`).join('');
     const R = A().RECOMPENSES.map((r, i) => `<div class="ln"><span>${['🥇 1re', '🥈 2e', '🥉 3e'][i]}</span><b>${r.or ? '🪙 ' + fmt(r.or) + ' · ' : ''}🌟 ${r.rep}</b></div>`).join('');
     const vols = a.offres.filter(o => o.volee).length;
     return `<div class="ag-modal" id="ag-modal"><div class="ag-box eq"><div class="eh"><div><div class="ag-lbl">Concurrence</div><h3 class="ag-h">Classement des agences</h3></div><div class="es"><span class="ag-pill">Prochain classement : <b>${k} sem.</b></span><button class="ag-xb" id="ag-rivales-ok" title="Fermer">✕</button></div></div>
@@ -627,7 +628,7 @@ const CWAgenceUI = (() => {
       <div class="bh"><div><div class="ag-lbl">Semaine ${b.semaine}</div><h3 class="ag-h">Bilan de la semaine</h3></div>
         <div class="net"><span class="ag-lbl">Gain net</span><b class="ag-h ${net < 0 ? 'ag-bad' : ''}">${net >= 0 ? '+' : '−'}<span data-count="${Math.abs(Math.round(net))}">0</span></b></div></div>
       <div class="bpills"><div class="ag-pill2"><span>Gains</span><b>+${fmt(b.gains)}</b></div><div class="ag-pill2"><span>Réputation</span><b class="${b.reputation < 0 ? 'ag-bad' : 'ag-ok'}">${b.reputation >= 0 ? '+' : ''}${b.reputation}</b></div>
-        <div class="ag-pill2"><span>Loyer</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.loyer)}${b.loyerImpaye ? ' (impayé !)' : ''}</b></div><div class="ag-pill2"><span>Agence · classement</span><b>Niv. ${b.niveau} · ${b.rang || '–'}<sup style="font-size:.6em">${b.rang === 1 ? 're' : 'e'}</sup>/${b.nbAgences || 6}${b.rangAvant && b.rang !== b.rangAvant ? ` <span class="${b.rang < b.rangAvant ? 'ag-ok' : 'ag-bad'}">${b.rang < b.rangAvant ? '▲' : '▼'}</span>` : ''}</b></div></div>
+        <div class="ag-pill2"><span>Loyer</span><b class="${b.loyerImpaye ? 'ag-bad' : ''}">−${fmt(b.loyer)}${b.loyerImpaye ? ' (impayé !)' : ''}</b></div>${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? `<div class="ag-pill2"><span>Agence · classement</span><b>Niv. ${b.niveau} · ${b.rang || '–'}<sup style="font-size:.6em">${b.rang === 1 ? 're' : 'e'}</sup>/${b.nbAgences || 6}${b.rangAvant && b.rang !== b.rangAvant ? ` <span class="${b.rang < b.rangAvant ? 'ag-ok' : 'ag-bad'}">${b.rang < b.rangAvant ? '▲' : '▼'}</span>` : ''}</b></div>` : `<div class="ag-pill2"><span>Agence</span><b>Niv. ${b.niveau}</b></div>`}</div>
       <div class="bbody"><div class="bl-l"><div class="ag-lbl">Résultats des activités</div>
         <div class="rbar">${RES.map(([k, l, c]) => res[k] ? `<i style="flex:${res[k]};background:${c}" title="${l}">${res[k]}</i>` : '').join('')}</div>
         <div class="rleg">${RES.map(([k, l, c]) => `<span><u style="background:${c}"></u>${l} <b>${res[k]}</b></span>`).join('')}</div>
@@ -705,6 +706,6 @@ const CWAgenceUI = (() => {
     render();
   }
 
-  return { render, openEquipe: () => { _equipe = true; render(); } };
+  return { render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
 })();
 if (typeof window !== 'undefined') window.CWAgenceUI = CWAgenceUI;
