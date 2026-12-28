@@ -82,6 +82,7 @@ const CWAgence = (() => {
     formationGain: 8,                                      // points de stat par formation
     tagPct: 0.05, tagPlafond: 0.10, tagPlafondPlus: 0.15, tagMaison: 0.03,
     xp: { base: 80, exposant: 0.6 },                       // courbe d'XP propre à l'agence : coût du niveau n = 80 × n^0,6 (niveau 10 ≈ 18 sem., 50 ≈ 120, 99 ≈ 285)
+    niveau2Semaine: 8,                                     // niveau 2 garanti à la fin de cette semaine
     reqStatMult: 0.85,                                     // stat minimale d'une offre = 85 % de sa difficulté (prestige 1 → 76 ... prestige 5 → 212)
     lassMetier: { seuil: 3, pas: 0.10, min: 0.5 },         // dès la 4e fois le même métier dans la semaine : −10 % de gain par répétition (plancher −50 %)
                             // tags : ±5 % de gain, plafond ±10 %
@@ -102,6 +103,8 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
+  /** Semaines à attendre avant le prochain Grand Casting (0 = il s'ouvre à la fin de la semaine en cours). */
+  const semainesAvantCasting = () => (CONFIG.semainesParCasting - (ensure().semaine % CONFIG.semainesParCasting)) % CONFIG.semainesParCasting;
   const semainesAvantClassement = () => CONFIG.semainesParCasting - ((ensure().semaine - 1) % CONFIG.semainesParCasting);
   function _avancerRivales(a, gainJoueur, rng) {
     _archs().forEach(r => { const m = RIVALES_META[r.id] || { f: 1 }; const st = a.rivales[r.id]; const jitter = r.id === 'aurore' ? 0.4 + rng() * 1.2 : 0.7 + rng() * 0.6;
@@ -1020,7 +1023,10 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     CWGameState.modifyResources({ gold: Math.max(0, bilan.gains + bilan.lignes.filter(l => l.kind === 'formation').reduce((s, l) => s + l.cout, 0)) });
     P().reputation = Math.max(0, plafondRep);
     P().stats = P().stats || {}; P().stats.totalReputationEarned = (P().stats.totalReputationEarned || 0) + Math.max(0, bilan.reputation);
-    a.renommee += Math.max(0, bilan.renommee); _avancerRivales(a, Math.max(0, bilan.renommee), rng);
+    a.renommee += Math.max(0, bilan.renommee);
+    { const seuil2 = CONFIG.seuilsRenommee[1];                                       // garantie : niveau 2 (et donc Grand Casting) au plus tard à la fin de la semaine 8
+      if (a.semaine >= CONFIG.niveau2Semaine && a.renommee < seuil2) { bilan.renommee += seuil2 - a.renommee; a.renommee = seuil2; } }
+    _avancerRivales(a, Math.max(0, bilan.renommee), rng);
     bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee); bilan.charges = _charges(); bilan.loyer += bilan.charges;
     bilan.salairesDetail = a.actifs.map(id => ({ id, montant: salaire(id) })); bilan.salaires = bilan.salairesDetail.reduce((s, x) => s + x.montant, 0);
     { // Paiement : loyer + salaires ; ce qui ne peut pas être payé devient une dette (avec intérêts), remboursée dès que l'argent revient
@@ -1066,9 +1072,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (a.historique.length > 52) a.historique.shift();
     a.semaine += 1; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine); _voler(a, rngFrom(a.semaine * 31 + 5));
     // Grand Casting mensuel : toutes les 4 semaines (la seule source de nouvelles mannequins)
-    if (has('casting') && bilan.semaine % CONFIG.semainesParCasting === 0) {
-      try { bilan.casting = !!CWGameState.openMonthlyCasting(bilan.semaine / CONFIG.semainesParCasting); a.castingSemaine = bilan.semaine; } catch (e) { console.error('[Casting]', e); }
-    }
+    // + un premier casting offert dès que le Grand Casting se débloque (sinon il faudrait attendre jusqu'à 4 semaines)
+    { const premier = has('casting') && !a.castingPremier && !CWGameState.getPlayer().currentCasting;
+      if (has('casting') && (bilan.semaine % CONFIG.semainesParCasting === 0 || premier)) {
+        try { bilan.casting = !!CWGameState.openMonthlyCasting(Math.max(1, Math.ceil(bilan.semaine / CONFIG.semainesParCasting))); a.castingSemaine = bilan.semaine; a.castingPremier = true; } catch (e) { console.error('[Casting]', e); }
+      } else if (has('casting')) a.castingPremier = true; }
     CWGameState.modifyResources({});
     return bilan;
   }
@@ -1082,7 +1090,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
