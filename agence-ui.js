@@ -9,7 +9,7 @@ const CWAgenceUI = (() => {
   let _offre = null;        // offre sélectionnée dans l'agenda
   let _pm = null;           // mannequin examinée dans le panneau
   let _bilan = null;        // bilan à afficher
-  let _equipe = false; let _brief = false; let _evt = false; let _briefApres = false; let _briefTab = 'equipe';
+  let _equipe = false; let _brief = false; let _evt = false; let _briefApres = false; let _tnQ = []; let _tnCur = null; let _briefTab = 'equipe';
   let _cal = false;         // calendrier des temps forts
   let _rivales = false;     // classement des agences
   let _clients = false;     // fenêtre des clients
@@ -181,6 +181,17 @@ const CWAgenceUI = (() => {
   & .ag-box.ev{max-width:560px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;padding:26px 30px;background:linear-gradient(160deg,#2C1F4A,#1B1230);border:2px solid var(--gold);box-shadow:0 0 60px rgba(227,197,143,.25);position:relative;overflow:hidden}
   & .ev-ic{font-size:4rem;filter:drop-shadow(0 0 22px rgba(227,197,143,.8));animation:agPop .5s both}& .ev-nm{margin:0;font-size:2.1rem}& .ev-when{font-size:.95rem;color:var(--ink)}& .ev-when b{color:var(--gold)}& .ev-ds{font-size:1.02rem;color:var(--ink);max-width:420px}& .ev-mt{font-size:.8rem;color:var(--dim)}& .ev-mt b{color:var(--ink)}
   & .ev-sp{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.10) 50%,transparent 65%);transform:translateX(-100%);animation:agShine 2.6s .3s both;pointer-events:none}
+  & .tu{z-index:9600;align-items:center;justify-content:center;padding:0;background:transparent;overflow:hidden}& .tu-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(60,38,96,.96),rgba(8,4,18,.98) 70%)}
+  & .tu-rays{position:absolute;left:50%;top:48%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--tc) 22%,transparent) 0deg 5deg,transparent 5deg 18deg);-webkit-mask-image:radial-gradient(circle,#000 0,transparent 42%);mask-image:radial-gradient(circle,#000 0,transparent 42%);pointer-events:none}
+  & .tu-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}& .tu-sp{position:absolute;left:0;top:0;width:6px;height:6px;border-radius:50%;box-shadow:0 0 10px currentColor;opacity:0}& .tu-ring{position:absolute;left:0;top:0;width:90px;height:90px;border-radius:50%;border:3px solid var(--tc);box-shadow:0 0 30px var(--tc);opacity:0}
+  & .tu-box{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:18px;max-width:min(920px,94vw);max-height:96vh}& .tu-lbl{font:800 .8rem 'Figtree',sans-serif;letter-spacing:.38em;color:var(--tc);text-shadow:0 0 18px var(--tc)}
+  & .tu-main{display:flex;gap:34px;align-items:center}& .tu-frame{position:relative;width:min(300px,34vw);aspect-ratio:3/4;border-radius:20px;border:2px solid var(--tc);overflow:hidden;background:linear-gradient(160deg,#2C1F4A,#150E24);box-shadow:0 0 40px color-mix(in srgb,var(--tc) 55%,transparent)}
+  & .tu-frame img{width:100%;height:100%;object-fit:cover;object-position:50% 12%;display:block}& .tu-ic{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:7rem;filter:drop-shadow(0 0 24px var(--tc))}
+  & .tu-sweep{position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.35) 50%,transparent 65%);pointer-events:none}
+  & .tu-txt{display:flex;flex-direction:column;gap:9px;align-items:flex-start;max-width:400px;text-align:left}& .tu-for{font:700 .95rem 'Figtree',sans-serif;color:var(--dim);letter-spacing:.14em;text-transform:uppercase}& .tu-nm{margin:0;font-size:2.3rem;line-height:1.05;color:var(--ink);text-shadow:0 0 28px color-mix(in srgb,var(--tc) 70%,transparent)}
+  & .tu-ln{height:2px;width:100%;background:linear-gradient(90deg,var(--tc),transparent)}& .tu-fxs{display:flex;flex-direction:column;gap:7px;width:100%}& .tu-l{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap;font-size:.95rem;color:var(--ink)}& .tu-l .k{font-size:.74rem;letter-spacing:.08em;color:var(--tc);font-weight:800;text-transform:uppercase;min-width:92px}& .tu-l b{color:var(--gold);font-size:1.15rem}& .tu-l span:not(.k){color:var(--dim);font-size:.84rem}
+  & .tu-sub{font-size:.8rem;color:var(--dim);margin:-3px 0 2px 0}& .tu-note{font-size:.8rem;color:var(--warn,#F0B27A);border:1px solid rgba(240,178,122,.4);background:rgba(240,178,122,.08);border-radius:10px;padding:7px 10px}& .tu-how{font-size:.72rem;color:var(--dim)}& .tu-go{margin-top:6px}
+  @media (max-width:760px){& .tu-main{flex-direction:column;gap:14px}& .tu-frame{width:min(200px,50vw)}& .tu-nm{font-size:1.6rem}& .tu-txt{align-items:center;text-align:center}}
   & .bf-tabs{display:flex;gap:6px;flex:none}& .bf-trs{display:block!important}& .bf-tr{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line)}& .bf-tn1{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}& .bf-tn1 .ag-tn{display:flex;flex-wrap:wrap;gap:5px}
   & .bf-top{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}& .bf-evt{flex:1 1 380px;display:flex;gap:14px;align-items:center;border:1px solid var(--gold);border-radius:14px;padding:10px 14px;background:linear-gradient(120deg,rgba(227,197,143,.16),rgba(157,123,255,.10))}& .bf-evt.calm{border-color:var(--line);background:var(--card)}
   & .bf-evt .ic{font-size:2.4rem;filter:drop-shadow(0 0 12px rgba(227,197,143,.6))}& .bf-evt h4{margin:2px 0;font-size:1.25rem}& .bf-evt .ds{font-size:.8rem;color:var(--ink)}
@@ -282,6 +293,8 @@ const CWAgenceUI = (() => {
   let _recap = false;       // étape « récap par mannequin » avant validation
   const SHORTERR = { creneau: 'Occupée', indisponible: 'Indisponible', stat: 'Stat trop basse', limite_jour: 'Max 6 h/jour', limite_semaine: 'Max 30 h/sem.', inactive: 'Inactive', prise: '—', offre: '—', volee: 'Prise par une rivale' };
   /** Illustration carrée (recadrage « Vignette Collection » de l'admin). */
+  /** Portrait carré, avec la tenue équipée ce jour-là quand elle a une image. */
+  const sqT = (id, jour) => { const t = A().tenueDuJour(id, jour == null ? (_jour > 5 ? 0 : _jour) : jour); return t && t.image ? `<img src="${esc(t.image)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 14%">` : sq(id); };
   const sq = id => { const i = id && CWGameState.getPlayerChar(id); const def = i && CWGameState.getCharDef(i.charId); if (!def || !def.portrait) return '<div class="ph">👤</div>';
     const c = def.portraitCrop || (CWGameDatabase.defaultPortraitCrop ? CWGameDatabase.defaultPortraitCrop() : {}); const z = Math.max(1, Math.min(5, c.zoom ?? 1)), x = c.x ?? 50, y = c.y ?? 20;
     return `<img src="${esc(def.portrait)}" alt="" style="position:absolute;width:${z * 100}%;height:${z * 100}%;max-width:none;max-height:none;object-fit:cover;object-position:${x}% ${y}%;left:${(1 - z) * x}%;top:${(1 - z) * y}%">`; };
@@ -337,6 +350,7 @@ const CWAgenceUI = (() => {
         </div>`}
       </div>
       ${_evt ? _evtHtml() : ''}
+      ${_tnCur ? _tnHtml(_tnCur) : ''}
       ${_brief ? _briefHtml(a) : ''}
       ${_equipe ? _equipeHtml(a) : ''}
       ${_locaux ? _locauxHtml() : ''}
@@ -351,13 +365,13 @@ const CWAgenceUI = (() => {
   function _fmHtml(a, o) {
     const id = _pm; if (!id) return '<div class="ag-hint" style="padding:16px">Aucune mannequin active : ouvre « Équipe ».</div>';
     const inst = CWGameState.getPlayerChar(id); const def = CWGameState.getCharDef(inst.charId); const k = CWCaracteres.of(def || {});
-    const R = CWCaracteres.RARETES[def.rarity] || CWCaracteres.RARETES.common; const st = A().stats(id), cap = A().statsCap(id);
+    const R = CWCaracteres.RARETES[def.rarity] || CWCaracteres.RARETES.common; const jj = o ? o.jour : Math.min(_jour, 5); const tj = A().tenueDuJour(id, jj); const st = A().stats(id, { tenue: tj && tj.eff }), st0 = A().stats(id), cap = A().statsCap(id);
     const mq = a.mannequins[id] || { energie: 0 }; const max = A().energieMax(id); const mt = o ? meta(o) : null; const used = mt ? mt.stats : [];
     const tagsOn = (typeof CWProg === 'undefined' || CWProg.has('tags')); const hon = tagsOn ? A().tagsHonneur(a.semaine) : []; const tags = (def.tags || []).slice(0, 5);
-    const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span title="${Math.round(100 * st[s] / (cap[s] || 1))} % du cap">${SN(s)}<b>${st[s]}<small style="font-weight:500;color:var(--dim);font-size:.68em"> / ${cap[s]}</small></b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
-    const im = o ? tenueImg(id, o) : null; const jj = o ? o.jour : Math.min(_jour, 5); const jH = A().heuresJour(id, jj), sH = A().heuresSemaine(id);
+    const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span title="${Math.round(100 * st[s] / (cap[s] || 1))} % du cap">${SN(s)}<b>${st[s]}${st[s] > st0[s] ? `<em style="color:var(--ok);font-style:normal;font-size:.8em" title="Bonus de la tenue"> ▲+${st[s] - st0[s]}</em>` : ''}<small style="font-weight:500;color:var(--dim);font-size:.68em"> / ${cap[s]}</small></b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
+    const im = tj && tj.image ? tj.image : null; const jH = A().heuresJour(id, jj), sH = A().heuresSemaine(id);
     let tenue = '';
-    if (!(typeof CWProg === 'undefined' || CWProg.has('tags'))) tenue = ''; else if (o && o.kind === 'metier') tenue = _tenuesHtml(a, o);
+    if (o && o.kind === 'metier') tenue = _tenuesHtml(a, o);
     else { const info = A().tenuesInfo(id); if (info.length) tenue = `<div><div class="ag-lbl" style="margin-bottom:4px">Tenues</div><div class="ag-tn">${info.map(t => `<span class="${t.debloquee ? '' : 'lock'}" title="${esc(t.debloquee ? t.def.name : t.prog.map(q => (q.ok ? '✔ ' : '✘ ') + q.label + ' (' + q.cur + '/' + q.req + ')').join('\n'))}">${t.debloquee ? '' : '🔒 '}${esc(t.def.icon || '')} ${esc(t.def.name)}</span>`).join('')}</div></div>`; }
     return `<div class="pt" data-book="${id}" title="Clique ou reste appuyé : le book de ${esc(name(id))}" style="cursor:pointer">${(im || portrait(id)) ? `<img key="${id}" src="${esc(im || portrait(id))}">` : '<div class="ph">👤</div>'}<div class="nm"><b class="ag-h">${esc(name(id))}</b><small>${stars({ common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6 }[def.rarity])} ${esc(RAR[def.rarity] || '')}</small></div></div>
       <div class="bd">
@@ -443,7 +457,7 @@ const CWAgenceUI = (() => {
         body = `<div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / mx)}%;background:${mq.energie / mx < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><span>${A().heuresSemaine(id)}/${A().CONFIG.maxHeuresSemaine} h</span>`;
         var dis = false;
       }
-      return `<div class="ag-mc ${id === _pm ? 'on' : ''} ${dis ? 'dis' : ''}" data-pm="${id}" style="animation-delay:${i * 35}ms" title="${esc(name(id))}"><div class="pp">${sq(id)}</div><div class="n">${esc(name(id))}</div>${body}</div>`;
+      return `<div class="ag-mc ${id === _pm ? 'on' : ''} ${dis ? 'dis' : ''}" data-pm="${id}" style="animation-delay:${i * 35}ms" title="${esc(name(id))}"><div class="pp">${sqT(id)}</div><div class="n">${esc(name(id))}</div>${body}</div>`;
     }).join('');
     return `<div class="ag-lbl">${o ? `Qui envoyer sur « ${esc(mt.name)} » ?` : 'Ton équipe · clique sur une activité pour choisir qui l\'assure'}</div><div class="ag-cards">${cards}</div>`;
   }
@@ -558,6 +572,57 @@ const CWAgenceUI = (() => {
       ${_ententesHtml(a)}
       <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements · salaires <b style="color:var(--gold)">${fmt(A().salaires())}</b> / sem.${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
   }
+  /** Annonce de déblocage de tenue (fin de semaine) : une à la suite de l'autre, puis le début de semaine. */
+  function _tnSuivante(premiere) {
+    const aa = A().ensure(); const nx = _tnQ.shift();
+    if (!nx) { _tnCur = null; if (_briefOk(aa) || A().annonceTempsFort()) _debutSemaine(aa); render(); return; }
+    const d = A().detailTenue(nx.id, nx.tid); if (!d) { _tnSuivante(premiere); return; }
+    _tnCur = { ...d, mid: nx.id, reste: _tnQ.length }; render(); _animTenue();
+  }
+  function _tnHtml(d) {
+    const nm = name(d.mid);
+    const lignes = [];
+    if (d.gainPct) lignes.push(`<div class="tu-l"><span class="k">💰 Gain</span><b>+${d.gainPct} %</b></div><div class="tu-sub">sur : ${esc(d.cibles.join(', ') || '—')}</div>`);
+    if (d.stat) lignes.push(`<div class="tu-l"><span class="k">✦ ${esc(SN(d.stat.id))}</span><b>+${d.stat.pct} %</b> <span>${d.stat.avant} → <b style="color:var(--ok)">${d.stat.apres}</b></span></div>`);
+    return `<div class="ag-modal tu" id="ag-tn-modal" style="--tc:${esc(d.color || '#E3C58F')}"><div class="tu-bg"></div><div class="tu-rays"></div><div class="tu-fx"></div>
+      <div class="tu-box">
+        <div class="tu-lbl">✦ NOUVELLE TENUE ✦</div>
+        <div class="tu-main">
+          <div class="tu-pic"><div class="tu-frame">${d.image ? `<img src="${esc(d.image)}" alt="">` : `<div class="tu-ic">${esc(d.icon || '👗')}</div>`}<div class="tu-sweep"></div></div></div>
+          <div class="tu-txt"><div class="tu-for">${esc(nm)}</div><h2 class="tu-nm">${esc(d.icon || '')} ${esc(d.name)}</h2><div class="tu-ln"></div>
+            <div class="tu-fxs">${lignes.join('')}</div>
+            ${d.note ? `<div class="tu-note">⏳ ${esc(d.note)}</div>` : ''}
+            <div class="tu-how">À équiper depuis le briefing de début de semaine ou la fiche d'une activité.</div>
+            <button class="ag-btn go tu-go" id="ag-tn-ok">${d.reste ? 'Tenue suivante →' : 'Continuer →'}</button></div></div></div></div>`;
+  }
+  function _animTenue() {
+    const R = root(); const g = window.gsap; if (!R) return; const $ = s => R.querySelector(s);
+    if (!g) return; const m = $('#ag-tn-modal'); if (!m) return;
+    const sparks = $('.tu-fx'); const cs = getComputedStyle(m).getPropertyValue('--tc') || '#E3C58F';
+    for (let i = 0; i < 46; i++) { const e = document.createElement('i'); e.className = 'tu-sp'; e.style.background = i % 3 ? '#F6E7C1' : cs; sparks.appendChild(e); }
+    const tl = g.timeline({ defaults: { ease: 'power3.out' } });
+    tl.fromTo('.tu-bg', { opacity: 0 }, { opacity: 1, duration: .5 }, 0)
+      .fromTo('.tu-rays', { opacity: 0, scale: .4, rotate: -40 }, { opacity: 1, scale: 1, rotate: 0, duration: 1.6, ease: 'power2.out' }, .1)
+      .fromTo('.tu-lbl', { opacity: 0, letterSpacing: '1.2em', y: -10 }, { opacity: 1, letterSpacing: '.38em', y: 0, duration: 1 }, .25)
+      .fromTo('.tu-frame', { opacity: 0, scale: .82, y: 40, filter: 'brightness(3) blur(6px)' }, { opacity: 1, scale: 1, y: 0, filter: 'brightness(1) blur(0px)', duration: 1.1, ease: 'back.out(1.5)' }, .55)
+      .fromTo('.tu-frame img,.tu-frame .tu-ic', { clipPath: 'inset(100% 0 0 0)', scale: 1.18 }, { clipPath: 'inset(0% 0 0 0)', scale: 1, duration: 1.2, ease: 'power3.inOut' }, .7)
+      .fromTo('.tu-sweep', { xPercent: -140 }, { xPercent: 140, duration: 1, ease: 'power2.inOut' }, 1.5)
+      .fromTo('.tu-for', { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: .6 }, 1.15)
+      .fromTo('.tu-nm', { opacity: 0, x: 30, filter: 'blur(8px)' }, { opacity: 1, x: 0, filter: 'blur(0px)', duration: .8 }, 1.25)
+      .fromTo('.tu-ln', { scaleX: 0 }, { scaleX: 1, transformOrigin: 'left', duration: .7 }, 1.5)
+      .fromTo('.tu-l', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .5, stagger: .22 }, 1.75)
+      .fromTo('.tu-note,.tu-how', { opacity: 0 }, { opacity: 1, duration: .6, stagger: .2 }, 2.3)
+      .fromTo('.tu-go', { opacity: 0, y: 10, scale: .9 }, { opacity: 1, y: 0, scale: 1, duration: .5, ease: 'back.out(2)' }, 2.6);
+    g.to('.tu-rays', { rotate: 360, duration: 60, repeat: -1, ease: 'none' });
+    g.to('.tu-frame', { boxShadow: '0 0 70px var(--tc)', duration: 1.4, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 1.8 });
+    const fr = $('.tu-frame'); if (fr) { const r = fr.getBoundingClientRect(), mr = m.getBoundingClientRect(); const cx = r.left + r.width / 2 - mr.left, cy = r.top + r.height / 2 - mr.top;
+      sparks.querySelectorAll('.tu-sp').forEach((e, i) => { const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 260; g.set(e, { x: cx, y: cy, opacity: 0, scale: .4 + Math.random() * 1.2 });
+        g.to(e, { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, opacity: 1, duration: .5 + Math.random() * .4, delay: 1.0 + Math.random() * .25, ease: 'power2.out' });
+        g.to(e, { opacity: 0, y: '+=' + (30 + Math.random() * 50), duration: 1.1, delay: 1.5 + Math.random() * .4 }); });
+      const ring = document.createElement('i'); ring.className = 'tu-ring'; sparks.appendChild(ring); g.set(ring, { x: cx, y: cy, xPercent: -50, yPercent: -50, scale: .2, opacity: 0 });
+      g.to(ring, { scale: 7, opacity: .9, duration: .35, delay: 1.0, ease: 'power2.out' }); g.to(ring, { opacity: 0, duration: .9, delay: 1.35 }); }
+    try { if (window.CWFX && CWFX.sfx) CWFX.sfx('chime'); } catch (e) {}
+  }
   /** Début de semaine : d'abord l'annonce du temps fort (s'il y en a un), puis le briefing. */
   function _debutSemaine(a) { a.briefSemaine = a.semaine; _briefApres = _briefOk(a); if (A().annonceTempsFort()) _evt = true; else if (_briefApres) _brief = true; }
   function _evtHtml() {
@@ -579,7 +644,7 @@ const CWAgenceUI = (() => {
       const btns = b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue') + info.map(t => {
         const tip = t.debloquee ? `+${t.eff.gainPct} % de gain sur : ${t.eff.cibles.map(c => CWAgenceCibleLabel(c)).join(', ')}` : t.prog.map(q => `${q.ok ? '✔' : '✘'} ${q.label} (${q.cur}/${q.req})`).join('\n');
         return b(t.id, `${esc(t.def.icon || '')} ${esc(t.def.name)}`, cur === t.id, !t.debloquee, tip); }).join('');
-      return `<div class="bf-tr"><div class="sqw" style="width:44px;flex:none">${sq(id)}</div><div class="bf-tn1"><div class="nm">${esc(name(id))}</div><div class="ag-tn">${btns}</div>${cur === 'mixte' ? '<div class="sb" style="color:var(--gold)">Tenues différentes selon les jours (réglées dans le planning)</div>' : ''}</div></div>`; }).join('');
+      return `<div class="bf-tr"><div class="sqw" style="width:54px;flex:none">${sqT(id, 0)}</div><div class="bf-tn1"><div class="nm">${esc(name(id))}</div><div class="ag-tn">${btns}</div>${cur === 'mixte' ? '<div class="sb" style="color:var(--gold)">Tenues différentes selon les jours (réglées dans le planning)</div>' : ''}</div></div>`; }).join('');
     return `<div class="egrid bf-trs" style="display:block">${rows}</div>`;
   }
   const _briefOk = a => typeof CWProg === 'undefined' || !!(CWProg.prog && CWProg.prog().seen && CWProg.prog().seen.core && a.semaine > 1);
@@ -776,7 +841,10 @@ const CWAgenceUI = (() => {
       const b = A().lancerSemaine(); _offre = null; _recap = false; _jour = _jourDepart(); _bilan = null; render();
       if (window.CWSeq) CWSeq.play(b, { onDone: () => { _bilan = b; render(); } }); else { A().resoudreAuto(); _bilan = b; render(); }
     });
-    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; const aa = A().ensure(); _jour = _jourDepart(); _offre = null; if (_briefOk(aa) || A().annonceTempsFort()) _debutSemaine(aa); render(); });
+    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { const tq = (_bilan && _bilan.tenuesDebloquees || []).slice(); _bilan = null; const aa = A().ensure(); _jour = _jourDepart(); _offre = null;
+      if (tq.length) { _tnQ = tq; _tnSuivante(true); return; }
+      if (_briefOk(aa) || A().annonceTempsFort()) _debutSemaine(aa); render(); });
+    el.querySelector('#ag-tn-ok')?.addEventListener('click', () => _tnSuivante(false));
     el.querySelector('#ag-last')?.addEventListener('click', () => { A().resoudreAuto(); _bilan = a0().derniersResultats; render(); });
   }
   function _toggleEquipe(id) {
