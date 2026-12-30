@@ -9,7 +9,7 @@ const CWAgenceUI = (() => {
   let _offre = null;        // offre sélectionnée dans l'agenda
   let _pm = null;           // mannequin examinée dans le panneau
   let _bilan = null;        // bilan à afficher
-  let _equipe = false; let _brief = false;
+  let _equipe = false; let _brief = false; let _evt = false; let _briefApres = false;
   let _cal = false;         // calendrier des temps forts
   let _rivales = false;     // classement des agences
   let _clients = false;     // fenêtre des clients
@@ -178,6 +178,9 @@ const CWAgenceUI = (() => {
   & .es{display:flex;align-items:center;gap:6px;margin-left:auto}
   & .ag-chipb{border:1px solid var(--line);background:rgba(33,23,54,.8);color:var(--dim);border-radius:99px;padding:4px 13px;font:600 .78rem 'Figtree',sans-serif;cursor:pointer}& .ag-chipb.on{border-color:var(--gold);color:var(--gold)}
   & .ag-xb{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;font-size:1rem}& .ag-xb:hover{color:#fff;border-color:var(--gold)}
+  & .ag-box.ev{max-width:560px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;padding:26px 30px;background:linear-gradient(160deg,#2C1F4A,#1B1230);border:2px solid var(--gold);box-shadow:0 0 60px rgba(227,197,143,.25);position:relative;overflow:hidden}
+  & .ev-ic{font-size:4rem;filter:drop-shadow(0 0 22px rgba(227,197,143,.8));animation:agPop .5s both}& .ev-nm{margin:0;font-size:2.1rem}& .ev-when{font-size:.95rem;color:var(--ink)}& .ev-when b{color:var(--gold)}& .ev-ds{font-size:1.02rem;color:var(--ink);max-width:420px}& .ev-mt{font-size:.8rem;color:var(--dim)}& .ev-mt b{color:var(--ink)}
+  & .ev-sp{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.10) 50%,transparent 65%);transform:translateX(-100%);animation:agShine 2.6s .3s both;pointer-events:none}
   & .bf-top{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}& .bf-evt{flex:1 1 380px;display:flex;gap:14px;align-items:center;border:1px solid var(--gold);border-radius:14px;padding:10px 14px;background:linear-gradient(120deg,rgba(227,197,143,.16),rgba(157,123,255,.10))}& .bf-evt.calm{border-color:var(--line);background:var(--card)}
   & .bf-evt .ic{font-size:2.4rem;filter:drop-shadow(0 0 12px rgba(227,197,143,.6))}& .bf-evt h4{margin:2px 0;font-size:1.25rem}& .bf-evt .ds{font-size:.8rem;color:var(--ink)}
   & .bf-tags{flex:1 1 260px;border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--card);display:flex;flex-direction:column;gap:6px;justify-content:center}
@@ -292,7 +295,7 @@ const CWAgenceUI = (() => {
     _css(); const el = root(); if (!el) return;
     try { A().garanties(); } catch (e) { console.error('[Garanties]', e); }
     const a = A().ensure(); const p = player();
-    if (!_brief && !_bilan && a.briefSemaine !== a.semaine && _briefOk(a)) { a.briefSemaine = a.semaine; _brief = true; }
+    if (!_brief && !_evt && !_bilan && a.briefSemaine !== a.semaine && (_briefOk(a) || A().annonceTempsFort())) _debutSemaine(a);
     if (!_pm || !a.actifs.includes(_pm)) _pm = a.actifs[0] || null;
     if (_offre && !a.offres.some(o => o.id === _offre)) _offre = null;
     if (_recap && _jour > 5) _jour = 0;
@@ -331,6 +334,7 @@ const CWAgenceUI = (() => {
           <button class="ag-btn go" id="ag-recap">Récap &amp; valider →</button>
         </div>`}
       </div>
+      ${_evt ? _evtHtml() : ''}
       ${_brief ? _briefHtml(a) : ''}
       ${_equipe ? _equipeHtml(a) : ''}
       ${_locaux ? _locauxHtml() : ''}
@@ -552,6 +556,20 @@ const CWAgenceUI = (() => {
       ${_ententesHtml(a)}
       <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements · salaires <b style="color:var(--gold)">${fmt(A().salaires())}</b> / sem.${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
   }
+  /** Début de semaine : d'abord l'annonce du temps fort (s'il y en a un), puis le briefing. */
+  function _debutSemaine(a) { a.briefSemaine = a.semaine; _briefApres = _briefOk(a); if (A().annonceTempsFort()) _evt = true; else if (_briefApres) _brief = true; }
+  function _evtHtml() {
+    const E = A().annonceTempsFort(); if (!E) return '';
+    const actif = E.etat === 'actif';
+    return `<div class="ag-modal" id="ag-evt-modal"><div class="ag-box ev"><div class="ev-sp"></div>
+      <div class="ag-lbl" style="letter-spacing:.3em;text-align:center">✦ ${actif ? 'TEMPS FORT · C\'EST PARTI' : 'TEMPS FORT ANNONCÉ'} ✦</div>
+      <div class="ev-ic">${E.icon}</div><h2 class="ag-h ev-nm">${esc(E.name)}</h2>
+      <div class="ev-when">${actif ? `En cours : <b>${E.restantes} semaine${E.restantes > 1 ? 's' : ''}</b>` : `Débute <b>la semaine prochaine</b> pour ${E.duree} semaine${E.duree > 1 ? 's' : ''}`}</div>
+      <div class="ev-ds">${esc(E.desc)}</div>
+      <div class="ev-mt">${E.metiers.length ? 'Métiers concernés : <b>' + esc(E.metiers.join(' · ')) + '</b>' : ''}</div>
+      <div class="ag-hint" style="text-align:center;font-size:.78rem">${actif ? 'Mets en avant les mannequins douées sur ces métiers : les offres concernées sont plus lucratives.' : 'Prépare ton équipe : les mannequins douées sur ces métiers brilleront dès le début du temps fort.'}</div>
+      <button class="ag-btn go" id="ag-evt-ok" style="align-self:center;margin-top:6px">${_briefApres ? 'Voir le briefing →' : 'Continuer →'}</button></div></div>`;
+  }
   const _briefOk = a => typeof CWProg === 'undefined' || !!(CWProg.prog && CWProg.prog().seen && CWProg.prog().seen.core && a.semaine > 1);
   function _briefHtml(a) {
     const B = A().briefing(); const sl = A().emplacements(); const S = B.saison;
@@ -609,7 +627,7 @@ const CWAgenceUI = (() => {
     const L = A().calendrier(); const cur = A().saison();
     const cards = L.map((e, n) => `<div class="ag-cli ${e.courant ? 'cur' : ''}" style="animation-delay:${n * 50}ms"><div class="lh"><div class="lic">${e.icon}</div><div style="min-width:0"><div class="nm">${esc(e.name)}</div><div class="ag-hint" style="font-size:.7rem">${e.courant ? '<b style="color:var(--gold)">En cours</b>' : e.annonce ? '<b style="color:var(--warn)">Annoncé : semaine prochaine</b>' : e.dans === 0 ? 'Cette semaine' : 'Dans ' + e.dans + ' semaine' + (e.dans > 1 ? 's' : '')}</div></div></div><div style="font-size:.78rem">${esc(e.desc)}</div></div>`).join('');
     return `<div class="ag-modal" id="ag-modal"><div class="ag-box eq"><div class="eh"><div><div class="ag-lbl">Saisons</div><h3 class="ag-h">Temps forts de l'année</h3></div><div class="es"><button class="ag-xb" id="ag-cal-ok" title="Fermer">✕</button></div></div>
-      <div class="ag-hint" style="font-size:.76rem;flex:none">Chaque mois de 4 semaines : une semaine d'annonce, deux semaines de temps fort, puis une semaine calme. Les offres concernées gagnent un prestige.</div>
+      <div class="ag-hint" style="font-size:.76rem;flex:none">Les temps forts suivent le calendrier de l'année (52 semaines, qui se répètent) : une semaine d'annonce, puis 2 ou 3 semaines de temps fort. Les offres concernées gagnent un prestige.</div>
       <div class="lgrid cgrid">${cards}</div></div></div>`;
   }
   function _clientsHtml() {
@@ -711,6 +729,7 @@ const CWAgenceUI = (() => {
     el.querySelector('#ag-vider')?.addEventListener('click', () => { A().viderPlanning(); _offre = null; render(); });
     el.querySelector('#ag-equipe')?.addEventListener('click', () => { _equipe = true; render(); });
     el.querySelector('#ag-brief')?.addEventListener('click', () => { _brief = true; render(); });
+    el.querySelector('#ag-evt-ok')?.addEventListener('click', () => { _evt = false; if (_briefApres) _brief = true; render(); });
     ['#ag-brief-ok', '#ag-brief-go'].forEach(sel => el.querySelector(sel)?.addEventListener('click', () => { _brief = false; render(); }));
     q('[data-be]', n => n.addEventListener('click', () => _toggleEquipe(n.dataset.be)));
     el.querySelector('#ag-cal')?.addEventListener('click', () => { _cal = true; render(); });
@@ -740,7 +759,7 @@ const CWAgenceUI = (() => {
       const b = A().lancerSemaine(); _offre = null; _recap = false; _jour = 0; _bilan = null; render();
       if (window.CWSeq) CWSeq.play(b, { onDone: () => { _bilan = b; render(); } }); else { A().resoudreAuto(); _bilan = b; render(); }
     });
-    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; const aa = A().ensure(); if (_briefOk(aa)) { aa.briefSemaine = aa.semaine; _brief = true; } render(); });
+    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; const aa = A().ensure(); if (_briefOk(aa) || A().annonceTempsFort()) _debutSemaine(aa); render(); });
     el.querySelector('#ag-last')?.addEventListener('click', () => { A().resoudreAuto(); _bilan = a0().derniersResultats; render(); });
   }
   function _toggleEquipe(id) {

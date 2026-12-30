@@ -119,6 +119,13 @@ const CWAgence = (() => {
       if (!CWGameState.getPlayer().currentCasting) { try { ouvrirCasting(Math.max(1, Math.ceil((a.semaine - 1) / CONFIG.semainesParCasting))); a.castingSemaine = a.semaine - 1; } catch (e) { console.error('[Casting]', e); } }
     }
   }
+  /** Annonce de début de semaine : renvoie le temps fort à présenter (annonce, ou première semaine active), sinon null. Rien avant le niveau « saisons ». */
+  function annonceTempsFort() {
+    if (!has('saisons')) return null; const sn = saison(ensure().semaine);
+    if (sn.etat !== 'annonce' && !(sn.etat === 'actif' && sn.premiere)) return null;
+    const [an, d, f] = CAL_AN[sn.evt.id]; const m = metiersOuverts(ensure().renommee).filter(x => sn.evt.aff(x));
+    return { id: sn.evt.id, name: sn.evt.name, icon: sn.evt.icon, desc: sn.evt.desc, etat: sn.etat, duree: f - d + 1, restantes: sn.restantes, metiers: m.map(x => x.name), prestige: !!sn.evt.prestige, formation: !!sn.evt.formation };
+  }
   /** Briefing de début de semaine : tags à l'honneur, temps fort, et classement de la collection selon ces bonus. */
   function briefing() {
     const a = ensure(); const sem = a.semaine; const p = P();
@@ -242,18 +249,24 @@ const CWAgence = (() => {
     { id: 'rentree',  name: 'Rentrée de la mode',  icon: '🍂', desc: 'Formations −30 % de coût et +25 % de points, photo +10 %', gain: m => m.famille === 'photo' ? 0.10 : 0, formation: true, aff: m => m.famille === 'photo' },
     { id: 'valentin', name: 'Saint-Valentin',      icon: '💘', desc: 'Romance (court-métrage, parfum, interview) : gains +30 %', gain: m => ['court', 'parfum', 'interview'].includes(m.id) ? 0.30 : 0, aff: m => ['court', 'parfum', 'interview'].includes(m.id) }
   ];
-  /** État du calendrier pour une semaine : { evt, etat: 'actif'|'annonce'|null, restantes }. */
+  /** Calendrier de l'année (52 semaines, qui se répète) : [semaine d'annonce, 1re semaine de temps fort, dernière semaine]. */
+  const CAL_AN = { valentin: [5, 6, 7], fashion: [9, 10, 11], festival: [19, 20, 21], maillots: [25, 26, 27], buzz: [31, 32, 33], rentree: [36, 37, 38], gala: [43, 44, 45], fetes: [49, 50, 52] };
+  const _semAn = semaine => ((semaine - 1) % 52) + 1;
+  /** État du calendrier pour une semaine : { evt, etat: 'actif'|'annonce'|null, restantes, premiere }. */
   function saison(semaine = ensure().semaine) {
-    const mois = Math.floor((semaine - 1) / 4); const w = (semaine - 1) % 4; const evt = SAISONS[mois % SAISONS.length];
-    if (w === 1 || w === 2) return { evt, etat: 'actif', restantes: 3 - w, semaine };
-    if (w === 0) return { evt, etat: 'annonce', restantes: 1, semaine };
-    return { evt: SAISONS[(mois + 1) % SAISONS.length], etat: null, restantes: 5 - w, semaine };
+    const wy = _semAn(semaine);
+    for (const e of SAISONS) { const [an, d, f] = CAL_AN[e.id];
+      if (wy === an) return { evt: e, etat: 'annonce', restantes: 1, premiere: true, semaine };
+      if (wy >= d && wy <= f) return { evt: e, etat: 'actif', restantes: f - wy + 1, premiere: wy === d, semaine }; }
+    let best = null, bd = 99; SAISONS.forEach(e => { const dd = (CAL_AN[e.id][0] - wy + 52) % 52; if (dd < bd) { bd = dd; best = e; } });
+    return { evt: best, etat: null, restantes: (CAL_AN[best.id][1] - wy + 52) % 52, semaine };
   }
   const _saisonActive = semaine => { if (!has('saisons')) return null; const s = saison(semaine); return s.etat === 'actif' ? s.evt : null; };
   const saisonGainPct = (m, semaine) => { const e = _saisonActive(semaine); return e && e.gain ? e.gain(m) : 0; };
   const saisonScandMult = (m, semaine) => { const e = _saisonActive(semaine); return e && e.scand ? e.scand(m) : 1; };
-  function calendrier() { const cur = saison(); const base = Math.floor((ensure().semaine - 1) / 4);
-    return SAISONS.map((e, i) => { const ahead = ((i - base) % SAISONS.length + SAISONS.length) % SAISONS.length; const first = (base + ahead) * 4 + 2; return { ...e, courant: cur.evt === e && cur.etat === 'actif', annonce: cur.evt === e && cur.etat === 'annonce', semaineDebut: first, dans: Math.max(0, first - ensure().semaine) }; }); }
+  function calendrier() { const cur = saison(); const sem = ensure().semaine; const wy = _semAn(sem);
+    return SAISONS.map(e => { const [an, d, f] = CAL_AN[e.id]; let first = sem - wy + d; if (first + (f - d) < sem) first += 52;
+      return { ...e, courant: cur.evt === e && cur.etat === 'actif', annonce: cur.evt === e && cur.etat === 'annonce', semaineDebut: first, duree: f - d + 1, dans: Math.max(0, first - sem) }; }).sort((x, y) => x.semaineDebut - y.semaineDebut); }
 
   // ─── LOCAUX DE L'AGENCE (investissements) ─────────────────────────────────
   const LOCAUX = {
@@ -1016,7 +1029,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     resoudreAuto(); _usedScen = [];
     const a = ensure(); const rng = opts.rng || rngFrom(a.semaine * 104729 + 7);
     const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], chances: [], clients: [], loyer: 0, parMannequin: {} };
-    const servis = new Set(); bilan.saison = (() => { const sa = saison(a.semaine); return sa.etat === 'actif' ? { id: sa.evt.id, name: sa.evt.name, icon: sa.evt.icon, desc: sa.evt.desc } : null; })(); const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
+    const servis = new Set(); bilan.saison = null; const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
     const malus = {}; const repet = {};                        // instanceId -> jour jusqu'auquel les gains sont −20 % ; repet[id][métier] = nombre de fois déjà fait cette semaine
     for (let j = 0; j < CONFIG.jours; j++) {
       a.actifs.forEach(id => {
@@ -1150,7 +1163,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
