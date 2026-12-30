@@ -61,8 +61,8 @@ const CWAgence = (() => {
     heures: { debut: 10, fin: 19, pauseDebut: 12, pauseFin: 14 },   // agenda 10h–19h, pause déjeuner 12h–14h
     energieBase: 60, energiePartEndurance: 0.2,
     repos: 20, reposJourneeBonus: 15, seuilFatigue: 30,
-    maxHeuresJour: 6, maxHeuresSemaine: 30, semainesParCasting: 4,                // plafonds de travail par mannequin (formations exclues)
-    reposJour: 8, reposParHeureLibre: 2,                  // énergie récupérée chaque soir
+    heuresJourLong: 7, maxHeuresJour: 6, maxHeuresSemaine: 30, semainesParCasting: 4,                // plafonds de travail par mannequin (formations exclues)
+    reposJour: 7, reposParHeureLibre: 1, reposParHeurePause: 2, reposWeekend: 20,   // énergie récupérée : chaque soir (+1 par heure libre, +2 pour les heures de la pause déjeuner), et le week-end
     difficulte: { base: 50, parPrestige: 40 },
     seuilsRenommee: [0, 280, 630, 1340, 2520, 3960, 5590, 8320, 11260, 14530, 18630, 22580, 26480, 30800, 35320],   // 15 niveaux, calés par simulation sur le calendrier de déblocage (L2 sem.12 … L15 sem.175)
     emplacementsBase: 2, emplacementsMax: 12,
@@ -384,6 +384,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (k1) w[PASSIF_DE[k1.aimee]] = 1;
     if (k2) w[PASSIF_DE[k2.aimee]] = (w[PASSIF_DE[k2.aimee]] || 0) + 0.5;
     return w;
+  }
+  /** Énergie récupérée un soir selon les heures occupées (occ = Set d'heures) : 7 + 1 par heure libre (2 pendant la pause déjeuner). */
+  function _reposSoir(id, occ) {
+    const H = CONFIG.heures; let pts = 0; for (let t = H.debut; t < H.fin; t++) { if (occ && occ.has(t)) continue; pts += (t >= H.pauseDebut && t < H.pauseFin) ? CONFIG.reposParHeurePause : CONFIG.reposParHeureLibre; }
+    const ps = passifs(id) || {}; return CONFIG.reposJour + pts + 2 * lvl('detente') + 5 * (ps.distance || 0);
   }
   function energieMax(instanceId) { const st = stats(instanceId); return Math.round(CONFIG.energieBase + (st ? st.endurance : 0) * CONFIG.energiePartEndurance); }
   function maxHeuresParJour() { return CONFIG.maxHeuresJour; }
@@ -744,13 +749,15 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   const _heuresJour = (instanceId, jour, sauf) => {
     const a = ensure(); let h = 0;
     Object.entries(a.planning).forEach(([oid, mid]) => { if (mid !== instanceId || oid === sauf) return; const x = _offre(oid);
-      if (x && !x.long && x.jour === jour && x.kind === 'metier') h += x.duree; });
+      if (!x || x.kind !== 'metier') return;
+      if (x.long) { if (jour >= x.jour && jour < x.jour + x.jours) h += CONFIG.heuresJourLong; }   // une activité longue = journée pleine de 7 h
+      else if (x.jour === jour) h += x.duree; });
     return h;
   };
   /** Heures de travail sur la semaine (un contrat de plusieurs jours compte sa durée totale). */
   const _heuresSemaine = (instanceId, sauf) => {
     const a = ensure(); let h = 0;
-    Object.entries(a.planning).forEach(([oid, mid]) => { if (mid !== instanceId || oid === sauf) return; const x = _offre(oid); if (x && x.kind === 'metier') h += x.duree; });
+    Object.entries(a.planning).forEach(([oid, mid]) => { if (mid !== instanceId || oid === sauf) return; const x = _offre(oid); if (x && x.kind === 'metier') h += x.long ? x.jours * CONFIG.heuresJourLong : x.duree; });
     return h;
   };
   /** Retourne null si l'envoi est possible, sinon un code d'erreur. */
@@ -766,7 +773,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       const st = stats(instanceId);
       if (o.reqStat && st[o.reqStat.stat] < o.reqStat.min) return 'stat';
       if (!o.long && _heuresJour(instanceId, o.jour, o.id) + o.duree > CONFIG.maxHeuresJour) return 'limite_jour';
-      if (_heuresSemaine(instanceId, o.id) + o.duree > CONFIG.maxHeuresSemaine) return 'limite_semaine';
+      if (_heuresSemaine(instanceId, o.id) + (o.long ? o.jours * CONFIG.heuresJourLong : o.duree) > CONFIG.maxHeuresSemaine) return 'limite_semaine';
     }
     return null;
   }
@@ -1053,6 +1060,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
         const mq = a.mannequins[id]; const st = stats(id); const ps = passifs(id); const defM = _def(CWGameState.getPlayerChar(id)); const indispo = mq.indispoJusqua > a.semaine;
         occupe[id] = occupe[id] || new Set(); let heures = 0; let longJour = occupe[id].has(j);
         const liste = indispo ? [] : Object.keys(a.planning).filter(oid => a.planning[oid] === id).map(_offre).filter(o => o && o.jour === j).sort((x, y) => x.debut - y.debut);
+        const occ = new Set(); liste.forEach(o => { if (!o.long) for (let t = o.debut; t < o.debut + o.duree; t++) occ.add(t); });
         liste.forEach(o => {
           if (o.kind === 'formation') {
             if ((P().currency.gold || 0) >= o.cout) {
@@ -1104,7 +1112,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           }
         });
         // Récupération du soir : plus on a de plages libres dans la journée, plus on récupère
-        if (!longJour) mq.energie = Math.min(energieMax(id), mq.energie + CONFIG.reposJour + 2 * lvl('detente') + CONFIG.reposParHeureLibre * Math.max(0, 9 - heures) + 5 * (ps.distance || 0));
+        if (!longJour) mq.energie = Math.min(energieMax(id), mq.energie + _reposSoir(id, occ));
       });
     }
     // Application des gains, loyer, lassitude
@@ -1136,7 +1144,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       if (travailSemaine[id] && mq.humeur >= 80) mq.compteurs.bonneHumeur = (mq.compteurs.bonneHumeur || 0) + 1;
       mq.lassitude = travailSemaine[id] ? Math.min(CONFIG.lassitudeMax, (mq.lassitude || 0) + 1) : 0;
       mq.semainesTravaillees = (mq.semainesTravaillees || 0) + (travailSemaine[id] ? 1 : 0);
-      mq.energie = Math.min(energieMax(id), mq.energie + 15); mq.humeur = clamp(mq.humeur + 3 * lvl('detente'), 0, 100); });
+      mq.energie = Math.min(energieMax(id), mq.energie + CONFIG.reposWeekend); mq.humeur = clamp(mq.humeur + 3 * lvl('detente'), 0, 100); });
+    // Mannequins hors équipe : elles se reposent toute la semaine, au même rythme qu'une mannequin en poste sans activité
+    ((P().collection) || []).forEach(inst => { const id = inst.instanceId; const mq = a.mannequins[id]; if (!mq || a.actifs.includes(id)) return;
+      let e = mq.energie; for (let j = 0; j < CONFIG.jours; j++) e = Math.min(energieMax(id), e + _reposSoir(id, null));
+      mq.energie = Math.min(energieMax(id), e + CONFIG.reposWeekend); mq.humeur = clamp(mq.humeur + 3 * lvl('detente'), 0, 100); });
     CLIENTS_DEF.forEach(c => { const st = _cst(c.id); if (!servis.has(c.id) && st.fid > 0) { st.fid = Math.max(0, st.fid - 1); } });
     bilan.clients.forEach(x => { const c = CLIENTS_DEF.find(d => d.id === x.id); x.name = c.name; x.icon = c.icon; x.label = CLIENT_NIVEAUX[x.niveau]; x.fid = _cst(x.id).fid; });
     bilan.niveau = niveauAgence(a.renommee); bilan.tenuesDebloquees = [];

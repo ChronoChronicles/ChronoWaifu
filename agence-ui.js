@@ -379,7 +379,7 @@ const CWAgenceUI = (() => {
     return `<div class="pt" data-book="${id}" title="Clique ou reste appuyé : le book de ${esc(name(id))}" style="cursor:pointer">${(im || portrait(id)) ? `<img key="${id}" src="${esc(im || portrait(id))}">` : '<div class="ph">👤</div>'}<div class="nm"><b class="ag-h">${esc(name(id))}</b><small>${stars({ common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6 }[def.rarity])} ${esc(RAR[def.rarity] || '')}</small></div></div>
       <div class="bd">
         <div class="ag-kr">${k ? `<span class="k" title="${esc(String(k.passif && k.passif.desc || ''))}">${CWCaracteres.emblem(k.id, 18)} ${esc(k.name)}</span>` : ''}<span>Niv. ${inst.level || 1} / ${R.cap}</span></div>
-        <div class="ag-en" title="Chaque activité consomme de l\'énergie. Le soir : +${A().CONFIG.reposJour} et +${A().CONFIG.reposParHeureLibre} par heure libre ; +15 en fin de semaine. Sous ${A().CONFIG.seuilFatigue} (épuisée) : gains −25 % et plus de risques de scandale. À 0 : elle refuse de travailler."><span>Énergie</span><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%;background:${mq.energie / max < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><b>${mq.energie / max < .3 ? '😫' : mq.energie / max < .6 ? '😐' : '💪'} ${Math.round(mq.energie)}/${max}</b></div>
+        <div class="ag-en" title="Chaque activité consomme de l\'énergie. Le soir : +${A().CONFIG.reposJour}, plus ${A().CONFIG.reposParHeureLibre} par heure libre (${A().CONFIG.reposParHeurePause} sur la pause déjeuner) ; +${A().CONFIG.reposWeekend} en fin de semaine. Elle récupère aussi hors de l\'équipe. Sous ${A().CONFIG.seuilFatigue} (épuisée) : gains −25 % et plus de risques de scandale. À 0 : elle refuse de travailler."><span>Énergie</span><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%;background:${mq.energie / max < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><b>${mq.energie / max < .3 ? '😫' : mq.energie / max < .6 ? '😐' : '💪'} ${Math.round(mq.energie)}/${max}</b></div>
         <div class="ag-en" title="Monte avec les activités réussies (+1 à +6), chute sur un échec (−5) ou un mauvais choix de scandale. Elle influence sa performance : de ×0,8 (humeur 0) à ×1,1 (humeur 100). Sous 40, une rivale peut la débaucher. À 80 ou plus, elle compte pour certains objectifs de tenue."><span>Humeur</span><div class="ag-bar"><i style="width:${clampPct(mq.humeur == null ? 70 : mq.humeur)}%;background:${(mq.humeur == null ? 70 : mq.humeur) < 40 ? 'var(--bad)' : (mq.humeur == null ? 70 : mq.humeur) < 70 ? 'var(--gold)' : 'var(--ok)'}"></i></div><b>${(mq.humeur == null ? 70 : mq.humeur) < 40 ? '😟' : (mq.humeur == null ? 70 : mq.humeur) < 70 ? '🙂' : '😊'} ${Math.round(mq.humeur == null ? 70 : mq.humeur)}/100</b></div>
         <div class="ag-en" title="Maximum ${A().CONFIG.maxHeuresJour} h par jour et ${A().CONFIG.maxHeuresSemaine} h par semaine"><span>Heures</span><b>Jour ${jH}/${A().CONFIG.maxHeuresJour} h</b><b style="margin-left:auto">Sem. ${sH}/${A().CONFIG.maxHeuresSemaine} h</b></div>
         <div class="ag-en" title="Prélevé chaque fin de semaine tant qu'elle est dans l'équipe active (selon sa rareté et son niveau)"><span>Salaire</span><b style="margin-left:auto;color:var(--gold)">${fmt(A().salaire(id))} / sem.</b></div>
@@ -456,7 +456,7 @@ const CWAgenceUI = (() => {
         var dis = err && who !== id;
       } else {
         const mq = a.mannequins[id]; const mx = A().energieMax(id);
-        const h = Object.entries(a.planning).filter(([, m]) => m === id).reduce((s, [oid]) => { const x = a.offres.find(z => z.id === oid); return s + (x ? (x.long ? x.jours * 9 : x.duree) : 0); }, 0);
+        const h = Object.entries(a.planning).filter(([, m]) => m === id).reduce((s, [oid]) => { const x = a.offres.find(z => z.id === oid); return s + (x ? (x.long ? x.jours * 7 : x.duree) : 0); }, 0);
         body = `<div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / mx)}%;background:${mq.energie / mx < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><span>${A().heuresSemaine(id)}/${A().CONFIG.maxHeuresSemaine} h</span>`;
         var dis = false;
       }
@@ -510,7 +510,7 @@ const CWAgenceUI = (() => {
   // ── Récap par mannequin (avant de lancer la semaine)
   function _recapData(a) {
     const per = {}; a.actifs.forEach(id => { per[id] = { gain: 0, sc: 0, cout: 0, h: 0, n: 0, tenues: {}, fin: a.mannequins[id] ? a.mannequins[id].energie : 0 }; });
-    Object.entries(a.planning).forEach(([oid, mid]) => { const o = a.offres.find(x => x.id === oid); if (!o || !per[mid]) return; const d = per[mid]; d.n++; d.h += o.long ? o.jours * 9 : o.duree;
+    Object.entries(a.planning).forEach(([oid, mid]) => { const o = a.offres.find(x => x.id === oid); if (!o || !per[mid]) return; const d = per[mid]; d.n++; d.h += o.long ? o.jours * 7 : o.duree;
       if (o.kind === 'metier') { const e = A().estimerOffre(mid, o); d.gain += e.gain; d.sc = Math.max(d.sc, e.scandale); d.cout += e.energie; if (e.tenue) d.tenues[e.tenue.name] = e.tenue.icon || ''; } });
     Object.keys(per).forEach(id => { per[id].fin = Math.round((a.mannequins[id] ? a.mannequins[id].energie : 0) - per[id].cout); });
     return per;
