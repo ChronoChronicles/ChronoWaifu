@@ -52,7 +52,7 @@
         { h: 'Un casting tous les 4 semaines', t: 'Le Grand Casting est la seule source de nouvelles mannequins. Il s\'ouvre en fin de semaine, toutes les 4 semaines.' },
         { h: 'Les enchères', t: 'Surenchéris pour l\'emporter. Les agences rivales ont chacune un caractère : certaines montent haut sur les raretés, d\'autres abandonnent vite.' },
         { h: 'Les raretés', t: 'Au début, seules les Figurantes et les Starlettes sont à ta portée. Les mannequins plus rares apparaissent aussi, mais toujours remportées par une autre agence tant que ta réputation ne les attire pas.' },
-        { h: 'Équipe limitée', t: 'Ton équipe active est plafonnée par le niveau de l\'agence. Utilise « Équipe » pour choisir qui travaille.' }] },
+        { h: 'Équipe limitée', t: 'Ton équipe active est plafonnée par le niveau de l\'agence. Tu composes ton équipe au briefing, au début de chaque semaine.' }] },
 
     { id: 'formation', level: 3, icon: '🎓', title: 'Les formations', pitch: 'Investis de l\'argent pour faire progresser durablement une statistique de tes mannequins.', reward: { or: 300, rep: 0 }, grant: { or: 300 },
       steps: [
@@ -86,9 +86,9 @@
 
     { id: 'caracteres', level: 6, icon: '🎭', title: 'Caractères et personnalités', pitch: 'Chaque mannequin a un caractère : il change ses réactions aux scandales et ses affinités.', reward: { or: 400, rep: 10 },
       steps: [
-        { sel: '#ag-equipe', text: 'Ouvre l\'Équipe pour découvrir le caractère de chaque mannequin.', wait: 'click' },
+        { sel: '#ag-brief', text: 'Ouvre le Briefing : le caractère de chaque mannequin s\'y affiche sous son nom.', wait: 'click' },
         { sel: '.ag-box', text: 'Chaque caractère a des forces (et des faiblesses). Il module aussi l\'effet des scandales sur la mannequin.', wait: 'next' },
-        { sel: '#ag-equipe-ok', text: 'Referme l\'Équipe quand tu as terminé.', wait: 'click', fallback: 'Referme l\'Équipe avec la croix.' }],
+        { sel: '#ag-brief-ok', text: 'Referme le Briefing quand tu as terminé.', wait: 'click', fallback: 'Referme le Briefing avec la croix.' }],
       guide: [
         { h: 'Les caractères', t: 'Charme, Sensualité, Candeur, Audace, Malice, Endurance : le caractère d\'une mannequin décide de ses points forts et de sa manière de réagir.' },
         { h: 'Face aux scandales', t: 'Une mannequin Candide encaisse mal l\'humeur mais protège sa réputation ; une Audacieuse gagne en réputation mais s\'épuise. La ligne 🎭 te l\'indique à chaque scandale.' },
@@ -124,6 +124,14 @@
         { h: 'Récompenses', t: 'Tous les 4 semaines, le classement est arrêté : le 1er touche de l\'or et de la réputation, le 2e et le 3e une récompense réduite.' },
         { h: 'Mannequins phares', t: 'Chaque rivale a une mannequin phare. Certaines sont d\'une rareté que tu ne peux pas encore recruter.' }] },
 
+    { id: 'contrats', level: 10, icon: '📝', title: 'Contrats de plusieurs semaines', pitch: 'Engage une mannequin sur un contrat de 2 à 4 semaines : bien payé, mais elle est bloquée.', reward: { or: 800, rep: 25 },
+      steps: [
+        { sel: '.ag-tab.long', text: 'Ouvre l\'onglet « Plusieurs jours » : les contrats de plusieurs semaines y figurent, avec un cadenas.', wait: 'click' },
+        { sel: '.ag-o.contrat', text: 'Un contrat dure plusieurs semaines : la mannequin est engagée du lundi au mercredi chaque semaine, et payée 30 % de plus. Clique dessus.', wait: 'click', fallback: 'Les contrats de plusieurs semaines apparaissent dans « Plusieurs jours ».' }],
+      guide: [
+        { h: 'Un engagement', t: 'Une mannequin sous contrat travaille automatiquement du lundi au mercredi pendant 2 à 4 semaines (21 h par semaine). Il lui reste le jeudi, le vendredi et le samedi.' },
+        { h: '+30 % de gains', t: 'Chaque semaine de contrat rapporte 30 % de plus que la même activité hors contrat.' },
+        { h: 'Une limite', t: 'Tu peux avoir un contrat en cours pour 4 places d\'équipe. Une mannequin sous contrat ne peut pas quitter l\'équipe avant le terme.' }] },
     { id: 'vols', level: 10, icon: '🕵️', title: 'Offres volées et débauchage', pitch: 'Les rivales peuvent te souffler des offres, voire tenter de débaucher une mannequin mécontente.', reward: { or: 600, rep: 20 }, force: 'vol',
       steps: [
         { sel: '.ag-o.stolen', text: 'Une rivale vient de te piquer cette offre ! Clique dessus.', wait: 'click', before: 'vol', fallback: 'Aucune offre volée cette semaine : cela arrive régulièrement.' },
@@ -465,5 +473,5 @@
   function refreshAid() { const b = $('#cwp-aid'); if (!b) return; const p = prog(); const todo = FEATS.some(f => f.id !== 'core' && has(f.id) && p.seen[f.id] && !p.done[f.id]); b.classList.toggle('pulse', todo); }
   new MutationObserver(() => aidButton()).observe(document.body, { childList: true, subtree: true });
 
-  window.CWProg = { BUILD: 'tuto-c', FEATS, CAP, RAR_LVL, RAR_NAME, has, cap, rarityOk, rarityLevel, allRaritiesOk, consumeForce, vitrine, startTuto, showGuide, openHelp, openGoals, setAll, level, prog, tickIdle, locked: id => !has(id) };
+  window.CWProg = { BUILD: 'tuto-e', FEATS, CAP, RAR_LVL, RAR_NAME, has, cap, rarityOk, rarityLevel, allRaritiesOk, consumeForce, vitrine, startTuto, showGuide, openHelp, openGoals, setAll, level, prog, tickIdle, locked: id => !has(id) };
 })();
