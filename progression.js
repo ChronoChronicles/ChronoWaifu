@@ -35,15 +35,15 @@
       auto: true,
       steps: [
         { before: 'banner' },
-        { sel: '#ag-casting', text: 'Le Grand Casting vient d\'ouvrir ! Clique sur le bouton doré pour entrer dans la salle des enchères.', wait: 'click' },
-        { sel: '.ct-fm', text: () => 'Voici la première candidate : sa rareté, son caractère et le potentiel de ses stats au niveau maximum.' + (castingRarete() === 'uncommon' ? ' C\'est une Peu Commune : une excellente première recrue.' : ''), wait: 'next' },
-        { sel: '.ct-side', text: 'Quatre candidates se présentent ce mois-ci. Elles se dévoilent une par une, dans l\'ordre.', wait: 'next' },
-        { sel: '.ct-riv', text: 'Les agences rivales convoitent les mêmes mannequins. Chacune a son caractère : certaines montent très haut, d\'autres abandonnent vite.', wait: 'next' },
-        { sel: '.ct-bid', text: 'Le prix se paie en Réputation 🎬 (en haut à droite). Chaque surenchère l\'augmente de 10 % ; la somme n\'est dépensée que si tu remportes la candidate.', wait: 'next' },
-        { sel: '#ct-bid', text: 'À toi ! Surenchéris. Pour cette première fois, les rivales te laissent la place : la candidate sera à toi.', wait: 'click' },
-        { sel: '.ct-card', text: 'Adjugé ! Ta première recrue rejoint l\'agence. Les trois autres candidates, elles, partent chez les agences rivales : aux prochaines éditions, accumule de la Réputation pour surenchérir plus haut.', wait: 'next' },
-        { sel: '#ct-next', text: 'Termine le casting pour voir le récapitulatif.', wait: 'click' },
-        { sel: '.ct-card', text: 'Voici le récapitulatif : ta nouvelle recrue, la Réputation dépensée et ce qu\'il te reste. Le prochain Grand Casting aura lieu dans 4 semaines. Compose ensuite ton équipe depuis l\'agence.', wait: 'next' }],
+        { sel: '#ag-casting', crit: true, text: 'Le Grand Casting vient d\'ouvrir ! Clique sur le bouton doré pour entrer dans la salle des enchères.', wait: 'click' },
+        { sel: '.ct-fm', crit: true, text: () => 'Voici la première candidate : sa rareté, son caractère et le potentiel de ses stats au niveau maximum.' + (castingRarete() === 'uncommon' ? ' C\'est une Peu Commune : une excellente première recrue.' : ''), wait: 'next' },
+        { sel: '.ct-side', crit: true, text: 'Quatre candidates se présentent ce mois-ci. Elles se dévoilent une par une, dans l\'ordre.', wait: 'next' },
+        { sel: '.ct-riv', crit: true, text: 'Les agences rivales convoitent les mêmes mannequins. Chacune a son caractère : certaines montent très haut, d\'autres abandonnent vite.', wait: 'next' },
+        { sel: '.ct-bid', crit: true, text: 'Le prix se paie en Réputation 🎬 (en haut à droite). Chaque surenchère l\'augmente de 10 % ; la somme n\'est dépensée que si tu remportes la candidate.', wait: 'next' },
+        { sel: '#ct-bid', crit: true, text: 'À toi ! Surenchéris. Pour cette première fois, les rivales te laissent la place : la candidate sera à toi.', wait: 'click' },
+        { sel: '.ct-card', crit: true, text: 'Adjugé ! Ta première recrue rejoint l\'agence. Les trois autres candidates, elles, partent chez les agences rivales : aux prochaines éditions, accumule de la Réputation pour surenchérir plus haut.', wait: 'next' },
+        { sel: '#ct-next', crit: true, text: 'Termine le casting pour voir le récapitulatif.', wait: 'click' },
+        { sel: '.ct-card', crit: true, text: 'Voici le récapitulatif : ta nouvelle recrue, la Réputation dépensée et ce qu\'il te reste. Le prochain Grand Casting aura lieu dans 4 semaines. Compose ensuite ton équipe depuis l\'agence.', wait: 'next' }],
       stepsReplay: [
         { text: 'Le Grand Casting s\'ouvre en fin de semaine, toutes les 4 semaines. Un bouton doré apparaît alors dans le planning.' },
         { text: 'Chaque candidate a un prix de départ en Réputation. Surenchéris pour l\'emporter : les agences rivales feront de même, chacune avec son caractère.' },
@@ -305,6 +305,30 @@
     try { CWGameState.updatePlayer({}); } catch (e) {}
   }
 
+  /** Filet de sécurité : fabrique un casting complet sans passer par le tirage du moteur. */
+  function fallbackCasting() {
+    const P = CWGameState.getPlayer(); const defs = CWGameState.getCharDefs();
+    const owned = new Set((P.collection || []).map(i => (CWGameState.getCharDef(i.charId) || {}).evolutionLine).filter(Boolean));
+    const base = defs.filter(d => d.evolutionStage === 0 && !owned.has(d.evolutionLine));
+    const shuffle = a => a.slice().sort(() => Math.random() - .5);
+    const pick = [].concat(shuffle(base.filter(d => d.rarity === 'uncommon')).slice(0, 1), shuffle(base.filter(d => d.rarity !== 'uncommon')).slice(0, 3));
+    if (!pick.length) throw new Error('aucune mannequin disponible pour le casting');
+    const price = r => ((CWGameState.get().config.combat.castingBasePriceByRarity || {})[r]) || 100;
+    const arch = (window.CWGameDatabase && CWGameDatabase.CASTING_RIVAL_ARCHETYPES || []).slice(0, 3);
+    const rivals = (arch.length ? arch : [{ name: 'Maison Prestige', icon: '👑', color: '#E3C58F', tagline: '', ceilingMult: 2, capriceChance: 0 }]).map((x, i) => ({ id: 'rival_' + i, name: x.name, icon: x.icon, color: x.color, tagline: x.tagline, ceilingMult: x.ceilingMult, capriceChance: x.capriceChance, rarityFocus: !!x.rarityFocus, aggression: .8 }));
+    P.currentCasting = { id: 'casting_' + Date.now(), openedAt: Date.now(), activeIndex: 0, rivals,
+      candidates: pick.map((d, i) => ({ id: 'cand_' + Date.now() + '_' + i, charId: d.id, rarity: d.rarity, isOwnedLineage: false, basePrice: price(d.rarity), currentBid: price(d.rarity), currentLeader: null, status: 'active' })) };
+  }
+  function ensureCastingTuto() {
+    const P = CWGameState.getPlayer();
+    try { prepareCastingTuto(); } catch (e) { window.__tutoErr = 'prepare: ' + (e && e.message || e); console.error('[Tuto casting]', e); }
+    if (!P.currentCasting || !P.currentCasting.candidates || !P.currentCasting.candidates.length) {
+      try { fallbackCasting(); prepareCastingTuto(); } catch (e) { window.__tutoErr = 'secours: ' + (e && e.message || e); console.error('[Tuto casting secours]', e); }
+    }
+    try { if (window.CWAgenceUI && document.getElementById('ag-casting') == null) CWAgenceUI.render(); } catch (e) {}
+    return !!P.currentCasting;
+  }
+
   /* ── Moteur de tutoriel ──────────────────────────────────────────────── */
   let T = null;
   function startTuto(id, replay) {
@@ -328,7 +352,7 @@
     const f = T.f; const s = T.steps[T.i]; if (!s) { endTuto(true); return; }
     if (s.before === 'banner') {                                              // casting scripté + bandeau d'ouverture, puis étape suivante
       T.step = null; const myT = T;
-      try { prepareCastingTuto(); if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) { console.error('[Tuto casting]', e); }
+      try { ensureCastingTuto(); if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) { console.error('[Tuto casting]', e); }
       const go = () => { if (T === myT) nextStep(); };
       try { (window.CWAgenceUI && CWAgenceUI.annoncerCasting ? CWAgenceUI.annoncerCasting() : Promise.resolve()).then(go, go); } catch (e) { go(); }
       return;
@@ -341,7 +365,14 @@
   const targetOf = s => { if (!s.sel) return null; try { return typeof s.sel === 'function' ? s.sel() : $(s.sel); } catch (e) { return null; } };
   function tick() {
     if (!T || !T.step) return; const s = T.step; let el = targetOf(s); const tip = $('.tip', T.root);
-    const missing = !el || !el.offsetParent && el.tagName !== 'BODY'; const waitedLong = Date.now() - T.waitStart > 1600;
+    const missing = !el || !el.offsetParent && el.tagName !== 'BODY'; let waitedLong = Date.now() - T.waitStart > 1600;
+    if (missing && s.crit && T.f.id === 'casting') {                       // étape qui exige l'écran du casting : on ne passe JAMAIS en simple texte
+      const onCast = !!document.querySelector('#screen-casting.active');
+      if (s.sel === '#ag-casting') { if (Date.now() - (T.lastEnsure || 0) > 700) { T.lastEnsure = Date.now(); ensureCastingTuto(); } }
+      else if (!onCast && Date.now() - T.waitStart > 1200) { T.i = Math.max(0, T.steps.findIndex(x => x.sel === '#ag-casting') - 1); return nextStep(); }   // retour au bouton doré
+      if (Date.now() - T.waitStart > 5000 && tip) { tip.style.display = ''; tip.innerHTML = '<div class="hd"><span>🎬 LE GRAND CASTING</span></div>Le casting ne s\'ouvre pas. Diagnostic : ' + esc(window.__tutoErr || 'aucune erreur') + '<br><button class="cwp-btn go nx" data-n="2">Fermer</button>'; tip.onclick = e => { if (e.target.closest('[data-n]')) endTuto(false); }; }
+      return;
+    }
     if (missing && s.sel && !waitedLong) { tip.style.display = 'none'; $('.ring', T.root).style.display = 'none'; layoutBlock(null); return; }
     const needNext = s.wait === 'next' || !s.sel || missing || (el && el.disabled === true);                   // pas de cible : message à lire
     if (typeof s.wait === 'function' && s.wait()) { return nextStep(); }
@@ -435,5 +466,5 @@
   function refreshAid() { const b = $('#cwp-aid'); if (!b) return; const p = prog(); const todo = FEATS.some(f => f.id !== 'core' && has(f.id) && p.seen[f.id] && !p.done[f.id]); b.classList.toggle('pulse', todo); }
   new MutationObserver(() => aidButton()).observe(document.body, { childList: true, subtree: true });
 
-  window.CWProg = { FEATS, CAP, RAR_LVL, RAR_NAME, has, cap, rarityOk, rarityLevel, allRaritiesOk, consumeForce, vitrine, startTuto, showGuide, openHelp, openGoals, setAll, level, prog, tickIdle, locked: id => !has(id) };
+  window.CWProg = { BUILD: 'tuto-c', FEATS, CAP, RAR_LVL, RAR_NAME, has, cap, rarityOk, rarityLevel, allRaritiesOk, consumeForce, vitrine, startTuto, showGuide, openHelp, openGoals, setAll, level, prog, tickIdle, locked: id => !has(id) };
 })();
