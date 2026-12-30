@@ -84,7 +84,7 @@ const CWAgence = (() => {
     xp: { base: 80, exposant: 0.6 },                       // courbe d'XP propre à l'agence : coût du niveau n = 80 × n^0,6 (niveau 10 ≈ 18 sem., 50 ≈ 120, 99 ≈ 285)
     niveau2Semaine: 8,                                     // niveau 2 garanti à la fin de cette semaine
     reqStatMult: 0.85,                                     // stat minimale d'une offre = 85 % de sa difficulté (prestige 1 → 76 ... prestige 5 → 212)
-    lassMetier: { seuil: 3, pas: 0.10, min: 0.5 },         // dès la 4e fois le même métier dans la semaine : −10 % de gain par répétition (plancher −50 %)
+    lassMetier: { seuil: 3, pas: 0.05, min: 0.7, energiePas: 0.15, energieMax: 0.6, humeurPas: 2, scandalPas: 0.10, scandalMax: 0.5 },         // burn-out dès la 4e fois le même métier dans la semaine : −5 % de gain, +15 % d'énergie consommée, −2 d'humeur, +10 % de risque de scandale par répétition
                             // tags : ±5 % de gain, plafond ±10 %
     lassitudeMax: 3, lassitudeMalus: { 0: 1, 1: 1, 2: 0.9, 3: 0.75 },
     departPieces: 1000,
@@ -742,6 +742,9 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     return n;
   }
   /** Lassitude du métier : dès la 4e fois dans la semaine, −10 % de gain par répétition. */
+  /** Burn-out : effets cumulés de la répétition d'un même métier (n = nombre de fois déjà fait cette semaine). */
+  const burnout = n => { const L = CONFIG.lassMetier, r = Math.max(0, n - (L.seuil - 1));
+    return { rep: r, gain: Math.max(L.min, 1 - L.pas * r), energie: 1 + Math.min(L.energieMax, L.energiePas * r), humeur: -L.humeurPas * r, scandale: 1 + Math.min(L.scandalMax, L.scandalPas * r) }; };
   const facteurRepetition = n => Math.max(CONFIG.lassMetier.min, 1 - CONFIG.lassMetier.pas * Math.max(0, n - (CONFIG.lassMetier.seuil - 1)));
 
   /** Estimation d'une mannequin sur une offre (durée comprise). Aucun tirage. */
@@ -757,7 +760,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const f = _facteurGain(o); const cout = _coutEnergie(o, m) * (1 - 0.10 * (ps.distance || 0));
     const dfx = o.duo ? _duoFx(o, instanceId) : null;
     const sc = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
-    const rk = repetitionMetier(instanceId, o); const fRep = facteurRepetition(rk);
+    const rk = repetitionMetier(instanceId, o); const fRep = facteurRepetition(rk); const bo = burnout(rk);
     const tot = Math.round(e.gain * f * (dfx ? dfx.gain : 1) * fRep); const part = (p, mult) => Math.round(tot * p / (1 + mult));
     const nm = id => _tagNom(id); const bonus = []; const M = tg.match || {};
     const tagP = (k, lbl, sg, ids) => { if (!ids.length) return; const p = sg * CONFIG[k === 'maison' ? 'tagMaison' : 'tagPct']; bonus.push({ id: k, label: lbl, tags: ids.map(nm), pct: p, gain: part(p, tg.pct) }); };
@@ -765,8 +768,9 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (tenueGain) bonus.push({ id: 'tenue', label: `Tenue ${t.def.name}`, pct: tenueGain, gain: part(tenueGain, tenueGain) });
     if (clientGainPct(o)) bonus.push({ id: 'fidele', label: 'Client fidèle', pct: clientGainPct(o), gain: part(clientGainPct(o), clientGainPct(o)) });
     { const sg = saisonGainPct(m, a.semaine); if (sg) bonus.push({ id: 'saison', label: (_saisonActive(a.semaine) || {}).name || 'Temps fort', pct: sg, gain: part(sg, sg) }); }
-    if (fRep < 1) bonus.push({ id: 'lassitude', label: `Lassitude (${rk + 1}e fois ce métier)`, pct: fRep - 1, gain: tot - Math.round(tot / fRep) });
-    return { duo: dfx, bonus, repet: rk, repMalus: 1 - fRep, gain: tot, scandale: sc, resultat: e.resultat, score: e.score, energie: Math.round(cout), energieApres: Math.round(mq.energie - cout), st, metier: m,
+    if (fRep < 1) bonus.push({ id: 'lassitude', label: `Burn-out (${rk + 1}e fois ce métier)`, pct: fRep - 1, gain: tot - Math.round(tot / fRep) });
+    const coutB = cout * bo.energie; const scB = clamp(sc * bo.scandale, 0, 0.6);
+    return { duo: dfx, bonus, repet: rk, repMalus: 1 - fRep, burn: bo, gain: tot, scandale: scB, resultat: e.resultat, score: e.score, energie: Math.round(coutB), energieApres: Math.round(mq.energie - coutB), st, metier: m,
       tenue: t ? t.def : null, tenueGain, tagPct: tg.pct, tagDetail: tg.detail, clientPct: clientGainPct(o), saisonPct: saisonGainPct(m, a.semaine), saison: _saisonActive(a.semaine) };
   }
 
@@ -994,10 +998,10 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           const tenueGain = has('tags') && tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
           const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
           const f = _facteurGain(o); const dfx = o.duo ? _duoFx(o, id) : null;
-          const rkM = (repet[id] = repet[id] || {}); const rk = rkM[m.id] || 0; rkM[m.id] = rk + 1; const fRep = facteurRepetition(rk);
+          const rkM = (repet[id] = repet[id] || {}); const rk = rkM[m.id] || 0; rkM[m.id] = rk + 1; const fRep = facteurRepetition(rk); const bo = burnout(rk); cout *= bo.energie;
           let gain = e.gain * f * (dfx ? dfx.gain : 1) * fRep; const ligne = { contact: o.contact || null, repMalus: fRep < 1 ? +(1 - fRep).toFixed(2) : 0, tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
           if ((malus[id] ?? -1) >= j) gain *= 0.8;
-          const pS = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
+          const pS = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1) * bo.scandale, 0, 0.6);
           if (has('scandales') && (rng() < pS || (pS > 0 && typeof CWProg !== 'undefined' && e.resultat !== 'echec' && CWProg.consumeForce('scandale')))) {
             const sev = rng() * (1 + (st.audace || 0) / 300);
             const grav = sev < 0.6 ? 'mineur' : sev < 1.1 ? 'moyen' : 'majeur';
@@ -1013,7 +1017,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           let rep = Math.max(0, Math.round(gain / CONFIG.gainMult * CONFIG.repMult / 100)) * (e.resultat === 'superbe' ? 2 : 1); { const se = _saisonActive(a.semaine); if (se && se.rep && rep > 0) rep = Math.round(rep * se.rep); }
           if (e.resultat === 'echec') rep = -1; if (rep > 0 && ps.carnet) rep = Math.round(rep * (1 + 0.10 * ps.carnet));
           ligne.reputation = rep; bilan.gains += gain; bilan.reputation += rep; if (rep > 0) bilan.renommee += rep;
-          mq.energie = Math.max(0, mq.energie - cout); mq.humeur = clamp(mq.humeur + (e.resultat === 'echec' ? -5 : e.resultat === 'superbe' ? 5 : 1) + Math.round(gain * CONFIG.primeMannequin / 100), 0, 100);
+          mq.energie = Math.max(0, mq.energie - cout); mq.humeur = clamp(mq.humeur + (e.resultat === 'echec' ? -5 : e.resultat === 'superbe' ? 5 : 1) + Math.round(gain * CONFIG.primeMannequin / 100) + bo.humeur, 0, 100); if (bo.rep) ligne.burn = bo.rep;
           travailSemaine[id] = (travailSemaine[id] || 0) + 1;
           const pm = bilan.parMannequin[id] = bilan.parMannequin[id] || { gain: 0, creneaux: 0 }; pm.gain += gain; pm.creneaux++;
           try { gagnerXp(id, Math.round((8 + (o.prestige || 1) * 4) * Math.max(1, f))); } catch (_) {}
@@ -1103,7 +1107,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
