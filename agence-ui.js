@@ -292,7 +292,7 @@ const CWAgenceUI = (() => {
     _css(); const el = root(); if (!el) return;
     try { A().garanties(); } catch (e) { console.error('[Garanties]', e); }
     const a = A().ensure(); const p = player();
-    if (!_brief && !_bilan && a.briefSemaine !== a.semaine) { a.briefSemaine = a.semaine; if (typeof CWProg === 'undefined' || CWProg.has('tags') || CWProg.has('saisons')) _brief = true; }
+    if (!_brief && !_bilan && a.briefSemaine !== a.semaine) { a.briefSemaine = a.semaine; if (typeof CWProg === 'undefined' || (CWProg.prog && CWProg.prog().seen && CWProg.prog().seen.core && a.semaine > 1)) _brief = true; }
     if (!_pm || !a.actifs.includes(_pm)) _pm = a.actifs[0] || null;
     if (_offre && !a.offres.some(o => o.id === _offre)) _offre = null;
     if (_recap && _jour > 5) _jour = 0;
@@ -325,7 +325,7 @@ const CWAgenceUI = (() => {
           ${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? '<button class="ag-btn" id="ag-rivales">🏆 Rivales</button>' : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('clients')) ? '<button class="ag-btn" id="ag-clients">📇 Clients</button>' : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('locaux')) ? '<button class="ag-btn" id="ag-locaux">🏗️ Locaux</button>' : ''}
-          ${(typeof CWProg === 'undefined' || CWProg.has('tags') || CWProg.has('saisons')) ? '<button class="ag-btn" id="ag-brief">📣 Briefing</button>' : ''}
+          <button class="ag-btn" id="ag-brief">📣 Briefing</button>
           <button class="ag-btn" id="ag-equipe">Équipe ${a.actifs.length}/${sl}</button>
           <button class="ag-btn" id="ag-vider">Vider</button>
           <button class="ag-btn go" id="ag-recap">Récap &amp; valider →</button>
@@ -554,20 +554,21 @@ const CWAgenceUI = (() => {
   }
   function _briefHtml(a) {
     const B = A().briefing(); const sl = A().emplacements(); const S = B.saison;
-    const evt = S && S.id ? `<div class="bf-evt"><div class="ic">${S.icon}</div><div><div class="ag-lbl">${S.etat === 'actif' ? `Temps fort en cours · encore ${S.restantes} sem.` : 'Temps fort annoncé · débute la semaine prochaine'}</div><h4 class="ag-h">${esc(S.name)}</h4><div class="ds">${esc(S.desc)}</div><div class="ag-hint" style="font-size:.72rem;margin-top:3px">Métiers concernés : ${esc(S.metiers.join(', ') || '—')}</div></div></div>`
+    const lockE = (typeof CWProg !== 'undefined' && !CWProg.has('saisons')); const lockT = (typeof CWProg !== 'undefined' && !CWProg.has('tags'));
+    const evt = lockE ? `<div class="bf-evt calm"><div class="ic">🔒</div><div><div class="ag-lbl">Temps forts</div><h4 class="ag-h">Débloqués au niveau 12 de l'agence</h4><div class="ds">Fashion Week, Festival du film… : des semaines spéciales qui boostent certains métiers.</div></div></div>` : S && S.id ? `<div class="bf-evt"><div class="ic">${S.icon}</div><div><div class="ag-lbl">${S.etat === 'actif' ? `Temps fort en cours · encore ${S.restantes} sem.` : 'Temps fort annoncé · débute la semaine prochaine'}</div><h4 class="ag-h">${esc(S.name)}</h4><div class="ds">${esc(S.desc)}</div><div class="ag-hint" style="font-size:.72rem;margin-top:3px">Métiers concernés : ${esc(S.metiers.join(', ') || '—')}</div></div></div>`
       : S && S.prochain ? `<div class="bf-evt calm"><div class="ic">${S.prochain.icon}</div><div><div class="ag-lbl">Semaine calme</div><h4 class="ag-h">Prochain temps fort : ${esc(S.prochain.name)}</h4><div class="ds">Dans ${S.prochain.dans} semaine${S.prochain.dans > 1 ? 's' : ''}.</div></div></div>` : '';
-    const tg = B.tags.length ? `<div class="bf-tags"><div class="ag-lbl">Tags à l'honneur · +5 % de gain par tag valide</div><div class="ag-chips">${B.tags.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('')}</div></div>` : '';
+    const tg = lockT ? `<div class="bf-tags"><div class="ag-lbl">Tags à l'honneur</div><div class="ag-hint" style="font-size:.78rem">🔒 Débloqués au niveau 4 de l'agence : chaque semaine, des tags rapportent un bonus de gain.</div></div>` : B.tags.length ? `<div class="bf-tags"><div class="ag-lbl">Tags à l'honneur · +5 % de gain par tag valide</div><div class="ag-chips">${B.tags.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('')}</div></div>` : '';
     const top = new Set(B.lignes.slice(0, sl).map(l => l.id));
     const cards = B.lignes.slice(0, 60).map((l, n) => { const id = l.id; const on = a.actifs.includes(id); const inst = CWGameState.getPlayerChar(id); const d = CWGameState.getCharDef(inst.charId); const k = CWCaracteres.of(d);
       return `<div class="ag-eq ${on ? 'on' : ''}" data-be="${id}" style="animation-delay:${Math.min(n, 20) * 18}ms" title="${on ? 'Clique pour retirer de l\'équipe' : 'Clique pour l\'ajouter à l\'équipe'}">
         <div class="sqw">${sq(id)}<span class="rr" style="color:${RAR_COL[d.rarity] || '#fff'}">${'★'.repeat(RARI[d.rarity] || 1)}</span>${on ? '<span class="tk">✓ En poste</span>' : ''}${top.has(id) && (l.tagsCommuns.length || (l.fit || 0) >= 0.9) ? '<span class="bf-star" title="Parmi les mieux placées cette semaine">⭐</span>' : ''}</div>
         <div class="nm">${esc(inst.nickname || d.name)}</div><div class="sb">Niv. ${l.niveau}${k ? ' · ' + esc(k.name) : ''}</div>
-        <div class="bf-m">${l.tagsCommuns.length ? l.tagsCommuns.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('') : '<span class="no">Aucun tag à l\'honneur</span>'}</div>
+        ${lockT ? '' : `<div class="bf-m">${l.tagsCommuns.length ? l.tagsCommuns.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('') : '<span class="no">Aucun tag à l\'honneur</span>'}</div>`}
         ${l.fit != null ? `<div class="bf-fit" title="${l.metier ? 'Brille sur : ' + esc(l.metier) : ''}"><i style="width:${Math.round(l.fit * 100)}%"></i></div><div class="sb">${l.fitLabel}${l.metier ? ' · ' + esc(l.metier) : ''}</div>` : ''}</div>`; }).join('');
     return `<div class="ag-modal" id="ag-brief-modal"><div class="ag-box eq">
       <div class="eh"><div><div class="ag-lbl">Semaine ${B.semaine}</div><h3 class="ag-h">Briefing de l'agence</h3></div><button class="ag-xb" id="ag-brief-ok" title="Fermer">✕</button></div>
       <div class="bf-top">${evt}${tg}</div>
-      <div class="ag-hint" style="font-size:.76rem">Les mannequins sont classées selon cette semaine : tags à l'honneur d'abord, puis affinité avec le temps fort. Clique pour composer ton équipe (${sl} emplacement${sl > 1 ? 's' : ''}).</div>
+      <div class="ag-hint" style="font-size:.76rem">${lockT && lockE ? 'Compose ton équipe pour la semaine.' : 'Les mannequins sont classées selon cette semaine : tags à l\'honneur d\'abord, puis affinité avec le temps fort.'} Clique pour composer ton équipe (${sl} emplacement${sl > 1 ? 's' : ''}).</div>
       <div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide.</div>'}</div>
       <div class="ef"><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} en poste</div><div style="display:flex;gap:8px"><button class="ag-btn go" id="ag-brief-go">Commencer la semaine</button></div></div></div></div>`;
   }
