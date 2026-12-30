@@ -171,7 +171,7 @@ const CWCastingUI = (() => {
     return `<div class="ct-ovl">${won ? _sparks() : ''}<div class="ct-card">
       <div class="ct-lbl">${won ? 'Adjugé !' : 'Enchère perdue'}</div><h3 class="ag-h">${won ? esc(d.name) + ' rejoint ton agence' : esc(d.name) + ' part ailleurs'}</h3>
       <div class="ct-sq ${won ? 'won' : 'lost'}" style="width:170px">${sqImg(d)}</div>
-      <div class="ct-note" style="font-size:.88rem">${won ? `Remportée pour <b>${fmt(c.finalCost || c.currentBid)}</b> de Réputation.` : (c.playerPassed ? 'Tu as passé : une rivale la récupère.' : `${riv ? esc(riv.name) : 'Une rivale'} l'emporte à ${fmt(c.currentBid)}.`)}</div>
+      <div class="ct-note" style="font-size:.88rem">${won ? `Remportée pour <b>${fmt(c.finalCost || c.currentBid)}</b> de Réputation.${c.rejointEquipe ? ' <b>Elle rejoint ton équipe active.</b>' : ' Équipe complète : ajoute-la depuis « Équipe ».'}` : (c.playerPassed ? 'Tu as passé : une rivale la récupère.' : `${riv ? esc(riv.name) : 'Une rivale'} l'emporte à ${fmt(c.currentBid)}.`)}</div>
       <div style="display:flex;gap:10px;width:100%;justify-content:center">${won ? '<button class="ct-btn gold" id="ct-book">📖 Voir son book</button>' : ''}<button class="ct-go" id="ct-next" style="min-width:210px">${last ? 'Terminer le casting' : 'Candidate suivante →'}</button></div></div></div>`;
   }
   function _finalHtml() {
@@ -196,6 +196,9 @@ const CWCastingUI = (() => {
       const before = c.currentBid; const r = CWGameState.placeCastingBid(c.id, bids); _busy = false;
       if (!r || r.error) { render(); return; }
       _log = evt(r.log || []); _cur.candidates = _cur.candidates; // même objet : mis à jour par l'état
+      if (c.status === 'won_player' && r.unlocked && r.unlocked.instance) {   // la recrue rejoint l'équipe active s'il reste une place
+        try { const ag = window.CWAgence && CWAgence.ensure(); const iid = r.unlocked.instance.instanceId; if (ag && iid && !ag.actifs.includes(iid) && ag.actifs.length < CWAgence.emplacements()) { ag.actifs.push(iid); c.rejointEquipe = true; CWAgence.ensure(); } } catch (e) { console.error('[Casting équipe]', e); }
+      }
       if (_cur.tuto && c.status === 'won_player') {                       // tuto scripté : les autres candidates partent chez les rivales
         _cur.candidates.forEach((x, i) => { if (x.status === 'active') { x.status = 'won_rival'; x.playerPassed = true; x.currentLeader = (_cur.rivals[i % Math.max(1, _cur.rivals.length)] || {}).id || null; } });
         if (P().currentCasting === _cur) P().currentCasting = null;
