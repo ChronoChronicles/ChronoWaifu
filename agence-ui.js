@@ -292,7 +292,7 @@ const CWAgenceUI = (() => {
     _css(); const el = root(); if (!el) return;
     try { A().garanties(); } catch (e) { console.error('[Garanties]', e); }
     const a = A().ensure(); const p = player();
-    if (!_brief && !_bilan && a.briefSemaine !== a.semaine) { a.briefSemaine = a.semaine; if (typeof CWProg === 'undefined' || (CWProg.prog && CWProg.prog().seen && CWProg.prog().seen.core && a.semaine > 1)) _brief = true; }
+    if (!_brief && !_bilan && a.briefSemaine !== a.semaine && _briefOk(a)) { a.briefSemaine = a.semaine; _brief = true; }
     if (!_pm || !a.actifs.includes(_pm)) _pm = a.actifs[0] || null;
     if (_offre && !a.offres.some(o => o.id === _offre)) _offre = null;
     if (_recap && _jour > 5) _jour = 0;
@@ -552,6 +552,7 @@ const CWAgenceUI = (() => {
       ${_ententesHtml(a)}
       <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements · salaires <b style="color:var(--gold)">${fmt(A().salaires())}</b> / sem.${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
   }
+  const _briefOk = a => typeof CWProg === 'undefined' || !!(CWProg.prog && CWProg.prog().seen && CWProg.prog().seen.core && a.semaine > 1);
   function _briefHtml(a) {
     const B = A().briefing(); const sl = A().emplacements(); const S = B.saison;
     const lockE = (typeof CWProg !== 'undefined' && !CWProg.has('saisons')); const lockT = (typeof CWProg !== 'undefined' && !CWProg.has('tags'));
@@ -739,7 +740,7 @@ const CWAgenceUI = (() => {
       const b = A().lancerSemaine(); _offre = null; _recap = false; _jour = 0; _bilan = null; render();
       if (window.CWSeq) CWSeq.play(b, { onDone: () => { _bilan = b; render(); } }); else { A().resoudreAuto(); _bilan = b; render(); }
     });
-    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; render(); });
+    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; const aa = A().ensure(); if (_briefOk(aa)) { aa.briefSemaine = aa.semaine; _brief = true; } render(); });
     el.querySelector('#ag-last')?.addEventListener('click', () => { A().resoudreAuto(); _bilan = a0().derniersResultats; render(); });
   }
   function _toggleEquipe(id) {
