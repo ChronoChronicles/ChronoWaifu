@@ -114,6 +114,7 @@ const CWCastingUI = (() => {
     const allDone = _cur.candidates.every(c => c.status !== 'active');
     if (allDone && !_res) _done = true;
     const c = _cur.candidates[Math.min(_focus, _cur.candidates.length - 1)];
+    try { const ix = _cur.candidates.indexOf(c); if (c && (ix <= (_cur.activeIndex ?? 0) || c.status !== 'active')) CWAgence.marquerVue(c.charId); } catch (e) {}
     el.innerHTML = head + `<div class="ct-main" style="position:relative">${_leftHtml(c)}${_stageHtml(c)}${_sideHtml(c, rep)}
       ${_res ? _resultHtml() : ''}${_done ? _finalHtml() : ''}</div>`;
     _bindBase(el); _bind(el, c);
@@ -171,7 +172,7 @@ const CWCastingUI = (() => {
     return `<div class="ct-ovl">${won ? _sparks() : ''}<div class="ct-card">
       <div class="ct-lbl">${won ? 'Adjugé !' : 'Enchère perdue'}</div><h3 class="ag-h">${won ? esc(d.name) + ' rejoint ton agence' : esc(d.name) + ' part ailleurs'}</h3>
       <div class="ct-sq ${won ? 'won' : 'lost'}" style="width:170px">${sqImg(d)}</div>
-      <div class="ct-note" style="font-size:.88rem">${won ? `Remportée pour <b>${fmt(c.finalCost || c.currentBid)}</b> de Réputation.${c.rejointEquipe ? ' <b>Elle rejoint ton équipe active.</b>' : ' Équipe complète : ajoute-la depuis « Équipe ».'}` : (c.playerPassed ? 'Tu as passé : une rivale la récupère.' : `${riv ? esc(riv.name) : 'Une rivale'} l'emporte à ${fmt(c.currentBid)}.`)}</div>
+      <div class="ct-note" style="font-size:.88rem">${won ? `Remportée pour <b>${fmt(c.finalCost || c.currentBid)}</b> de Réputation.${c.rejointEquipe ? ' <b>Elle rejoint ton équipe active.</b>' : ' Équipe complète : tu pourras l\'ajouter au prochain briefing.'}` : (c.playerPassed ? 'Tu as passé : une rivale la récupère.' : `${riv ? esc(riv.name) : 'Une rivale'} l'emporte à ${fmt(c.currentBid)}.`)}</div>
       <div style="display:flex;gap:10px;width:100%;justify-content:center">${won ? '<button class="ct-btn gold" id="ct-book">📖 Voir son book</button>' : ''}<button class="ct-go" id="ct-next" style="min-width:210px">${last ? 'Terminer le casting' : 'Candidate suivante →'}</button></div></div></div>`;
   }
   function _finalHtml() {

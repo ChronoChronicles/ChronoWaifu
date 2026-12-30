@@ -12235,6 +12235,7 @@ function _dpfwCardHtml(r, startPct) {
   function renderCatalogue() {
     const el = document.getElementById('screen-catalogue');
     if (!el) return;
+    if (window.CWCatalogueUI) return CWCatalogueUI.render();   // nouveau catalogue (mannequins + tenues)
     const state   = CWGameState.get();
     const catalogue = state.player.catalogue;
     const allChars = state.characters;

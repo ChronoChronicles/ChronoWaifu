@@ -116,6 +116,11 @@ const CWBook = (() => {
   #cw-book .bk-career{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   #cw-book .bk-big{background:rgba(33,23,54,.8);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}
   #cw-book .bk-big b{font-family:'Red Hat Display','Figtree',sans-serif;font-size:1.5rem;color:var(--gold);line-height:1.1}#cw-book .bk-big span{font-size:.7rem;color:var(--dim)}
+  #cw-book .bk-lockbox{position:relative;flex:1;min-height:0;border-radius:14px;overflow:hidden}
+  #cw-book .bk-lockbox .dec{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;padding:6px 2px;filter:blur(7px) saturate(.7);opacity:.75;pointer-events:none}
+  #cw-book .bk-lockbox .dec i{display:block;height:14px;border-radius:8px;background:linear-gradient(90deg,#4a3a70,#33264f)}#cw-book .bk-lockbox .dec i.b{height:46px;border-radius:12px}#cw-book .bk-lockbox .dec i.h{height:8px;width:55%}
+  #cw-book .bk-lockbox .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:0 22px;z-index:2}
+  #cw-book .bk-lockbox .msg .ic{width:50px;height:50px;border-radius:50%;border:1.5px solid var(--gold);background:rgba(21,14,36,.85);display:flex;align-items:center;justify-content:center;font-size:1.3rem}
   @keyframes bkIn{from{opacity:0}to{opacity:1}}
   @keyframes bkNext{from{transform:rotateY(0)}to{transform:rotateY(-180deg)}}
   @keyframes bkPrev{from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
@@ -150,6 +155,26 @@ const CWBook = (() => {
   function profilHtml(def) {
     const p = (def && def.profil) || {}; const it = [['Naissance', p.paysNaissance], ['Âge', p.age ? p.age + ' ans' : ''], ['Taille', p.taille ? p.taille + ' cm' : ''], ['Poids', p.poids ? p.poids + ' kg' : ''], ['Bonnet', p.bonnet]].filter(x => x[1]);
     return it.length ? `<div class="bk-sec"><div class="bk-lbl">Profil</div><div class="bk-prof">${it.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>` : '';
+  }
+  // ── Aperçu d'une mannequin non recrutée (catalogue) : seul le Profil est lisible, le reste est flouté, sans aucune donnée réelle.
+  const _dec = n => `<div class="dec"><i class="b"></i>${Array.from({ length: n }, (_, k) => `<i class="${k % 3 === 2 ? 'h' : ''}"></i>`).join('')}<i class="b"></i><i></i><i class="h"></i><i></i></div>`;
+  const lockBox = (txt, n = 7) => `<div class="bk-lockbox">${_dec(n)}<div class="msg"><div class="ic">🔒</div><div class="bk-dim" style="font-size:.82rem;max-width:260px">${txt}</div></div></div>`;
+  const _MSG = 'Recrute cette mannequin pour dévoiler sa fiche.';
+  function pIntroVue(def) {
+    return { html: `<div class="bk-lbl">Présentation</div><h2 class="bk-title bk-h">Profil</h2>
+      ${profilHtml(def) || '<div class="bk-sec"><div class="bk-lbl">Profil</div><div class="bk-dim">Aucune information pour le moment.</div></div>'}
+      ${lockBox(_MSG, 6)}`, pn: 1 };
+  }
+  function pLockVue(tab, side) { return { html: `<div class="bk-lbl">${TABS[tab]}</div><h2 class="bk-title bk-h">${['', 'Ses talents', 'Sa garde-robe', 'Sa carrière'][tab]}</h2>${lockBox(side === 'R' ? _MSG : 'Réservé aux mannequins de ton agence.', 9)}`, pn: 2 * tab + (side === 'R' ? 1 : 0) + 1 }; }
+  /** Ouvre le book depuis le catalogue : possédée → book complet (tenues floutées tant que non gagnées) ; vue → aperçu restreint. */
+  function openCatalogue(charId) {
+    const A_ = A(); const etat = A_.catalogueEtat(charId); if (etat === 'inconnue') return;
+    const inst = (S().getPlayer().collection || []).find(i => i.charId === charId);
+    if (etat === 'possedee' && inst) return open(inst.instanceId);
+    const def = S().getCharDef(charId); if (!def) return; _css(); close(true); _id = null; _i = 0;
+    const d = { def, inst: {}, portrait: def.portrait || '' };
+    _spreads = [{ tab: 0, L: pCover(d), R: pIntroVue(def) }, ...[1, 2, 3].map(t => ({ tab: t, L: pLockVue(t, 'L'), R: pLockVue(t, 'R') }))];
+    const el = document.createElement('div'); el.id = 'cw-book'; el.addEventListener('click', e => { if (e.target === el) close(); }); document.body.appendChild(el); _render(); _bindKeys(true);
   }
   function pIntro(d) {
     const cap = (CC().RARETES[d.def.rarity] || CC().RARETES.common).cap; const lvl = d.inst.level || 1; const k = d.k;
@@ -293,6 +318,6 @@ const CWBook = (() => {
     el.querySelectorAll('.bk-tab').forEach((b, k) => b.classList.toggle('on', k === nw.tab));
     setTimeout(() => { _i = n; _busy = false; _render(); }, 720);
   }
-  return { open, close };
+  return { open, close, openCatalogue };
 })();
 if (typeof window !== 'undefined') window.CWBook = CWBook;

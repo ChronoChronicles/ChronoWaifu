@@ -57,6 +57,8 @@ const CWAgence = (() => {
   const CC = () => window.CWCaracteres;   // caractères, raretés, tags, tenues (caracteres.js)
 
   const CONFIG = {
+    // Paliers de complétion du catalogue (mannequins + tenues). Récompenses à définir : { pct, recompense: null } pour l'instant.
+    catalogueRecompenses: [{ pct: 10, recompense: null }, { pct: 25, recompense: null }, { pct: 50, recompense: null }, { pct: 75, recompense: null }, { pct: 100, recompense: null }],
     jours: 6,                                               // lundi → samedi ; les activités longues sont dans une 7e colonne
     heures: { debut: 10, fin: 19, pauseDebut: 12, pauseFin: 14 },   // agenda 10h–19h, pause déjeuner 12h–14h
     energieBase: 60, energiePartEndurance: 0.2,
@@ -106,7 +108,7 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = 'contrats-g';
+  const BUILD = 'catalogue-a';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
    *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
@@ -505,7 +507,36 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   function verifierTenues(instanceId) {
     const mq = ensure().mannequins[instanceId]; if (!mq) return []; mq.tenues = mq.tenues || {}; const nouvelles = [];
     tenuesInfo(instanceId).forEach(t => { if (!mq.tenues[t.id] && t.prog.every(p => p.ok)) { mq.tenues[t.id] = true; nouvelles.push(t); } });
+    if (nouvelles.length) { const inst = CWGameState.getPlayerChar(instanceId); if (inst) { const a = ensure(); a.catTen = a.catTen || {}; const m = a.catTen[inst.charId] = a.catTen[inst.charId] || {}; nouvelles.forEach(t => { m[t.id] = true; }); } }
     return nouvelles;
+  }
+  // ── Catalogue : trois états par mannequin (forme de base uniquement) + complétion mannequins ET tenues
+  /** Une candidate aperçue au Grand Casting devient « vue » dans le catalogue. */
+  function marquerVue(charId) { const a = ensure(); a.vus = a.vus || {}; if (charId && !a.vus[charId]) { a.vus[charId] = true; return true; } return false; }
+  /** 'possedee' (même si une rivale la débauche : elle reste dans la collection) · 'vue' · 'inconnue'. */
+  function catalogueEtat(charId) {
+    const pl = CWGameState.getPlayer(); const cat = pl.catalogue || {};
+    if ((cat[charId] && cat[charId].discovered) || (pl.collection || []).some(i => i.charId === charId)) return 'possedee';
+    return (ensure().vus || {})[charId] ? 'vue' : 'inconnue';
+  }
+  /** Tenues d'une mannequin (par fiche) : total disponible et débloquées (unies sur toutes ses exemplaires + historique). */
+  function tenuesCatalogue(charId) {
+    const def = CWGameState.getCharDef(charId); if (!def) return { total: 0, got: 0, liste: [] };
+    const a = ensure(); const lst = CC().tenuesDe(def, tenuesGlobales()).filter(v => v.dispo);
+    const ok = {}; Object.assign(ok, (a.catTen || {})[charId] || {});
+    (CWGameState.getPlayer().collection || []).filter(i => i.charId === charId).forEach(i => Object.assign(ok, (a.mannequins[i.instanceId] || {}).tenues || {}));
+    const liste = lst.map(v => ({ id: v.def.id, name: v.def.name, icon: v.def.icon, ok: !!ok[v.def.id] }));
+    return { total: liste.length, got: liste.filter(t => t.ok).length, liste };
+  }
+  /** Fiches du catalogue (formes de base) + complétion globale : (mannequins possédées + tenues débloquées) / (mannequins + tenues). */
+  function catalogueStats() {
+    const defs = (CWGameState.get().characters || []).filter(c => !c.evolutionStage);
+    const liste = defs.map(def => { const etat = catalogueEtat(def.id); const t = tenuesCatalogue(def.id); return { def, etat, tenuesGot: t.got, tenuesTotal: t.total }; });
+    const mq = { got: liste.filter(x => x.etat === 'possedee').length, total: liste.length };
+    const tn = { got: liste.reduce((s, x) => s + x.tenuesGot, 0), total: liste.reduce((s, x) => s + x.tenuesTotal, 0) };
+    const den = mq.total + tn.total; const pct = den ? (mq.got + tn.got) / den * 100 : 0;
+    const paliers = CONFIG.catalogueRecompenses.map(p => ({ ...p, atteint: pct >= p.pct }));
+    return { liste, mannequins: mq, tenues: tn, pct, paliers, vues: liste.filter(x => x.etat === 'vue').length };
   }
   const _vise = (eff, o) => o && o.kind === 'metier' && eff.cibles.some(c => String(c).startsWith('fam:') ? c.slice(4) === _famille(o.metier) : c === o.metier);
   /** Tenue choisie ce jour-là : id, 'base' (tenue de base) ou null (non choisie → automatique). */
@@ -1237,7 +1268,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueDuJour, tenueChoisie, choisirTenue, verifierTenues, detailTenue, contratDe, moralMalus, equipeVerrouillee, verrouillerEquipe, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, marquerVue, catalogueEtat, catalogueStats, tenuesCatalogue, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
