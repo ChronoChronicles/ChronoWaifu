@@ -119,6 +119,22 @@ const CWAgence = (() => {
       if (!CWGameState.getPlayer().currentCasting) { try { ouvrirCasting(Math.max(1, Math.ceil((a.semaine - 1) / CONFIG.semainesParCasting))); a.castingSemaine = a.semaine - 1; } catch (e) { console.error('[Casting]', e); } }
     }
   }
+  /** Briefing de début de semaine : tags à l'honneur, temps fort, et classement de la collection selon ces bonus. */
+  function briefing() {
+    const a = ensure(); const sem = a.semaine; const p = P();
+    const tags = has('tags') ? tagsHonneur(sem) : [];
+    const sn = has('saisons') ? saison(sem) : null;
+    const evt = sn && (sn.etat === 'actif' || sn.etat === 'annonce') ? sn.evt : null;
+    const cibles = evt ? metiersOuverts(a.renommee).filter(m => evt.aff(m)) : [];
+    const lignes = (p.collection || []).map(i => { const d = CWGameState.getCharDef(i.charId); if (!d) return null; const st = stats(i.instanceId);
+      const commun = (d.tags || []).filter(t => tags.includes(t));
+      let best = 0, bm = null; cibles.forEach(m => { const r = scoreBrut(st, m) / difficulte(1); if (r > best) { best = r; bm = m; } });
+      return { id: i.instanceId, tagsCommuns: commun, ratio: best, metier: bm ? bm.name : null, niveau: i.level || 1 }; }).filter(Boolean);
+    const maxR = Math.max(0.0001, ...lignes.map(l => l.ratio));
+    lignes.forEach(l => { l.fit = evt ? l.ratio / maxR : null; l.fitLabel = l.fit == null ? null : l.fit >= 0.9 ? 'Excellente' : l.fit >= 0.7 ? 'Bonne' : 'Moyenne'; l.score = 100 * l.tagsCommuns.length + 60 * (l.fit || 0) + l.niveau * 0.1; });
+    lignes.sort((x, y) => y.score - x.score);
+    return { semaine: sem, tags, saison: evt ? { id: evt.id, name: evt.name, icon: evt.icon, desc: evt.desc, etat: sn.etat, restantes: sn.restantes, metiers: cibles.map(m => m.name) } : (sn ? { prochain: { name: sn.evt.name, icon: sn.evt.icon, dans: sn.restantes } } : null), lignes };
+  }
   /** Ouvre un Grand Casting. Si le moteur d'origine n'en produit pas (erreur, tirage vide), un casting complet est fabriqué ici : il ne doit JAMAIS manquer. */
   function ouvrirCasting(mois) {
     const P = CWGameState.getPlayer(); const ok = () => { const c = CWGameState.getPlayer().currentCasting; return !!(c && c.candidates && c.candidates.some(x => x.status === 'active')); };
@@ -302,7 +318,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (!a.planning) a.planning = {};
     // Mannequins actifs : on retire celles qui n'existent plus, on complète jusqu'au nombre d'emplacements
     a.actifs = a.actifs.filter(id => (p.collection || []).some(c => c.instanceId === id));
-    if (a.actifs.length === 0) {
+    if (a.actifs.length === 0 && !a.equipeInit) { a.equipeInit = true;
       const sorted = [...(p.collection || [])].sort((x, y) => (y.level || 1) - (x.level || 1));
       a.actifs = sorted.slice(0, emplacements()).map(c => c.instanceId);
     }
@@ -1134,7 +1150,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;

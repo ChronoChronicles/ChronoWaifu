@@ -22,7 +22,7 @@
         { sel: '.ag-o', text: 'Voici la frise de la semaine : chaque bloc est une activité (shooting, défilé…). Clique sur l\'une d\'elles.', wait: 'click' },
         { sel: '.ag-mc', text: 'Choisis une mannequin dans la colonne de gauche : tu vois son énergie, ses stats et ce qu\'elle gagnerait ici.', wait: 'click' },
         { sel: '#ag-envoyer', text: 'Envoie-la sur cette activité.', wait: 'click' },
-        { sel: '#ag-auto', text: 'Pas envie de tout faire à la main ? « Auto-planifier » remplit le reste pour toi. Essaie.', wait: 'click' },
+        { sel: null, text: 'À toi de remplir le reste de la semaine : plus tu planifies, plus tu gagnes. Varie les métiers et surveille l\'énergie et l\'humeur de chaque mannequin.', wait: 'next' },
         { sel: '#ag-recap', text: 'Quand tout te convient, ouvre le récapitulatif.', wait: 'click' },
         { sel: '#ag-go', text: 'Dernière vérification faite : lance la semaine !', wait: 'click' }],
       guide: [
@@ -76,8 +76,7 @@
     { id: 'scandales', level: 5, icon: '💥', title: 'Scandales et bonnes surprises', pitch: 'Les prestations peuvent mal tourner… ou très bien. Tu tranches avec des choix, chacun a ses conséquences.', reward: { or: 500, rep: 10 }, force: 'scandale',
       steps: [
         { sel: null, text: 'Désormais, une prestation peut déclencher un scandale. Pendant la séquence de la semaine, tu devras choisir l\'issue : argent, énergie, réputation, statistiques… Planifie une semaine et lance-la : un scandale t\'attend pour l\'apprendre.', wait: 'next' },
-        { sel: '#ag-auto', text: 'Planifie la semaine avec Auto-planifier.', wait: 'click' },
-        { sel: '#ag-recap', text: 'Puis ouvre le récapitulatif.', wait: 'click' },
+        { sel: '#ag-recap', text: 'Planifie quelques activités (clique sur un bloc, choisis une mannequin, envoie-la), puis ouvre le récapitulatif.', wait: 'click' },
         { sel: '#ag-go', text: 'Lance la semaine. Choisis calmement lors du scandale !', wait: 'click' }],
       guide: [
         { h: 'Les scandales', t: 'Une activité risquée, une mannequin fatiguée ou audacieuse augmentent la probabilité d\'un scandale. Sa gravité (mineur, moyen, majeur) fixe l\'ampleur des conséquences.' },

@@ -9,7 +9,7 @@ const CWAgenceUI = (() => {
   let _offre = null;        // offre sélectionnée dans l'agenda
   let _pm = null;           // mannequin examinée dans le panneau
   let _bilan = null;        // bilan à afficher
-  let _equipe = false;
+  let _equipe = false; let _brief = false;
   let _cal = false;         // calendrier des temps forts
   let _rivales = false;     // classement des agences
   let _clients = false;     // fenêtre des clients
@@ -178,6 +178,12 @@ const CWAgenceUI = (() => {
   & .es{display:flex;align-items:center;gap:6px;margin-left:auto}
   & .ag-chipb{border:1px solid var(--line);background:rgba(33,23,54,.8);color:var(--dim);border-radius:99px;padding:4px 13px;font:600 .78rem 'Figtree',sans-serif;cursor:pointer}& .ag-chipb.on{border-color:var(--gold);color:var(--gold)}
   & .ag-xb{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;font-size:1rem}& .ag-xb:hover{color:#fff;border-color:var(--gold)}
+  & .bf-top{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}& .bf-evt{flex:1 1 380px;display:flex;gap:14px;align-items:center;border:1px solid var(--gold);border-radius:14px;padding:10px 14px;background:linear-gradient(120deg,rgba(227,197,143,.16),rgba(157,123,255,.10))}& .bf-evt.calm{border-color:var(--line);background:var(--card)}
+  & .bf-evt .ic{font-size:2.4rem;filter:drop-shadow(0 0 12px rgba(227,197,143,.6))}& .bf-evt h4{margin:2px 0;font-size:1.25rem}& .bf-evt .ds{font-size:.8rem;color:var(--ink)}
+  & .bf-tags{flex:1 1 260px;border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--card);display:flex;flex-direction:column;gap:6px;justify-content:center}
+  & .bf-m{display:flex;flex-wrap:wrap;gap:3px;min-height:18px}& .bf-m span{font-size:.58rem;padding:1px 6px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}& .bf-m .hon{border-color:var(--gold);color:var(--gold);background:rgba(227,197,143,.12)}
+  & .bf-fit{height:4px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:2px}& .bf-fit i{display:block;height:100%;background:linear-gradient(90deg,#9D7BFF,#E3C58F)}
+  & .bf-star{position:absolute;right:4px;top:4px;font-size:.9rem;filter:drop-shadow(0 0 6px rgba(227,197,143,.9))}
   & .egrid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:9px;padding:2px 4px 6px 2px;align-content:start}
   & .ag-eq{cursor:pointer;border-radius:13px;border:1px solid var(--line);background:var(--card);padding:5px;display:flex;flex-direction:column;gap:2px;animation:agPop .35s both;transition:transform .12s,border-color .15s}
   & .ag-eq:hover{transform:translateY(-2px);border-color:var(--dim)}& .ag-eq.on{border:2px solid var(--gold);padding:4px;background:var(--card2)}
@@ -286,6 +292,7 @@ const CWAgenceUI = (() => {
     _css(); const el = root(); if (!el) return;
     try { A().garanties(); } catch (e) { console.error('[Garanties]', e); }
     const a = A().ensure(); const p = player();
+    if (!_brief && !_bilan && a.briefSemaine !== a.semaine) { a.briefSemaine = a.semaine; if (typeof CWProg === 'undefined' || CWProg.has('tags') || CWProg.has('saisons')) _brief = true; }
     if (!_pm || !a.actifs.includes(_pm)) _pm = a.actifs[0] || null;
     if (_offre && !a.offres.some(o => o.id === _offre)) _offre = null;
     if (_recap && _jour > 5) _jour = 0;
@@ -318,12 +325,13 @@ const CWAgenceUI = (() => {
           ${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? '<button class="ag-btn" id="ag-rivales">🏆 Rivales</button>' : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('clients')) ? '<button class="ag-btn" id="ag-clients">📇 Clients</button>' : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('locaux')) ? '<button class="ag-btn" id="ag-locaux">🏗️ Locaux</button>' : ''}
+          ${(typeof CWProg === 'undefined' || CWProg.has('tags') || CWProg.has('saisons')) ? '<button class="ag-btn" id="ag-brief">📣 Briefing</button>' : ''}
           <button class="ag-btn" id="ag-equipe">Équipe ${a.actifs.length}/${sl}</button>
           <button class="ag-btn" id="ag-vider">Vider</button>
-          <button class="ag-btn gold" id="ag-auto">Auto-planifier</button>
           <button class="ag-btn go" id="ag-recap">Récap &amp; valider →</button>
         </div>`}
       </div>
+      ${_brief ? _briefHtml(a) : ''}
       ${_equipe ? _equipeHtml(a) : ''}
       ${_locaux ? _locauxHtml() : ''}
       ${_clients ? _clientsHtml() : ''}
@@ -339,7 +347,7 @@ const CWAgenceUI = (() => {
     const inst = CWGameState.getPlayerChar(id); const def = CWGameState.getCharDef(inst.charId); const k = CWCaracteres.of(def || {});
     const R = CWCaracteres.RARETES[def.rarity] || CWCaracteres.RARETES.common; const st = A().stats(id), cap = A().statsCap(id);
     const mq = a.mannequins[id] || { energie: 0 }; const max = A().energieMax(id); const mt = o ? meta(o) : null; const used = mt ? mt.stats : [];
-    const hon = A().tagsHonneur(a.semaine); const tags = (def.tags || []).slice(0, 5);
+    const tagsOn = (typeof CWProg === 'undefined' || CWProg.has('tags')); const hon = tagsOn ? A().tagsHonneur(a.semaine) : []; const tags = (def.tags || []).slice(0, 5);
     const stRows = A().STAT_IDS.map(s => `<div class="${used.includes(s) ? 'hl' : ''}"><span title="${Math.round(100 * st[s] / (cap[s] || 1))} % du cap">${SN(s)}<b>${st[s]}<small style="font-weight:500;color:var(--dim);font-size:.68em"> / ${cap[s]}</small></b></span><i><u style="width:${clampPct(100 * st[s] / (cap[s] || 1))}%;background:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"></u></i></div>`).join('');
     const im = o ? tenueImg(id, o) : null; const jj = o ? o.jour : Math.min(_jour, 5); const jH = A().heuresJour(id, jj), sH = A().heuresSemaine(id);
     let tenue = '';
@@ -449,12 +457,12 @@ const CWAgenceUI = (() => {
     const inst = id ? CWGameState.getPlayerChar(id) : null; const def = inst ? CWGameState.getCharDef(inst.charId) : null;
     const when = o.long ? `${JOURS[o.jour]} → ${JOURS[Math.min(5, o.jour + o.jours - 1)]}` : `${JOURS[o.jour]} · ${heure(o.debut)}–${heure(o.debut + o.duree)} · ${o.duree} h`;
     const pc = e ? Math.round(e.scandale * 100) : 0; const res = { echec: ['Échec probable', 'ag-bad'], correct: ['Correct', 'ag-warn'], reussi: ['Réussi', 'ag-ok'], superbe: ['Superbe', 'ag-ok'] };
-    const mine = def ? (def.tags || []) : []; const hon = A().tagsHonneur(a.semaine);
+    const tagsOn = (typeof CWProg === 'undefined' || CWProg.has('tags')); const mine = def ? (def.tags || []) : []; const hon = A().tagsHonneur(a.semaine);
     const tagL = []; const ct = A().contactDe(o); const pr = ct ? ct.prenom : 'Le client'; const nm0 = id ? name(id) : '';
     const hasT = t => mine.includes(t);
-    if (o.tagsVoulus) tagL.push(`<div class="tg ag-ok">★ ${esc(pr)} aime : <b>${esc(o.tagsVoulus.map(t => tagName(t) + (id && hasT(t) ? ' ✔' : '')).join(', '))}</b> <span style="opacity:.75">(+5 %)</span></div>`);
-    if (o.tagTabou) tagL.push(`<div class="tg ag-bad">⚠ ${esc(pr)} déteste : <b>${esc(tagName(o.tagTabou) + (id && hasT(o.tagTabou) ? ' ✘' : ''))}</b> <span style="opacity:.75">(−5 %)</span></div>`);
-    tagL.push(`<div class="tg" style="color:var(--gold)">✦ À l'honneur : ${hon.map(t => id && hasT(t) ? `<b style="color:var(--ok)">${esc(tagName(t))} ✔</b>` : esc(tagName(t))).join(', ')} <span style="opacity:.75">(+5 %)</span></div>`);
+    if (tagsOn && o.tagsVoulus) tagL.push(`<div class="tg ag-ok">★ ${esc(pr)} aime : <b>${esc(o.tagsVoulus.map(t => tagName(t) + (id && hasT(t) ? ' ✔' : '')).join(', '))}</b> <span style="opacity:.75">(+5 %)</span></div>`);
+    if (tagsOn && o.tagTabou) tagL.push(`<div class="tg ag-bad">⚠ ${esc(pr)} déteste : <b>${esc(tagName(o.tagTabou) + (id && hasT(o.tagTabou) ? ' ✘' : ''))}</b> <span style="opacity:.75">(−5 %)</span></div>`);
+    if (tagsOn) tagL.push(`<div class="tg" style="color:var(--gold)">✦ À l'honneur : ${hon.map(t => id && hasT(t) ? `<b style="color:var(--ok)">${esc(tagName(t))} ✔</b>` : esc(tagName(t))).join(', ')} <span style="opacity:.75">(+5 %)</span></div>`);
     const fam = o.kind === 'formation' ? 'Formation' : mt.m.repas ? 'Repas' : A().FAMILLES[mt.m.famille].name;
     const chips = e && !e.formation ? (e.bonus || []).map(b => ({ ok: b.pct >= 0, html: `${esc(b.label)} <b>${b.pct >= 0 ? '+' : '−'}${Math.round(Math.abs(b.pct) * 100)} %</b>${b.gain ? ` <span style="opacity:.8">(${b.gain >= 0 ? '+' : '−'}${fmt(Math.abs(b.gain))})</span>` : ''}` })) : [];
     return `<aside class="ag-fj" style="--fc:var(--f-${mt.fam})"><div class="ln"><span class="ag-fam">${esc(fam)}</span><span style="color:var(--gold);font-size:.8rem">${stars(o.prestige)}</span></div>
@@ -543,6 +551,25 @@ const CWAgenceUI = (() => {
       <div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide : rendez-vous au Grand Casting.</div>'}</div>
       ${_ententesHtml(a)}
       <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements · salaires <b style="color:var(--gold)">${fmt(A().salaires())}</b> / sem.${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
+  }
+  function _briefHtml(a) {
+    const B = A().briefing(); const sl = A().emplacements(); const S = B.saison;
+    const evt = S && S.id ? `<div class="bf-evt"><div class="ic">${S.icon}</div><div><div class="ag-lbl">${S.etat === 'actif' ? `Temps fort en cours · encore ${S.restantes} sem.` : 'Temps fort annoncé · débute la semaine prochaine'}</div><h4 class="ag-h">${esc(S.name)}</h4><div class="ds">${esc(S.desc)}</div><div class="ag-hint" style="font-size:.72rem;margin-top:3px">Métiers concernés : ${esc(S.metiers.join(', ') || '—')}</div></div></div>`
+      : S && S.prochain ? `<div class="bf-evt calm"><div class="ic">${S.prochain.icon}</div><div><div class="ag-lbl">Semaine calme</div><h4 class="ag-h">Prochain temps fort : ${esc(S.prochain.name)}</h4><div class="ds">Dans ${S.prochain.dans} semaine${S.prochain.dans > 1 ? 's' : ''}.</div></div></div>` : '';
+    const tg = B.tags.length ? `<div class="bf-tags"><div class="ag-lbl">Tags à l'honneur · +5 % de gain par tag valide</div><div class="ag-chips">${B.tags.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('')}</div></div>` : '';
+    const top = new Set(B.lignes.slice(0, sl).map(l => l.id));
+    const cards = B.lignes.slice(0, 60).map((l, n) => { const id = l.id; const on = a.actifs.includes(id); const inst = CWGameState.getPlayerChar(id); const d = CWGameState.getCharDef(inst.charId); const k = CWCaracteres.of(d);
+      return `<div class="ag-eq ${on ? 'on' : ''}" data-be="${id}" style="animation-delay:${Math.min(n, 20) * 18}ms" title="${on ? 'Clique pour retirer de l\'équipe' : 'Clique pour l\'ajouter à l\'équipe'}">
+        <div class="sqw">${sq(id)}<span class="rr" style="color:${RAR_COL[d.rarity] || '#fff'}">${'★'.repeat(RARI[d.rarity] || 1)}</span>${on ? '<span class="tk">✓ En poste</span>' : ''}${top.has(id) && (l.tagsCommuns.length || (l.fit || 0) >= 0.9) ? '<span class="bf-star" title="Parmi les mieux placées cette semaine">⭐</span>' : ''}</div>
+        <div class="nm">${esc(inst.nickname || d.name)}</div><div class="sb">Niv. ${l.niveau}${k ? ' · ' + esc(k.name) : ''}</div>
+        <div class="bf-m">${l.tagsCommuns.length ? l.tagsCommuns.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('') : '<span class="no">Aucun tag à l\'honneur</span>'}</div>
+        ${l.fit != null ? `<div class="bf-fit" title="${l.metier ? 'Brille sur : ' + esc(l.metier) : ''}"><i style="width:${Math.round(l.fit * 100)}%"></i></div><div class="sb">${l.fitLabel}${l.metier ? ' · ' + esc(l.metier) : ''}</div>` : ''}</div>`; }).join('');
+    return `<div class="ag-modal" id="ag-brief-modal"><div class="ag-box eq">
+      <div class="eh"><div><div class="ag-lbl">Semaine ${B.semaine}</div><h3 class="ag-h">Briefing de l'agence</h3></div><button class="ag-xb" id="ag-brief-ok" title="Fermer">✕</button></div>
+      <div class="bf-top">${evt}${tg}</div>
+      <div class="ag-hint" style="font-size:.76rem">Les mannequins sont classées selon cette semaine : tags à l'honneur d'abord, puis affinité avec le temps fort. Clique pour composer ton équipe (${sl} emplacement${sl > 1 ? 's' : ''}).</div>
+      <div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide.</div>'}</div>
+      <div class="ef"><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} en poste</div><div style="display:flex;gap:8px"><button class="ag-btn go" id="ag-brief-go">Commencer la semaine</button></div></div></div></div>`;
   }
   const RAR_COL = { common: '#B9ADCB', uncommon: '#9CC9AE', rare: '#7FD0E0', epic: '#C69CF0', legendary: '#E3C58F', mythic: '#EE8A97' };
 
@@ -679,9 +706,11 @@ const CWAgenceUI = (() => {
       _toast(`${name(_pm)} est envoyée.`); _offre = null; render();
     });
     el.querySelector('#ag-retirer')?.addEventListener('click', () => { A().retirer(_offre); _offre = null; render(); });
-    el.querySelector('#ag-auto')?.addEventListener('click', () => { const n = A().autoPlanifier(); _offre = null; _toast(`${n} activités planifiées`); render(); });
     el.querySelector('#ag-vider')?.addEventListener('click', () => { A().viderPlanning(); _offre = null; render(); });
     el.querySelector('#ag-equipe')?.addEventListener('click', () => { _equipe = true; render(); });
+    el.querySelector('#ag-brief')?.addEventListener('click', () => { _brief = true; render(); });
+    ['#ag-brief-ok', '#ag-brief-go'].forEach(sel => el.querySelector(sel)?.addEventListener('click', () => { _brief = false; render(); }));
+    q('[data-be]', n => n.addEventListener('click', () => _toggleEquipe(n.dataset.be)));
     el.querySelector('#ag-cal')?.addEventListener('click', () => { _cal = true; render(); });
     el.querySelector('#ag-cal-ok')?.addEventListener('click', () => { _cal = false; render(); });
     el.querySelector('#ag-rivales')?.addEventListener('click', () => { _rivales = true; render(); });
