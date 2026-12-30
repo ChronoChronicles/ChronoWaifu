@@ -9,7 +9,7 @@ const CWAgenceUI = (() => {
   let _offre = null;        // offre sélectionnée dans l'agenda
   let _pm = null;           // mannequin examinée dans le panneau
   let _bilan = null;        // bilan à afficher
-  let _equipe = false; let _brief = false; let _evt = false; let _briefApres = false;
+  let _equipe = false; let _brief = false; let _evt = false; let _briefApres = false; let _briefTab = 'equipe';
   let _cal = false;         // calendrier des temps forts
   let _rivales = false;     // classement des agences
   let _clients = false;     // fenêtre des clients
@@ -181,6 +181,7 @@ const CWAgenceUI = (() => {
   & .ag-box.ev{max-width:560px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;padding:26px 30px;background:linear-gradient(160deg,#2C1F4A,#1B1230);border:2px solid var(--gold);box-shadow:0 0 60px rgba(227,197,143,.25);position:relative;overflow:hidden}
   & .ev-ic{font-size:4rem;filter:drop-shadow(0 0 22px rgba(227,197,143,.8));animation:agPop .5s both}& .ev-nm{margin:0;font-size:2.1rem}& .ev-when{font-size:.95rem;color:var(--ink)}& .ev-when b{color:var(--gold)}& .ev-ds{font-size:1.02rem;color:var(--ink);max-width:420px}& .ev-mt{font-size:.8rem;color:var(--dim)}& .ev-mt b{color:var(--ink)}
   & .ev-sp{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.10) 50%,transparent 65%);transform:translateX(-100%);animation:agShine 2.6s .3s both;pointer-events:none}
+  & .bf-tabs{display:flex;gap:6px;flex:none}& .bf-trs{display:block!important}& .bf-tr{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line)}& .bf-tn1{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}& .bf-tn1 .ag-tn{display:flex;flex-wrap:wrap;gap:5px}
   & .bf-top{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}& .bf-evt{flex:1 1 380px;display:flex;gap:14px;align-items:center;border:1px solid var(--gold);border-radius:14px;padding:10px 14px;background:linear-gradient(120deg,rgba(227,197,143,.16),rgba(157,123,255,.10))}& .bf-evt.calm{border-color:var(--line);background:var(--card)}
   & .bf-evt .ic{font-size:2.4rem;filter:drop-shadow(0 0 12px rgba(227,197,143,.6))}& .bf-evt h4{margin:2px 0;font-size:1.25rem}& .bf-evt .ds{font-size:.8rem;color:var(--ink)}
   & .bf-tags{flex:1 1 260px;border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--card);display:flex;flex-direction:column;gap:6px;justify-content:center}
@@ -276,6 +277,7 @@ const CWAgenceUI = (() => {
 
 
   // ─── RENDU ─────────────────────────────────────────────────────────────────
+  const _jourDepart = () => { try { return A().ensure().offres.some(o => o.long) ? 6 : 0; } catch (e) { return 0; } };
   let _jour = 0;            // onglet de jour : 0..5, 6 = « plusieurs jours »
   let _recap = false;       // étape « récap par mannequin » avant validation
   const SHORTERR = { creneau: 'Occupée', indisponible: 'Indisponible', stat: 'Stat trop basse', limite_jour: 'Max 6 h/jour', limite_semaine: 'Max 30 h/sem.', inactive: 'Inactive', prise: '—', offre: '—', volee: 'Prise par une rivale' };
@@ -373,7 +375,7 @@ const CWAgenceUI = (() => {
     const info = A().tenuesInfo(_pm); if (!info.length) return '';
     const cur = A().tenueChoisie(_pm, o.jour) || (A().tenuePortee(_pm, o) || {}).id || 'base';
     const b = (id, lbl, on, lock, tip) => `<button data-tn="${id}" class="${on ? 'on' : ''} ${lock ? 'lock' : ''}" title="${esc(tip || '')}">${lock ? '🔒 ' : ''}${lbl}</button>`;
-    return `<div><div class="ag-lbl" style="margin-bottom:4px">Tenue du jour <span style="text-transform:none;font-weight:400;letter-spacing:0">(${JOURS[o.jour]}${o.long ? ' et suivants' : ''})</span></div><div class="ag-tn">${b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue')}${info.map(t => {
+    return `<div><div class="ag-lbl" style="margin-bottom:4px">Tenue du jour <span style="text-transform:none;font-weight:400;letter-spacing:0">(${JOURS[o.jour]}${o.long ? ' et suivants' : ''})</span></div><div class="ag-tn"><button data-tnw="1" title="Applique la tenue sélectionnée à tous les jours de la semaine" style="border-style:dashed">📅 Toute la semaine</button>${b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue')}${info.map(t => {
       const tip = t.debloquee ? `+${t.eff.gainPct} % de gain sur : ${t.eff.cibles.map(c => CWAgenceCibleLabel(c)).join(', ')}` : t.prog.map(q => `${q.ok ? '✔' : '✘'} ${q.label} (${q.cur}/${q.req})`).join('\n');
       return b(t.id, `${esc(t.def.icon || '')} ${esc(t.def.name)}`, cur === t.id, !t.debloquee, tip); }).join('')}</div></div>`;
   }
@@ -412,7 +414,7 @@ const CWAgenceUI = (() => {
   }
   function _midHtml(a, o) {
     const longs = a.offres.filter(o2 => o2.long); const ld = longs.filter(o2 => a.planning[o2.id]).length;
-    const tabs = `<div class="ag-tabs">${_tabsHtml(a)}<div class="ag-tab long ${_jour === 6 ? 'on' : ''}" data-j="6"><span>Plusieurs jours</span><small>${ld}/${longs.length}</small></div></div>`;
+    const tabs = `<div class="ag-tabs"><div class="ag-tab long ${_jour === 6 ? 'on' : ''}" data-j="6"><span>Plusieurs jours</span><small class="${longs.length && ld === longs.length ? 'full' : ''}">${ld}/${longs.length}</small></div>${_tabsHtml(a)}</div>`;
     let fr;
     if (_jour === 6) fr = `<div class="ag-longs">${longs.map(o2 => _oHtml(o2, a, '')).join('') || '<div class="ag-hint" style="grid-column:1/-1;text-align:center;padding-top:30px">Contrats de plusieurs jours : dès le niveau 3 de l\'agence.</div>'}</div>`;
     else {
@@ -570,6 +572,16 @@ const CWAgenceUI = (() => {
       <div class="ag-hint" style="text-align:center;font-size:.78rem">${actif ? 'Mets en avant les mannequins douées sur ces métiers : les offres concernées sont plus lucratives.' : 'Prépare ton équipe : les mannequins douées sur ces métiers brilleront dès le début du temps fort.'}</div>
       <button class="ag-btn go" id="ag-evt-ok" style="align-self:center;margin-top:6px">${_briefApres ? 'Voir le briefing →' : 'Continuer →'}</button></div></div>`;
   }
+  function _tenuesSemaineHtml(a) {
+    if (!a.actifs.length) return '<div class="ag-hint" style="padding:14px">Compose d\'abord ton équipe (onglet Équipe).</div>';
+    const rows = a.actifs.map(id => { const info = A().tenuesInfo(id); const cur = A().tenueSemaine(id);
+      const b = (tid, lbl, on, lock, tip) => `<button data-tw="${tid}" data-tid="${id}" class="${on ? 'on' : ''} ${lock ? 'lock' : ''}" title="${esc(tip || '')}">${lock ? '🔒 ' : ''}${lbl}</button>`;
+      const btns = b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue') + info.map(t => {
+        const tip = t.debloquee ? `+${t.eff.gainPct} % de gain sur : ${t.eff.cibles.map(c => CWAgenceCibleLabel(c)).join(', ')}` : t.prog.map(q => `${q.ok ? '✔' : '✘'} ${q.label} (${q.cur}/${q.req})`).join('\n');
+        return b(t.id, `${esc(t.def.icon || '')} ${esc(t.def.name)}`, cur === t.id, !t.debloquee, tip); }).join('');
+      return `<div class="bf-tr"><div class="sqw" style="width:44px;flex:none">${sq(id)}</div><div class="bf-tn1"><div class="nm">${esc(name(id))}</div><div class="ag-tn">${btns}</div>${cur === 'mixte' ? '<div class="sb" style="color:var(--gold)">Tenues différentes selon les jours (réglées dans le planning)</div>' : ''}</div></div>`; }).join('');
+    return `<div class="egrid bf-trs" style="display:block">${rows}</div>`;
+  }
   const _briefOk = a => typeof CWProg === 'undefined' || !!(CWProg.prog && CWProg.prog().seen && CWProg.prog().seen.core && a.semaine > 1);
   function _briefHtml(a) {
     const B = A().briefing(); const sl = A().emplacements(); const S = B.saison;
@@ -588,7 +600,8 @@ const CWAgenceUI = (() => {
       <div class="eh"><div><div class="ag-lbl">Semaine ${B.semaine}</div><h3 class="ag-h">Briefing de l'agence</h3></div><button class="ag-xb" id="ag-brief-ok" title="Fermer">✕</button></div>
       <div class="bf-top">${evt}${tg}</div>
       <div class="ag-hint" style="font-size:.76rem">${lockT && lockE ? 'Compose ton équipe pour la semaine.' : 'Les mannequins sont classées selon cette semaine : tags à l\'honneur d\'abord, puis affinité avec le temps fort.'} Clique pour composer ton équipe (${sl} emplacement${sl > 1 ? 's' : ''}).</div>
-      <div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide.</div>'}</div>
+      <div class="bf-tabs"><button class="ag-chipb ${_briefTab === 'equipe' ? 'on' : ''}" data-btab="equipe">👥 Équipe</button><button class="ag-chipb ${_briefTab === 'tenues' ? 'on' : ''}" data-btab="tenues">👗 Tenues de la semaine</button></div>
+      ${_briefTab === 'tenues' ? _tenuesSemaineHtml(a) : `<div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide.</div>'}</div>`}
       <div class="ef"><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} en poste</div><div style="display:flex;gap:8px"><button class="ag-btn go" id="ag-brief-go">Commencer la semaine</button></div></div></div></div>`;
   }
   const RAR_COL = { common: '#B9ADCB', uncommon: '#9CC9AE', rare: '#7FD0E0', epic: '#C69CF0', legendary: '#E3C58F', mythic: '#EE8A97' };
@@ -714,6 +727,8 @@ const CWAgenceUI = (() => {
       if (_offre === id) { _offre = null; render(); return; }
       _offre = id; const o = a.offres.find(x => x.id === id); _pm = a.planning[id] || _bestFor(o, a) || _pm || a.actifs[0]; render(); }));
     el.querySelector('.ag-mid')?.addEventListener('click', e => { if (_recap || e.target.closest('[data-o],[data-pm],[data-j]')) return; if (_offre) { _offre = null; render(); } });
+    q('[data-tnw]', n => n.addEventListener('click', () => { const o = a0().offres.find(x => x.id === _offre); if (!o) return; const cur = A().tenueChoisie(_pm, o.jour) || (A().tenuePortee(_pm, o) || {}).id || 'base';
+      A().choisirTenueSemaine(_pm, cur); _toast('Tenue appliquée à toute la semaine.'); render(); }));
     q('[data-tn]', n => n.addEventListener('click', () => { const o = a0().offres.find(x => x.id === _offre); if (!o) return;
       const r = A().choisirTenue(_pm, o.jour, n.dataset.tn, o.long ? o.jours : 1); if (r.error) _toast('Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
     q('[data-book]', n => { let t = null, done = false; const go = () => { done = true; if (window.CWBook) CWBook.open(n.dataset.book); };
@@ -729,6 +744,8 @@ const CWAgenceUI = (() => {
     el.querySelector('#ag-vider')?.addEventListener('click', () => { A().viderPlanning(); _offre = null; render(); });
     el.querySelector('#ag-equipe')?.addEventListener('click', () => { _equipe = true; render(); });
     el.querySelector('#ag-brief')?.addEventListener('click', () => { _brief = true; render(); });
+    q('[data-btab]', n => n.addEventListener('click', () => { _briefTab = n.dataset.btab; render(); }));
+    q('[data-tw]', n => n.addEventListener('click', () => { const r = A().choisirTenueSemaine(n.dataset.tid, n.dataset.tw); if (r.error) _toast('Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
     el.querySelector('#ag-evt-ok')?.addEventListener('click', () => { _evt = false; if (_briefApres) _brief = true; render(); });
     ['#ag-brief-ok', '#ag-brief-go'].forEach(sel => el.querySelector(sel)?.addEventListener('click', () => { _brief = false; render(); }));
     q('[data-be]', n => n.addEventListener('click', () => _toggleEquipe(n.dataset.be)));
@@ -756,10 +773,10 @@ const CWAgenceUI = (() => {
     el.querySelector('#ag-go')?.addEventListener('click', () => {
       const a = a0();
       if (!Object.keys(a.planning).length && !confirm('Le planning est vide : toutes les mannequins se reposeront. Lancer quand même ?')) return;
-      const b = A().lancerSemaine(); _offre = null; _recap = false; _jour = 0; _bilan = null; render();
+      const b = A().lancerSemaine(); _offre = null; _recap = false; _jour = _jourDepart(); _bilan = null; render();
       if (window.CWSeq) CWSeq.play(b, { onDone: () => { _bilan = b; render(); } }); else { A().resoudreAuto(); _bilan = b; render(); }
     });
-    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; const aa = A().ensure(); if (_briefOk(aa) || A().annonceTempsFort()) _debutSemaine(aa); render(); });
+    el.querySelector('#ag-bilan-ok')?.addEventListener('click', () => { _bilan = null; const aa = A().ensure(); _jour = _jourDepart(); _offre = null; if (_briefOk(aa) || A().annonceTempsFort()) _debutSemaine(aa); render(); });
     el.querySelector('#ag-last')?.addEventListener('click', () => { A().resoudreAuto(); _bilan = a0().derniersResultats; render(); });
   }
   function _toggleEquipe(id) {

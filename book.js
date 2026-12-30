@@ -208,7 +208,7 @@ const CWBook = (() => {
       const gauges = t.prog.map(q => { const c = CAT[q.cat] || CAT.autre; const pct = Math.round(100 * q.cur / Math.max(1, q.req));
         return `<div class="gj ${q.ok ? 'ok' : ''}"><div class="gt"><span class="ci">${q.ok ? '✓' : c[0]}</span><span class="tx"><small>${esc(q.sub || c[1])}</small>${esc(q.short || q.label)}</span><span class="nm">${q.cur}/${q.req}</span></div><div class="gb"><i style="width:${pct}%"></i></div></div>`; }).join('');
       const inner = t.debloquee
-        ? `<div class="tg">Cibles : ${eff.cibles.map(c => esc(CC().cibleLabel(c))).join(', ')}.<br>Portée automatiquement sur ces activités, ou à choisir dans l'agenda.</div>`
+        ? `<div class="tg">Cibles : ${eff.cibles.map(c => esc(CC().cibleLabel(c))).join(', ')}.<br>À choisir pour la semaine dans le briefing, ou jour par jour dans le planning.</div>`
         : `<div class="gl">${gauges}</div>`;
       return `<div class="bk-wd ${t.debloquee ? '' : 'lock'}" ${t.debloquee && img ? `data-zoom="${esc(img)}"` : ''} style="--tc:${t.def.color || '#E3C58F'};animation-delay:${n * 50}ms">
         <div class="pic">${img ? `<img src="${esc(img)}" alt="">` : (t.debloquee ? `<div class="ph">${esc(t.def.icon || '👗')}</div>` : (d.portrait ? `<img src="${esc(d.portrait)}" alt="">` : '<div class="ph">👗</div>'))}${t.debloquee ? '<span class="badge">✓ Débloquée</span>' : '<span class="lkb">🔒</span>'}</div>

@@ -496,7 +496,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const info = tenuesInfo(instanceId).filter(t => t.debloquee);
     if (choix === 'base') return null;
     if (choix) return info.find(t => t.id === choix) || null;
-    return info.filter(t => _vise(t.eff, o)).sort((x, y) => y.eff.gainPct - x.eff.gainPct)[0] || null;
+    return null;                                           // plus de tenue automatique : sans choix du joueur, c'est la tenue de base
   }
   function choisirTenue(instanceId, jour, tenueId, nbJours = 1) {
     const a = ensure();
@@ -504,6 +504,10 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     for (let d = 0; d < nbJours; d++) { const j = jour + d; a.tenuesJour[j] = a.tenuesJour[j] || {}; if (tenueId) a.tenuesJour[j][instanceId] = tenueId; else delete a.tenuesJour[j][instanceId]; }
     return { ok: true };
   }
+
+  /** Tenue choisie pour toute la semaine : id, 'base', ou 'mixte' (jours différents). */
+  function tenueSemaine(instanceId) { const v = []; for (let j = 0; j < CONFIG.jours; j++) v.push(tenueChoisie(instanceId, j)); const f = v[0]; if (v.every(x => x === f)) return f || 'base'; return 'mixte'; }
+  function choisirTenueSemaine(instanceId, tenueId) { return choisirTenue(instanceId, 0, tenueId, CONFIG.jours); }
 
   // ─── OFFRES DE LA SEMAINE ──────────────────────────────────────────────────
   // Clients récurrents : fidélité 0–100 (niveaux 0–4), goûts découverts au fil de la relation
@@ -752,18 +756,14 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   function assigner(instanceId, offreId) {
     const o = _offre(offreId); const err = peutAssigner(instanceId, o); if (err) return { error: err };
     const a = ensure(); a.planning[offreId] = instanceId;
-    if (o.kind === 'metier') {                                         // tenue du jour : choisie automatiquement si elle n'est pas déjà fixée
-      const nb = o.long ? o.jours : 1;
-      if (!tenueChoisie(instanceId, o.jour)) { const t = tenuePortee(instanceId, o); choisirTenue(instanceId, o.jour, t ? t.id : 'base', nb); }
-    }
     return { ok: true };
   }
   function retirer(offreId) {
     const a = ensure(); const id = a.planning[offreId]; const o = _offre(offreId); delete a.planning[offreId];
     if (id && o) { const reste = Object.entries(a.planning).some(([oid, m]) => m === id && (_offre(oid) || {}).jour === o.jour);
-      if (!reste) for (let d = 0; d < (o.long ? o.jours : 1); d++) if (a.tenuesJour[o.jour + d]) delete a.tenuesJour[o.jour + d][id]; }
+      /* les tenues choisies (par jour ou pour la semaine) sont conservées */ }
   }
-  function viderPlanning() { const a = ensure(); a.planning = {}; a.tenuesJour = {}; }
+  function viderPlanning() { const a = ensure(); a.planning = {}; }
 
   // ─── XP DE L'AGENCE ─────────────────────────────────────────────────────────
   /** XP nécessaire pour passer au niveau n (courbe propre à l'agence, indépendante du combat). */
@@ -1163,7 +1163,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
