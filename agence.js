@@ -103,17 +103,44 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = '2026-12-30-casting-b';
+  const BUILD = '2026-12-30-casting-c';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
    *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
     const a = ensure(); const seuil2 = CONFIG.seuilsRenommee[1];
     if (a.semaine > CONFIG.niveau2Semaine && (a.renommee || 0) < seuil2) a.renommee = seuil2;
+    if (has('casting') && a.castingPremier) {                                    // rattrapage : un casting dû (semaine multiple de 4) qui ne s'est pas ouvert est rouvert ici
+      const du = Math.floor((a.semaine - 1) / CONFIG.semainesParCasting) * CONFIG.semainesParCasting;
+      if (du > 0 && (a.castingSemaine || 0) < du && !CWGameState.getPlayer().currentCasting) { try { if (ouvrirCasting(Math.max(1, du / CONFIG.semainesParCasting))) a.castingSemaine = du; } catch (e) { console.error('[Casting rattrapage]', e); } }
+    }
     if (a.castingSemaine > 0) a.castingPremier = true;                           // sauvegarde où un casting a déjà eu lieu
     if (has('casting') && !a.castingPremier) {
       a.castingPremier = true;
-      if (!CWGameState.getPlayer().currentCasting) { try { CWGameState.openMonthlyCasting(Math.max(1, Math.ceil((a.semaine - 1) / CONFIG.semainesParCasting))); a.castingSemaine = a.semaine - 1; } catch (e) { console.error('[Casting]', e); } }
+      if (!CWGameState.getPlayer().currentCasting) { try { ouvrirCasting(Math.max(1, Math.ceil((a.semaine - 1) / CONFIG.semainesParCasting))); a.castingSemaine = a.semaine - 1; } catch (e) { console.error('[Casting]', e); } }
     }
+  }
+  /** Ouvre un Grand Casting. Si le moteur d'origine n'en produit pas (erreur, tirage vide), un casting complet est fabriqué ici : il ne doit JAMAIS manquer. */
+  function ouvrirCasting(mois) {
+    const P = CWGameState.getPlayer(); const ok = () => { const c = CWGameState.getPlayer().currentCasting; return !!(c && c.candidates && c.candidates.some(x => x.status === 'active')); };
+    try { CWGameState.openMonthlyCasting(mois); } catch (e) { window.__castingErr = 'moteur: ' + (e && e.message || e); console.error('[Casting moteur]', e); }
+    if (ok()) return true;
+    try {
+      const Pl = CWGameState.getPlayer(); const defs = CWGameState.getCharDefs(); const cfg = CWGameState.get().config.combat || {};
+      const owned = new Set((Pl.collection || []).map(i => (CWGameState.getCharDef(i.charId) || {}).evolutionLine).filter(Boolean));
+      const okR = r => { try { return typeof CWProg === 'undefined' || CWProg.rarityOk(r); } catch (e) { return true; } };
+      const base = defs.filter(d => d.evolutionStage === 0 && !owned.has(d.evolutionLine) && okR(d.rarity));
+      const mel = base.slice().sort(() => Math.random() - 0.5); const pick = mel.slice(0, 4);
+      if (!pick.length) throw new Error('aucune mannequin disponible');
+      const price = r => Math.ceil(((cfg.castingBasePriceByRarity || {})[r] || 100) * (0.9 + Math.random() * 0.2)); const t = Date.now();
+      const arch = (typeof CWGameDatabase !== 'undefined' && CWGameDatabase.CASTING_RIVAL_ARCHETYPES || []).slice().sort(() => Math.random() - 0.5);
+      const gen = [{ name: 'Maison Prestige', icon: '👑', color: '#E3C58F', tagline: 'Elle mise gros sur le glamour.', ceilingMult: 2.5, capriceChance: 0.05 }, { name: 'Agence Zénith', icon: '🌟', color: '#9D7BFF', tagline: 'Elle vise les plus rares.', ceilingMult: 3, capriceChance: 0.1, rarityFocus: true }, { name: 'Collectif Aurore', icon: '🌅', color: '#FF8FB1', tagline: 'Imprévisible.', ceilingMult: 2, capriceChance: 0.2 }];
+      const src = arch.length >= 3 ? arch : gen;
+      const rivals = [0, 1, 2].map(i => { const x = src[i]; return { id: 'rival_' + i, name: x.name, icon: x.icon, color: x.color, tagline: x.tagline, ceilingMult: x.ceilingMult, capriceChance: x.capriceChance, rarityFocus: !!x.rarityFocus, aggression: 0.6 + Math.random() * 0.6 }; });
+      Pl.currentCasting = { id: 'casting_' + t, openedAt: t, activeIndex: 0, rivals, mois: mois || null,
+        candidates: pick.map((d, i) => { const p = price(d.rarity); return { id: 'cand_' + t + '_' + i, charId: d.id, rarity: d.rarity, isOwnedLineage: false, basePrice: p, currentBid: p, currentLeader: null, status: 'active' }; }) };
+      try { CWGameState.updatePlayer({}); } catch (e) {}
+    } catch (e) { window.__castingErr = 'secours: ' + (e && e.message || e); console.error('[Casting secours]', e); }
+    return ok();
   }
   /** Semaines à attendre avant le prochain Grand Casting (0 = il s'ouvre à la fin de la semaine en cours). */
   const semainesAvantCasting = () => (CONFIG.semainesParCasting - (ensure().semaine % CONFIG.semainesParCasting)) % CONFIG.semainesParCasting;
@@ -1091,7 +1118,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     // + un premier casting offert dès que le Grand Casting se débloque (sinon il faudrait attendre jusqu'à 4 semaines)
     { const premier = has('casting') && !a.castingPremier && !CWGameState.getPlayer().currentCasting;
       if (has('casting') && (bilan.semaine % CONFIG.semainesParCasting === 0 || premier)) {
-        try { bilan.casting = !!CWGameState.openMonthlyCasting(Math.max(1, Math.ceil(bilan.semaine / CONFIG.semainesParCasting))); a.castingSemaine = bilan.semaine; a.castingPremier = true; } catch (e) { console.error('[Casting]', e); }
+        try { bilan.casting = !!ouvrirCasting(Math.max(1, Math.ceil(bilan.semaine / CONFIG.semainesParCasting))); if (bilan.casting) a.castingSemaine = bilan.semaine; a.castingPremier = true; } catch (e) { console.error('[Casting]', e); }
       } else if (has('casting')) a.castingPremier = true; }
     try { garanties(); } catch (e) { console.error('[Garanties]', e); }
     CWGameState.modifyResources({});
@@ -1107,7 +1134,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueChoisie, choisirTenue, verifierTenues, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;
