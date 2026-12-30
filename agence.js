@@ -512,8 +512,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (choix) return info.find(t => t.id === choix) || null;
     return null;                                           // plus de tenue automatique : sans choix du joueur, c'est la tenue de base
   }
+  /** Équipe et tenues sont figées pour la semaine une fois le briefing validé. */
+  function equipeVerrouillee() { const a = ensure(); return a.verrou === a.semaine; }
+  function verrouillerEquipe() { const a = ensure(); a.verrou = a.semaine; }
   function choisirTenue(instanceId, jour, tenueId, nbJours = 1) {
-    const a = ensure();
+    const a = ensure(); if (equipeVerrouillee()) return { error: 'verrou' };
     if (tenueId && tenueId !== 'base') { const t = tenuesInfo(instanceId).find(x => x.id === tenueId); if (!t || !t.debloquee) return { error: 'verrouillee' }; }
     for (let d = 0; d < nbJours; d++) { const j = jour + d; a.tenuesJour[j] = a.tenuesJour[j] || {}; if (tenueId) a.tenuesJour[j][instanceId] = tenueId; else delete a.tenuesJour[j][instanceId]; }
     return { ok: true };
@@ -1176,7 +1179,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   }
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
-    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueDuJour, tenueChoisie, choisirTenue, verifierTenues, detailTenue, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
+    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueDuJour, tenueChoisie, choisirTenue, verifierTenues, detailTenue, equipeVerrouillee, verrouillerEquipe, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     BUILD, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();

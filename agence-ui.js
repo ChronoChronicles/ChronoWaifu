@@ -192,6 +192,9 @@ const CWAgenceUI = (() => {
   & .tu-ln{height:2px;width:100%;background:linear-gradient(90deg,var(--tc),transparent)}& .tu-fxs{display:flex;flex-direction:column;gap:7px;width:100%}& .tu-l{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap;font-size:.95rem;color:var(--ink)}& .tu-l .k{font-size:.74rem;letter-spacing:.08em;color:var(--tc);font-weight:800;text-transform:uppercase;min-width:92px}& .tu-l b{color:var(--gold);font-size:1.15rem}& .tu-l span:not(.k){color:var(--dim);font-size:.84rem}
   & .tu-sub{font-size:.8rem;color:var(--dim);margin:-3px 0 2px 0}& .tu-note{font-size:.8rem;color:var(--warn,#F0B27A);border:1px solid rgba(240,178,122,.4);background:rgba(240,178,122,.08);border-radius:10px;padding:7px 10px}& .tu-how{font-size:.72rem;color:var(--dim)}& .tu-go{margin-top:6px}
   @media (max-width:760px){& .tu-main{flex-direction:column;gap:14px}& .tu-frame{width:min(200px,50vw)}& .tu-nm{font-size:1.6rem}& .tu-txt{align-items:center;text-align:center}}
+  & .ag-lock{font-size:.78rem;padding:7px 11px;border-radius:10px;border:1px solid rgba(227,197,143,.45);background:rgba(227,197,143,.08);color:var(--gold)}& .ag-lock.open{border-color:rgba(240,178,122,.4);background:rgba(240,178,122,.07);color:#F0B27A}
+  & .bf-st{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 10px;margin:5px 0 4px;font-size:.62rem;color:var(--dim)}& .bf-st span{display:flex;align-items:center;gap:3px;white-space:nowrap}& .bf-st span i{width:5px;height:5px;border-radius:50%;background:var(--c);flex:none}& .bf-st b{color:var(--ink);margin-left:auto;font-size:.68rem}
+  & .bf-v{display:flex;align-items:center;gap:5px;margin:2px 0;font-size:.62rem}& .bf-v .ag-bar{flex:1;height:5px}& .bf-v b{min-width:38px;text-align:right;font-size:.64rem}
   & .bf-tabs{display:flex;gap:6px;flex:none}& .bf-trs{display:block!important}& .bf-tr{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line)}& .bf-tn1{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}& .bf-tn1 .ag-tn{display:flex;flex-wrap:wrap;gap:5px}
   & .bf-top{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}& .bf-evt{flex:1 1 380px;display:flex;gap:14px;align-items:center;border:1px solid var(--gold);border-radius:14px;padding:10px 14px;background:linear-gradient(120deg,rgba(227,197,143,.16),rgba(157,123,255,.10))}& .bf-evt.calm{border-color:var(--line);background:var(--card)}
   & .bf-evt .ic{font-size:2.4rem;filter:drop-shadow(0 0 12px rgba(227,197,143,.6))}& .bf-evt h4{margin:2px 0;font-size:1.25rem}& .bf-evt .ds{font-size:.8rem;color:var(--ink)}
@@ -389,7 +392,7 @@ const CWAgenceUI = (() => {
     const info = A().tenuesInfo(_pm); if (!info.length) return '';
     const cur = A().tenueChoisie(_pm, o.jour) || (A().tenuePortee(_pm, o) || {}).id || 'base';
     const b = (id, lbl, on, lock, tip) => `<button data-tn="${id}" class="${on ? 'on' : ''} ${lock ? 'lock' : ''}" title="${esc(tip || '')}">${lock ? '🔒 ' : ''}${lbl}</button>`;
-    return `<div><div class="ag-lbl" style="margin-bottom:4px">Tenue du jour <span style="text-transform:none;font-weight:400;letter-spacing:0">(${JOURS[o.jour]}${o.long ? ' et suivants' : ''})</span></div><div class="ag-tn"><button data-tnw="1" title="Applique la tenue sélectionnée à tous les jours de la semaine" style="border-style:dashed">📅 Toute la semaine</button>${b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue')}${info.map(t => {
+    return `<div><div class="ag-lbl" style="margin-bottom:4px">Tenue du jour <span style="text-transform:none;font-weight:400;letter-spacing:0">(${JOURS[o.jour]}${o.long ? ' et suivants' : ''})</span></div>${A().equipeVerrouillee() ? '<div class="ag-hint" style="font-size:.7rem;margin:-2px 0 4px">🔒 Tenues figées pour la semaine</div>' : ''}<div class="ag-tn"><button data-tnw="1" title="Applique la tenue sélectionnée à tous les jours de la semaine" style="border-style:dashed">📅 Toute la semaine</button>${b('base', 'Base', cur === 'base', false, 'Aucun bonus de tenue')}${info.map(t => {
       const tip = t.debloquee ? `+${t.eff.gainPct} % de gain sur : ${t.eff.cibles.map(c => CWAgenceCibleLabel(c)).join(', ')}` : t.prog.map(q => `${q.ok ? '✔' : '✘'} ${q.label} (${q.cur}/${q.req})`).join('\n');
       return b(t.id, `${esc(t.def.icon || '')} ${esc(t.def.name)}`, cur === t.id, !t.debloquee, tip); }).join('')}</div></div>`;
   }
@@ -567,7 +570,7 @@ const CWAgenceUI = (() => {
       <div class="eh"><div><div class="ag-lbl">Ton agence</div><h3 class="ag-h">Équipe active</h3></div>
         <div class="es"><span class="ag-lbl">Trier</span>${[['niveau', 'Niveau'], ['rarete', 'Rareté'], ['stats', 'Stats']].map(([k, l]) => `<button class="ag-chipb ${_eqSort === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}</div>
         <button class="ag-xb" id="ag-equipe-ok" title="Fermer">✕</button></div>
-      <div class="ag-hint" style="font-size:.76rem">Clique sur une mannequin pour l'ajouter ou la retirer. Retirer une mannequin efface son planning de la semaine. Reste appuyé sur 📖 pour feuilleter son book.</div>
+      ${A().equipeVerrouillee() ? '<div class="ag-lock">🔒 Équipe verrouillée pour cette semaine : consultation seulement.</div>' : '<div class="ag-hint" style="font-size:.76rem">Clique sur une mannequin pour l\'ajouter ou la retirer. Retirer une mannequin efface son planning de la semaine. Reste appuyé sur 📖 pour feuilleter son book.</div>'}
       <div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide : rendez-vous au Grand Casting.</div>'}</div>
       ${_ententesHtml(a)}
       <div class="ef"><div class="slots">${slots}</div><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} emplacements · salaires <b style="color:var(--gold)">${fmt(A().salaires())}</b> / sem.${sl < 8 ? ' · plus d\'emplacements aux niveaux d\'agence supérieurs' : ''}</div><button class="ag-btn go" id="ag-equipe-ok2">Terminé</button></div></div></div>`;
@@ -659,15 +662,27 @@ const CWAgenceUI = (() => {
       return `<div class="ag-eq ${on ? 'on' : ''}" data-be="${id}" style="animation-delay:${Math.min(n, 20) * 18}ms" title="${on ? 'Clique pour retirer de l\'équipe' : 'Clique pour l\'ajouter à l\'équipe'}">
         <div class="sqw">${sq(id)}<span class="rr" style="color:${RAR_COL[d.rarity] || '#fff'}">${'★'.repeat(RARI[d.rarity] || 1)}</span>${on ? '<span class="tk">✓ En poste</span>' : ''}${top.has(id) && (l.tagsCommuns.length || (l.fit || 0) >= 0.9) ? '<span class="bf-star" title="Parmi les mieux placées cette semaine">⭐</span>' : ''}</div>
         <div class="nm">${esc(inst.nickname || d.name)}</div><div class="sb">Niv. ${l.niveau}${k ? ' · ' + esc(k.name) : ''}</div>
+        ${_vitHtml(id)}
         ${lockT ? '' : `<div class="bf-m">${l.tagsCommuns.length ? l.tagsCommuns.map(t => `<span class="hon">${esc(tagName(t))}</span>`).join('') : '<span class="no">Aucun tag à l\'honneur</span>'}</div>`}
         ${l.fit != null ? `<div class="bf-fit" title="${l.metier ? 'Brille sur : ' + esc(l.metier) : ''}"><i style="width:${Math.round(l.fit * 100)}%"></i></div><div class="sb">${l.fitLabel}${l.metier ? ' · ' + esc(l.metier) : ''}</div>` : ''}</div>`; }).join('');
     return `<div class="ag-modal" id="ag-brief-modal"><div class="ag-box eq">
       <div class="eh"><div><div class="ag-lbl">Semaine ${B.semaine}</div><h3 class="ag-h">Briefing de l'agence</h3></div><button class="ag-xb" id="ag-brief-ok" title="Fermer">✕</button></div>
+      ${A().equipeVerrouillee() ? '<div class="ag-lock">🔒 Équipe et tenues verrouillées pour cette semaine. Tu pourras les changer au prochain briefing.</div>' : '<div class="ag-lock open">⚠ Une fois le briefing validé, l\'équipe et les tenues ne changent plus jusqu\'à la semaine suivante.</div>'}
       <div class="bf-top">${evt}${tg}</div>
       <div class="ag-hint" style="font-size:.76rem">${lockT && lockE ? 'Compose ton équipe pour la semaine.' : 'Les mannequins sont classées selon cette semaine : tags à l\'honneur d\'abord, puis affinité avec le temps fort.'} Clique pour composer ton équipe (${sl} emplacement${sl > 1 ? 's' : ''}).</div>
       <div class="bf-tabs"><button class="ag-chipb ${_briefTab === 'equipe' ? 'on' : ''}" data-btab="equipe">👥 Équipe</button><button class="ag-chipb ${_briefTab === 'tenues' ? 'on' : ''}" data-btab="tenues">👗 Tenues de la semaine</button></div>
       ${_briefTab === 'tenues' ? _tenuesSemaineHtml(a) : `<div class="egrid">${cards || '<div class="ag-hint">Ta collection est vide.</div>'}</div>`}
-      <div class="ef"><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} en poste</div><div style="display:flex;gap:8px"><button class="ag-btn go" id="ag-brief-go">Commencer la semaine</button></div></div></div></div>`;
+      <div class="ef"><div class="ag-hint"><b style="color:var(--gold)">${a.actifs.length}</b> / ${sl} en poste</div><div style="display:flex;gap:8px"><button class="ag-btn go" id="ag-brief-go">${A().equipeVerrouillee() ? 'Fermer' : 'Valider et commencer la semaine'}</button></div></div></div></div>`;
+  }
+  /** Stats + Énergie + Humeur d'une mannequin (briefing de début de semaine). */
+  function _vitHtml(id) {
+    const a = A().ensure(); const mq = a.mannequins[id]; const emax = A().energieMax(id); const en = mq ? Math.round(mq.energie) : emax; const hu = mq ? Math.round(mq.humeur) : 70;
+    const st = A().stats(id); const cap = A().statsCap(id); const indispo = mq && mq.indispoJusqua > a.semaine;
+    const pe = clampPct(100 * en / (emax || 1)); const ec = pe < 30 ? '#EE8A97' : pe < 60 ? '#F0B27A' : '#8FD0B0'; const hc = hu < 40 ? '#EE8A97' : hu < 65 ? '#F0B27A' : '#C69CF0';
+    const ei = pe < 30 ? '😫' : pe < 60 ? '😐' : '💪'; const hi = hu < 40 ? '😟' : hu < 65 ? '🙂' : '😊';
+    return `<div class="bf-st">${A().STAT_IDS.map(s => `<span title="${SN(s)} : ${st[s]} / ${cap[s]}" style="--c:${CWCaracteres.STAT_COLOR[s] || '#E3C58F'}"><i></i>${SN(s).slice(0, 3)}<b>${st[s]}</b></span>`).join('')}</div>
+      <div class="bf-v" title="Énergie : se vide en travaillant, remonte avec le repos. Sous 30, les gains baissent et les scandales augmentent."><span>${ei}</span><div class="ag-bar"><i style="width:${pe}%;background:${ec}"></i></div><b style="color:${pe < 30 ? ec : 'var(--ink)'}">${en}/${emax}</b></div>
+      <div class="bf-v" title="Humeur : influence le score des prestations. Sous 40, une agence rivale peut la débaucher."><span>${hi}</span><div class="ag-bar"><i style="width:${clampPct(hu)}%;background:${hc}"></i></div><b style="color:${hu < 40 ? hc : 'var(--ink)'}">${hu}</b></div>${indispo ? `<div class="sb" style="color:#EE8A97">🚫 Indisponible jusqu'à la semaine ${mq.indispoJusqua}</div>` : ''}`;
   }
   const RAR_COL = { common: '#B9ADCB', uncommon: '#9CC9AE', rare: '#7FD0E0', epic: '#C69CF0', legendary: '#E3C58F', mythic: '#EE8A97' };
 
@@ -793,9 +808,9 @@ const CWAgenceUI = (() => {
       _offre = id; const o = a.offres.find(x => x.id === id); _pm = a.planning[id] || _bestFor(o, a) || _pm || a.actifs[0]; render(); }));
     el.querySelector('.ag-mid')?.addEventListener('click', e => { if (_recap || e.target.closest('[data-o],[data-pm],[data-j]')) return; if (_offre) { _offre = null; render(); } });
     q('[data-tnw]', n => n.addEventListener('click', () => { const o = a0().offres.find(x => x.id === _offre); if (!o) return; const cur = A().tenueChoisie(_pm, o.jour) || (A().tenuePortee(_pm, o) || {}).id || 'base';
-      A().choisirTenueSemaine(_pm, cur); _toast('Tenue appliquée à toute la semaine.'); render(); }));
+      const r = A().choisirTenueSemaine(_pm, cur); _toast(r.error === 'verrou' ? '🔒 Tenues verrouillées pour la semaine.' : 'Tenue appliquée à toute la semaine.'); render(); }));
     q('[data-tn]', n => n.addEventListener('click', () => { const o = a0().offres.find(x => x.id === _offre); if (!o) return;
-      const r = A().choisirTenue(_pm, o.jour, n.dataset.tn, o.long ? o.jours : 1); if (r.error) _toast('Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
+      const r = A().choisirTenue(_pm, o.jour, n.dataset.tn, o.long ? o.jours : 1); if (r.error) _toast(r.error === 'verrou' ? '🔒 Tenues verrouillées pour la semaine.' : 'Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
     q('[data-book]', n => { let t = null, done = false; const go = () => { done = true; if (window.CWBook) CWBook.open(n.dataset.book); };
       n.addEventListener('pointerdown', () => { done = false; t = setTimeout(go, 450); });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => n.addEventListener(ev, () => clearTimeout(t)));
@@ -810,9 +825,9 @@ const CWAgenceUI = (() => {
     el.querySelector('#ag-equipe')?.addEventListener('click', () => { _equipe = true; render(); });
     el.querySelector('#ag-brief')?.addEventListener('click', () => { _brief = true; render(); });
     q('[data-btab]', n => n.addEventListener('click', () => { _briefTab = n.dataset.btab; render(); }));
-    q('[data-tw]', n => n.addEventListener('click', () => { const r = A().choisirTenueSemaine(n.dataset.tid, n.dataset.tw); if (r.error) _toast('Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
+    q('[data-tw]', n => n.addEventListener('click', () => { const r = A().choisirTenueSemaine(n.dataset.tid, n.dataset.tw); if (r.error) _toast(r.error === 'verrou' ? '🔒 Tenues verrouillées pour la semaine.' : 'Tenue pas encore débloquée : survole-la pour voir les conditions.'); render(); }));
     el.querySelector('#ag-evt-ok')?.addEventListener('click', () => { _evt = false; if (_briefApres) _brief = true; render(); });
-    ['#ag-brief-ok', '#ag-brief-go'].forEach(sel => el.querySelector(sel)?.addEventListener('click', () => { _brief = false; render(); }));
+    ['#ag-brief-ok', '#ag-brief-go'].forEach(sel => el.querySelector(sel)?.addEventListener('click', () => { _brief = false; if (_briefOk(a0())) A().verrouillerEquipe(); render(); }));
     q('[data-be]', n => n.addEventListener('click', () => _toggleEquipe(n.dataset.be)));
     el.querySelector('#ag-cal')?.addEventListener('click', () => { _cal = true; render(); });
     el.querySelector('#ag-cal-ok')?.addEventListener('click', () => { _cal = false; render(); });
@@ -848,7 +863,7 @@ const CWAgenceUI = (() => {
     el.querySelector('#ag-last')?.addEventListener('click', () => { A().resoudreAuto(); _bilan = a0().derniersResultats; render(); });
   }
   function _toggleEquipe(id) {
-    const a = A().ensure(); const i = a.actifs.indexOf(id);
+    const a = A().ensure(); if (A().equipeVerrouillee()) { _toast('🔒 Équipe verrouillée : on la compose avant le début de la semaine.'); return; } const i = a.actifs.indexOf(id);
     if (i >= 0) { a.actifs.splice(i, 1); Object.keys(a.planning).forEach(o => { if (a.planning[o] === id) delete a.planning[o]; }); }
     else { if (a.actifs.length >= A().emplacements()) { _toast('Plus d\'emplacement : monte de niveau d\'agence.'); return; }
       a.actifs.push(id); if (!a.mannequins[id]) a.mannequins[id] = { energie: A().energieMax(id), humeur: 70, lassitude: 0, indispoJusqua: 0, semainesTravaillees: 0, reussites: {} }; }
