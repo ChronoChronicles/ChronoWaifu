@@ -146,9 +146,9 @@ const CWBook = (() => {
       <h2 class="bk-h" style="font-size:2.3rem;margin:6px 0 0;line-height:1">${esc(d.inst.nickname || d.def.name)}</h2>
       ${d.inst.nickname && d.inst.nickname !== d.def.name ? `<div class="bk-dim">${esc(d.def.name)}</div>` : ''}</div>` };
   }
-  /** Profil (admin) : pays de naissance, origine, âge, taille, poids, bonnet. Rien n'est affiché si la fiche n'en renseigne aucun. */
+  /** Profil (admin) : pays de naissance, âge, taille, poids, bonnet. Rien n'est affiché si la fiche n'en renseigne aucun. */
   function profilHtml(def) {
-    const p = (def && def.profil) || {}; const it = [['Naissance', p.paysNaissance], ['Origine', p.origine], ['Âge', p.age ? p.age + ' ans' : ''], ['Taille', p.taille ? p.taille + ' cm' : ''], ['Poids', p.poids ? p.poids + ' kg' : ''], ['Bonnet', p.bonnet]].filter(x => x[1]);
+    const p = (def && def.profil) || {}; const it = [['Naissance', p.paysNaissance], ['Âge', p.age ? p.age + ' ans' : ''], ['Taille', p.taille ? p.taille + ' cm' : ''], ['Poids', p.poids ? p.poids + ' kg' : ''], ['Bonnet', p.bonnet]].filter(x => x[1]);
     return it.length ? `<div class="bk-sec"><div class="bk-lbl">Profil</div><div class="bk-prof">${it.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>` : '';
   }
   function pIntro(d) {
