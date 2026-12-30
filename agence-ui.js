@@ -902,6 +902,6 @@ const CWAgenceUI = (() => {
       } catch (e) { console.error('[Bandeau casting]', e); res(); }
     });
   }
-  return { BUILD: 'bandeau-c', annoncerCasting, render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
+  return { BUILD: 'briefing-d', annoncerCasting, render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
 })();
 if (typeof window !== 'undefined') window.CWAgenceUI = CWAgenceUI;

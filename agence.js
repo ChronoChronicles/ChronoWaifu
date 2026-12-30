@@ -103,7 +103,7 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = '2026-12-30-casting-c';
+  const BUILD = 'verrou-d';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
    *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
