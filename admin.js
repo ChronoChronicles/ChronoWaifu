@@ -988,6 +988,39 @@ const CWAdminPanel = (() => {
           </div>
         </div>
 
+        <!-- Profil (réalisme + réglage des tags) -->
+        <div class="admin-form-block">
+          <div class="admin-form-block-title">🪪 Profil <span style="text-transform:none;letter-spacing:0;color:#665;font-weight:400">— affiché dans le book de la mannequin (page Présentation) ; aide à régler les tags</span></div>
+          <div class="admin-grid" style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;">
+            <div class="admin-field">
+              <label>Pays de naissance</label>
+              <input type="text" id="char-pays" list="char-pays-list" placeholder="Ex: Brésil" />
+              <datalist id="char-pays-list"><option value="France"><option value="Belgique"><option value="Suisse"><option value="Canada"><option value="États-Unis"><option value="Brésil"><option value="Colombie"><option value="Mexique"><option value="Argentine"><option value="Espagne"><option value="Italie"><option value="Portugal"><option value="Royaume-Uni"><option value="Allemagne"><option value="Suède"><option value="Russie"><option value="Ukraine"><option value="Pologne"><option value="Maroc"><option value="Algérie"><option value="Tunisie"><option value="Sénégal"><option value="Côte d'Ivoire"><option value="Nigéria"><option value="Éthiopie"><option value="Afrique du Sud"><option value="Égypte"><option value="Liban"><option value="Turquie"><option value="Iran"><option value="Inde"><option value="Chine"><option value="Japon"><option value="Corée du Sud"><option value="Thaïlande"><option value="Philippines"><option value="Vietnam"><option value="Indonésie"><option value="Australie"><option value="Nouvelle-Zélande"><option value="Jamaïque"><option value="Haïti"></datalist>
+            </div>
+            <div class="admin-field">
+              <label>Origine</label>
+              <input type="text" id="char-origine" list="char-origine-list" placeholder="Ex: Amérique latine" />
+              <datalist id="char-origine-list"><option value="Europe"><option value="Asie"><option value="Afrique"><option value="Moyen-Orient"><option value="Océanie"><option value="Amérique du Nord"><option value="Amérique latine"><option value="Caraïbes"><option value="Métisse"></datalist>
+            </div>
+            <div class="admin-field">
+              <label>Âge <span style="color:#665;font-weight:400">(18 min.)</span></label>
+              <input type="number" id="char-age" min="18" max="99" placeholder="24" />
+            </div>
+            <div class="admin-field">
+              <label>Taille (cm)</label>
+              <input type="number" id="char-taille" min="140" max="210" placeholder="172" />
+            </div>
+            <div class="admin-field">
+              <label>Poids (kg)</label>
+              <input type="number" id="char-poids" min="35" max="120" placeholder="58" />
+            </div>
+            <div class="admin-field">
+              <label>Bonnet</label>
+              <select id="char-bonnet"><option value="">—</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="DD">DD</option><option value="E">E</option><option value="F">F</option><option value="G">G</option><option value="H">H</option></select>
+            </div>
+          </div>
+        </div>
+
         <!-- Stats de gestion + Tags -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
           <div class="admin-form-block">
@@ -1612,9 +1645,13 @@ const CWAdminPanel = (() => {
     if (!name) { _notify('❌ Le nom est obligatoire.', 'error'); return; }
     if (!caractere) { _notify('❌ Le caractère est obligatoire.', 'error'); return; }
 
+    const _n = (k, lo, hi) => { const v = parseInt(document.getElementById(k)?.value || '', 10); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null; };
+    const profil = { paysNaissance: document.getElementById('char-pays')?.value.trim() || null, origine: document.getElementById('char-origine')?.value.trim() || null,
+      age: _n('char-age', 18, 99), taille: _n('char-taille', 140, 210), poids: _n('char-poids', 35, 120), bonnet: document.getElementById('char-bonnet')?.value || null };
     const charData = {
       id,
       name,
+      profil: Object.values(profil).some(v => v != null) ? profil : null,
       portrait,
       rarity,
       evolutionLine: evoLine,
@@ -1819,6 +1856,7 @@ const CWAdminPanel = (() => {
     _setVal('char-type2', c.type2 || '');
     _setVal('char-caractere', (window.CWCaracteres && CWCaracteres.of(c)?.id) || '');
     _setVal('char-caractere2', c.caractere2 || '');
+    { const p = c.profil || {}; _setVal('char-pays', p.paysNaissance || ''); _setVal('char-origine', p.origine || ''); _setVal('char-age', p.age ?? ''); _setVal('char-taille', p.taille ?? ''); _setVal('char-poids', p.poids ?? ''); _setVal('char-bonnet', p.bonnet || ''); }
     _editTags = [...(c.tags || [])];
     _editTenues = _cl(c.tenues || {}); _editExclusives = _cl(c.tenuesExclusives || []); _openTn = new Set();
     _refreshCharPreview();
@@ -1876,6 +1914,7 @@ const CWAdminPanel = (() => {
     _setVal('char-type2', '');
     _setVal('char-caractere', '');
     _setVal('char-caractere2', '');
+    ['char-pays','char-origine','char-age','char-taille','char-poids','char-bonnet'].forEach(k => _setVal(k, ''));
     _editTags = []; _editTenues = {}; _editExclusives = []; _openTn = new Set();
     _refreshCharPreview();
     _setVal('char-evo-stage', '0');

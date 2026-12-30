@@ -44,6 +44,7 @@ const CWBook = (() => {
   /* contenu */
   #cw-book .bk-title{font-size:1.5rem;line-height:1.1;margin:0}
   #cw-book .bk-lbl{font-size:.66rem;font-weight:700;color:var(--gold);letter-spacing:.1em;text-transform:uppercase}
+  #cw-book .bk-prof{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 10px}#cw-book .bk-prof div{display:flex;flex-direction:column;line-height:1.2;min-width:0}#cw-book .bk-prof span{font-size:.6rem;color:var(--dim);letter-spacing:.06em;text-transform:uppercase}#cw-book .bk-prof b{font-size:.84rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #cw-book .bk-sec{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:5px}
   #cw-book .bk-dim{color:var(--dim);font-size:.8rem;line-height:1.4}
   #cw-book .bk-cover{position:absolute;inset:0}
@@ -145,6 +146,11 @@ const CWBook = (() => {
       <h2 class="bk-h" style="font-size:2.3rem;margin:6px 0 0;line-height:1">${esc(d.inst.nickname || d.def.name)}</h2>
       ${d.inst.nickname && d.inst.nickname !== d.def.name ? `<div class="bk-dim">${esc(d.def.name)}</div>` : ''}</div>` };
   }
+  /** Profil (admin) : pays de naissance, origine, âge, taille, poids, bonnet. Rien n'est affiché si la fiche n'en renseigne aucun. */
+  function profilHtml(def) {
+    const p = (def && def.profil) || {}; const it = [['Naissance', p.paysNaissance], ['Origine', p.origine], ['Âge', p.age ? p.age + ' ans' : ''], ['Taille', p.taille ? p.taille + ' cm' : ''], ['Poids', p.poids ? p.poids + ' kg' : ''], ['Bonnet', p.bonnet]].filter(x => x[1]);
+    return it.length ? `<div class="bk-sec"><div class="bk-lbl">Profil</div><div class="bk-prof">${it.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>` : '';
+  }
   function pIntro(d) {
     const cap = (CC().RARETES[d.def.rarity] || CC().RARETES.common).cap; const lvl = d.inst.level || 1; const k = d.k;
     const need = A().xpNiveau(lvl + 1); const xpCur = A().xpActuel(d.inst.instanceId);
@@ -156,12 +162,13 @@ const CWBook = (() => {
       ${k ? `<div class="bk-kar">${CC().emblem(k.id, 52)}<div style="min-width:0"><div class="bk-h" style="font-size:1.15rem">${esc(k.name)}</div>
         <div class="bk-dim" style="font-size:.76rem">Aime <b style="color:${SC(k.aimee)}">${SL(k.aimee)}</b> (+20 %) · déteste <b style="color:${SC(k.detestee)}">${SL(k.detestee)}</b> (−10 %)</div>
         <div style="font-size:.78rem;margin-top:3px"><b style="color:var(--gold)">${esc(k.passif.nom)}</b> — <span class="bk-dim">${esc(k.passif.desc)}</span></div></div></div>` : '<div class="bk-dim">Aucun caractère défini.</div>'}
+      ${profilHtml(d.def)}
       <div class="bk-sec"><div class="bk-row"><span class="bk-lbl">Niveau</span><span><b>${lvl}</b> / ${cap}</span></div>
         <div class="bk-bar"><i style="width:${lvl >= cap ? 100 : Math.min(100, Math.round(100 * xpCur / Math.max(1, need)))}%"></i></div>
         <div class="bk-dim" style="font-size:.7rem">${lvl >= cap ? 'Niveau maximal de sa rareté.' : `${fmt(xpCur)} / ${fmt(need)} XP`}</div></div>
       ${tier ? `<div class="bk-sec"><div class="bk-row"><span class="bk-lbl">Affinité</span><span>Niveau <b>${tier.level}</b></span></div>
         <div class="bk-bar"><i style="width:${tier.nextThreshold ? Math.min(100, Math.round(100 * (tier.points - (tier.prevThreshold || 0)) / Math.max(1, tier.nextThreshold - (tier.prevThreshold || 0)))) : 100}%;background:#E58BB3"></i></div></div>` : ''}
-      <div class="bk-sec" style="flex:1;min-height:0"><div class="bk-lbl">Tags</div>${tags || '<div class="bk-dim">Aucun tag.</div>'}
+      <div class="bk-sec" style="flex:1;min-height:0;overflow:auto;scrollbar-width:thin"><div class="bk-lbl">Tags</div>${tags || '<div class="bk-dim">Aucun tag.</div>'}
         <div class="bk-dim" style="font-size:.68rem">✦ À l'honneur cette semaine : +5 % de gain.</div></div>`, pn: 1 };
   }
   function pRadar(d) {
