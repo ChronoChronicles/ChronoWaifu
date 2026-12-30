@@ -525,7 +525,10 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const a = ensure(); const lst = CC().tenuesDe(def, tenuesGlobales()).filter(v => v.dispo);
     const ok = {}; Object.assign(ok, (a.catTen || {})[charId] || {});
     (CWGameState.getPlayer().collection || []).filter(i => i.charId === charId).forEach(i => Object.assign(ok, (a.mannequins[i.instanceId] || {}).tenues || {}));
-    const liste = lst.map(v => ({ id: v.def.id, name: v.def.name, icon: v.def.icon, ok: !!ok[v.def.id] }));
+    // valeurs réelles du jeu (profil de tenue) quand la mannequin est dans l'agence
+    const inst = (CWGameState.getPlayer().collection || []).find(i => i.charId === charId); const real = {}; if (inst) tenuesInfo(inst.instanceId).forEach(t => { real[t.id] = t.eff; });
+    const liste = lst.map(v => { const e = real[v.def.id] || v; return { id: v.def.id, name: v.def.name, icon: v.def.icon, color: v.def.color || '#E3C58F', image: v.image || '', exclusive: !!v.def.exclusive, ok: !!ok[v.def.id],
+      gainPct: e.gainPct, statBonus: e.statBonus || null, cibles: (e.cibles || v.cibles || []).slice() }; });
     return { total: liste.length, got: liste.filter(t => t.ok).length, liste };
   }
   /** Fiches du catalogue (formes de base) + complétion globale : (mannequins possédées + tenues débloquées) / (mannequins + tenues). */
