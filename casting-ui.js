@@ -211,6 +211,6 @@ const CWCastingUI = (() => {
     el.querySelector('#ct-book')?.addEventListener('click', () => { const inst = (P().collection || []).filter(i => i.charId === c.charId).pop(); if (inst && window.CWBook) CWBook.open(inst.instanceId); });
     el.querySelectorAll('[data-book]').forEach(n => n.addEventListener('click', () => { const inst = (P().collection || []).filter(i => i.charId === n.dataset.book).pop(); if (inst && window.CWBook) CWBook.open(inst.instanceId); }));
   }
-  return { render };
+  return { BUILD: 'equipe-c', render };
 })();
 if (typeof window !== 'undefined') window.CWCastingUI = CWCastingUI;

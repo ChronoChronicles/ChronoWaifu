@@ -45,7 +45,7 @@ const CWAgenceUI = (() => {
   & .ag-main{flex:1;display:flex;gap:12px;padding:10px 16px;min-height:0}
   /* panneaux latéraux pleine hauteur */
   & .ag-fm,& .ag-fj{flex:none;min-height:0;overflow:hidden;border-radius:16px;display:flex;flex-direction:column}
-  & .ag-fm{width:236px;border:2px solid var(--gold);background:var(--card);animation:agSlideL .4s both}
+  & .ag-fm{width:296px;border:2px solid var(--gold);background:var(--card);animation:agSlideL .4s both}
   & .ag-fj{overflow-y:auto!important;scrollbar-width:thin}& .ag-fj .ag-send{position:sticky;bottom:0}
   & .ag-fj{width:256px;border:2px solid var(--gold);background:rgba(21,14,36,.95);padding:12px 14px;gap:7px;animation:agSlide .35s both}
   & .ag-fj.empty{border:1px dashed rgba(227,197,143,.45);background:rgba(21,14,36,.7)}
@@ -57,10 +57,10 @@ const CWAgenceUI = (() => {
   & .ag-fm .bd{flex:none;background:#150E24;padding:7px 11px 9px;display:flex;flex-direction:column;gap:6px}
   & .ag-kr{display:flex;align-items:center;gap:8px;font-size:.72rem;color:var(--dim)}
   & .ag-kr .k{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--gold);color:var(--gold);border-radius:99px;padding:1px 9px 1px 4px;font-weight:600}
-  & .ag-en{display:flex;align-items:center;gap:7px;font-size:.7rem;color:var(--dim)}& .ag-en .ag-bar{flex:1}& .ag-en b{color:var(--ink);font-size:.72rem}
+  & .ag-en{display:flex;align-items:center;gap:7px;font-size:.7rem;color:var(--dim)}& .ag-en .ag-bar{flex:1}& .ag-en b{color:var(--ink);font-size:.72rem;white-space:nowrap}& .ag-en>span:first-child{min-width:46px}
   & .ag-st{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;border-top:1px solid var(--line);padding-top:6px}
   & .ag-st>div{font-size:.7rem;color:var(--dim);display:flex;flex-direction:column;gap:2px}
-  & .ag-st>div>span{display:flex;justify-content:space-between}& .ag-st b{color:var(--ink);font-size:.72rem}
+  & .ag-st>div>span{display:flex;justify-content:space-between;white-space:nowrap;gap:4px}& .ag-st b{color:var(--ink);font-size:.72rem}
   & .ag-st .hl b{color:var(--gold)}& .ag-st .hl{color:var(--ink)}
   & .ag-st i{display:block;height:4px;border-radius:9px;background:var(--line);overflow:hidden}& .ag-st i u{display:block;height:100%;border-radius:9px;animation:agFill .8s cubic-bezier(.2,.8,.2,1) both}
   & .ag-chips{display:flex;flex-wrap:wrap;gap:4px}
@@ -348,7 +348,8 @@ const CWAgenceUI = (() => {
     return `<div class="pt" data-book="${id}" title="Clique ou reste appuyé : le book de ${esc(name(id))}" style="cursor:pointer">${(im || portrait(id)) ? `<img key="${id}" src="${esc(im || portrait(id))}">` : '<div class="ph">👤</div>'}<div class="nm"><b class="ag-h">${esc(name(id))}</b><small>${stars({ common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6 }[def.rarity])} ${esc(RAR[def.rarity] || '')}</small></div></div>
       <div class="bd">
         <div class="ag-kr">${k ? `<span class="k" title="${esc(String(k.passif && k.passif.desc || ''))}">${CWCaracteres.emblem(k.id, 18)} ${esc(k.name)}</span>` : ''}<span>Niv. ${inst.level || 1} / ${R.cap}</span></div>
-        <div class="ag-en"><span>Énergie</span><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%;background:${mq.energie / max < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><b>${Math.round(mq.energie)}/${max}</b></div>
+        <div class="ag-en" title="Chaque activité consomme de l\'énergie. Le soir : +${A().CONFIG.reposJour} et +${A().CONFIG.reposParHeureLibre} par heure libre ; +15 en fin de semaine. Sous ${A().CONFIG.seuilFatigue} : gains −25 % et plus de risques de scandale. À 0 : elle refuse de travailler."><span>Fatigue</span><div class="ag-bar"><i style="width:${clampPct(100 * mq.energie / max)}%;background:${mq.energie / max < .3 ? 'var(--bad)' : 'var(--ok)'}"></i></div><b>${mq.energie / max < .3 ? '😫' : mq.energie / max < .6 ? '😐' : '💪'} ${Math.round(mq.energie)}/${max}</b></div>
+        <div class="ag-en" title="Monte avec les activités réussies (+1 à +6), chute sur un échec (−5) ou un mauvais choix de scandale. Elle influence sa performance : de ×0,8 (humeur 0) à ×1,1 (humeur 100). Sous 40, une rivale peut la débaucher. À 80 ou plus, elle compte pour certains objectifs de tenue."><span>Humeur</span><div class="ag-bar"><i style="width:${clampPct(mq.humeur == null ? 70 : mq.humeur)}%;background:${(mq.humeur == null ? 70 : mq.humeur) < 40 ? 'var(--bad)' : (mq.humeur == null ? 70 : mq.humeur) < 70 ? 'var(--gold)' : 'var(--ok)'}"></i></div><b>${(mq.humeur == null ? 70 : mq.humeur) < 40 ? '😟' : (mq.humeur == null ? 70 : mq.humeur) < 70 ? '🙂' : '😊'} ${Math.round(mq.humeur == null ? 70 : mq.humeur)}/100</b></div>
         <div class="ag-en" title="Maximum ${A().CONFIG.maxHeuresJour} h par jour et ${A().CONFIG.maxHeuresSemaine} h par semaine"><span>Heures</span><b>Jour ${jH}/${A().CONFIG.maxHeuresJour} h</b><b style="margin-left:auto">Sem. ${sH}/${A().CONFIG.maxHeuresSemaine} h</b></div>
         <div class="ag-en" title="Prélevé chaque fin de semaine tant qu'elle est dans l'équipe active (selon sa rareté et son niveau)"><span>Salaire</span><b style="margin-left:auto;color:var(--gold)">${fmt(A().salaire(id))} / sem.</b></div>
         <div class="ag-st">${stRows}</div>
@@ -750,6 +751,6 @@ const CWAgenceUI = (() => {
       } catch (e) { console.error('[Bandeau casting]', e); res(); }
     });
   }
-  return { annoncerCasting, render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
+  return { BUILD: 'bandeau-c', annoncerCasting, render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
 })();
 if (typeof window !== 'undefined') window.CWAgenceUI = CWAgenceUI;

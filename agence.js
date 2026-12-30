@@ -62,7 +62,7 @@ const CWAgence = (() => {
     energieBase: 60, energiePartEndurance: 0.2,
     repos: 20, reposJourneeBonus: 15, seuilFatigue: 30,
     maxHeuresJour: 6, maxHeuresSemaine: 30, semainesParCasting: 4,                // plafonds de travail par mannequin (formations exclues)
-    reposJour: 12, reposParHeureLibre: 3,                  // énergie récupérée chaque soir
+    reposJour: 8, reposParHeureLibre: 2,                  // énergie récupérée chaque soir
     difficulte: { base: 50, parPrestige: 40 },
     seuilsRenommee: [0, 280, 630, 1340, 2520, 3960, 5590, 8320, 11260, 14530, 18630, 22580, 26480, 30800, 35320],   // 15 niveaux, calés par simulation sur le calendrier de déblocage (L2 sem.12 … L15 sem.175)
     emplacementsBase: 2, emplacementsMax: 12,
