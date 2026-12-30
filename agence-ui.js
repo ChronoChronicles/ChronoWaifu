@@ -281,6 +281,7 @@ const CWAgenceUI = (() => {
   }
   function render() {
     _css(); const el = root(); if (!el) return;
+    try { A().garanties(); } catch (e) { console.error('[Garanties]', e); }
     const a = A().ensure(); const p = player();
     if (!_pm || !a.actifs.includes(_pm)) _pm = a.actifs[0] || null;
     if (_offre && !a.offres.some(o => o.id === _offre)) _offre = null;
@@ -310,7 +311,7 @@ const CWAgenceUI = (() => {
         <div class="ag-sum" style="line-height:1.15;white-space:nowrap">${planifies} activité${planifies > 1 ? 's' : ''}<br>gain <b>≈ ${fmt(T.gains)}</b></div>
         <div class="ag-acts">
           ${a.derniersResultats ? '<button class="ag-btn" id="ag-last">Dernier bilan</button>' : ''}
-          ${CWGameState.get().player.currentCasting ? '<button class="ag-btn gold" id="ag-casting">🎬 Grand Casting ✨</button>' : ''}
+          ${CWGameState.get().player.currentCasting ? '<button class="ag-btn gold" id="ag-casting">🎬 Grand Casting ✨</button>' : ((typeof CWProg === 'undefined' || CWProg.has('casting')) ? `<button class="ag-btn" disabled style="opacity:.6;cursor:default" title="Le Grand Casting revient toutes les 4 semaines">🎬 ${A().semainesAvantCasting() === 0 ? 'Casting à la fin de la semaine' : 'Casting dans ' + (A().semainesAvantCasting() + 1) + ' sem.'}</button>` : '')}
           ${(typeof CWProg === 'undefined' || CWProg.has('rivales')) ? '<button class="ag-btn" id="ag-rivales">🏆 Rivales</button>' : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('clients')) ? '<button class="ag-btn" id="ag-clients">📇 Clients</button>' : ''}
           ${(typeof CWProg === 'undefined' || CWProg.has('locaux')) ? '<button class="ag-btn" id="ag-locaux">🏗️ Locaux</button>' : ''}

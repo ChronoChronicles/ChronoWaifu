@@ -148,7 +148,7 @@
       const root = document.createElement('div'); root.id = 'cwtitle';
       const last = ACTIVE && all[ACTIVE] ? ACTIVE : null;
       root.innerHTML = `<div class="bg" style="background-image:url(${HUB}),linear-gradient(160deg,#241636,#150E24)"></div><div class="vg"></div><div class="dust"></div>
-        <div class="tmain"><div class="tlogo"><small>✦ LE NEXUS GLAMOUR ✦</small><h1>ChronoWaifu<br>Chronicles</h1><p>Le Nexus s'efface. Une agence peut encore le sauver.</p></div>
+        <div class="tmain"><div class="tlogo"><small>✦ LE NEXUS GLAMOUR ✦</small><h1>ChronoWaifu<br>Chronicles</h1><p>Le Nexus s'efface. Une agence peut encore le sauver.</p><div style="margin-top:10px;font-size:.62rem;letter-spacing:.2em;color:#7d6f99">VERSION ${window.CWAgence && CWAgence.BUILD ? CWAgence.BUILD : 'ancienne (agence.js non mis à jour)'}</div></div>
         ${last ? `<button class="go" id="cwt-cont">Continuer · Partie ${last}</button>` : ''}
         <div class="slots" id="cwt-slots"></div></div>
         ${ADMIN ? '<button class="adm" id="cwt-adm">⚙️ Administration</button>' : ''}<div class="ver">v1.0</div>`;
