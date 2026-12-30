@@ -32,10 +32,22 @@
         { h: 'Plafonds', t: 'Une mannequin travaille au maximum 6 h par jour et 30 h par semaine. Chaque fin de semaine, l\'agence paie son loyer et le salaire de chaque mannequin de l\'équipe active (selon sa rareté et son niveau).' }] },
 
     { id: 'casting', level: 2, icon: '🎬', title: 'Le Grand Casting', pitch: 'Tous les 4 semaines, de nouvelles mannequins se présentent. Remporte les enchères face aux agences rivales.', reward: { or: 400, rep: 0 }, grant: { or: 400 },
+      auto: true,
       steps: [
-        { before: 'casting', sel: '#ag-casting', text: 'Le Grand Casting est ouvert ! Clique ici pour y entrer. (Il se représente tous les 4 semaines.)', wait: 'click' },
-        { sel: '.ct-bid', text: 'Chaque candidate a un prix de départ. Si tu la veux, surenchéris : les agences rivales feront de même.', wait: 'next' },
-        { sel: '#ct-bid', text: 'Fais une enchère sur la candidate qui te plaît (tu peux aussi passer).', wait: 'click' }],
+        { before: 'banner' },
+        { sel: '#ag-casting', text: 'Le Grand Casting vient d\'ouvrir ! Clique sur le bouton doré pour entrer dans la salle des enchères.', wait: 'click' },
+        { sel: '.ct-fm', text: () => 'Voici la première candidate : sa rareté, son caractère et le potentiel de ses stats au niveau maximum.' + (castingRarete() === 'uncommon' ? ' C\'est une Peu Commune : une excellente première recrue.' : ''), wait: 'next' },
+        { sel: '.ct-side', text: 'Quatre candidates se présentent ce mois-ci. Elles se dévoilent une par une, dans l\'ordre.', wait: 'next' },
+        { sel: '.ct-riv', text: 'Les agences rivales convoitent les mêmes mannequins. Chacune a son caractère : certaines montent très haut, d\'autres abandonnent vite.', wait: 'next' },
+        { sel: '.ct-bid', text: 'Le prix se paie en Réputation 🎬 (en haut à droite). Chaque surenchère l\'augmente de 10 % ; la somme n\'est dépensée que si tu remportes la candidate.', wait: 'next' },
+        { sel: '#ct-bid', text: 'À toi ! Surenchéris. Pour cette première fois, les rivales te laissent la place : la candidate sera à toi.', wait: 'click' },
+        { sel: '.ct-card', text: 'Adjugé ! Ta première recrue rejoint l\'agence. Les trois autres candidates, elles, partent chez les agences rivales : aux prochaines éditions, accumule de la Réputation pour surenchérir plus haut.', wait: 'next' },
+        { sel: '#ct-next', text: 'Termine le casting pour voir le récapitulatif.', wait: 'click' },
+        { sel: '.ct-card', text: 'Voici le récapitulatif : ta nouvelle recrue, la Réputation dépensée et ce qu\'il te reste. Le prochain Grand Casting aura lieu dans 4 semaines. Compose ensuite ton équipe depuis l\'agence.', wait: 'next' }],
+      stepsReplay: [
+        { text: 'Le Grand Casting s\'ouvre en fin de semaine, toutes les 4 semaines. Un bouton doré apparaît alors dans le planning.' },
+        { text: 'Chaque candidate a un prix de départ en Réputation. Surenchéris pour l\'emporter : les agences rivales feront de même, chacune avec son caractère.' },
+        { text: 'La Réputation dépensée est perdue, mais la mannequin remportée rejoint ta collection. Compose ensuite ton équipe depuis l\'agence.' }],
       guide: [
         { h: 'Un casting tous les 4 semaines', t: 'Le Grand Casting est la seule source de nouvelles mannequins. Il s\'ouvre en fin de semaine, toutes les 4 semaines.' },
         { h: 'Les enchères', t: 'Surenchéris pour l\'emporter. Les agences rivales ont chacune un caractère : certaines montent haut sur les raretés, d\'autres abandonnent vite.' },
@@ -253,8 +265,8 @@
     return new Promise(res => {
       const lv = f.level; const p = perksOf(f);
       if (f.grant && f.grant.or && !prog().done['g_' + f.id]) { prog().done['g_' + f.id] = true; try { CWGameState.modifyResources({ gold: f.grant.or }); } catch (er) {} }
-      const o = _overlay(`<div class="cwp-card"><div class="ic">${f.icon}</div><div><span class="tag">NIVEAU ${lv} · NOUVEAUTÉ</span></div><h2>${esc(f.title)}</h2><p>${esc(f.pitch)}</p>${p.length ? `<div class="cwp-perks">${p.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
-        <div class="cwp-acts"><button class="cwp-btn go" data-a="play">▶ Lancer le tutoriel</button><button class="cwp-btn" data-a="later">Plus tard</button></div></div>`);
+      const o = _overlay(`<div class="cwp-card"><div class="ic">${f.icon}</div><div><span class="tag">${lv > 1 ? `L'AGENCE PASSE NIVEAU ${lv}` : 'BIENVENUE'} · NOUVEAUTÉ</span></div><h2>${esc(f.title)}</h2><p>${esc(f.pitch)}</p>${p.length ? `<div class="cwp-perks">${p.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
+        <div class="cwp-acts">${f.auto ? '<button class="cwp-btn go" data-a="play">Continuer ▶</button>' : '<button class="cwp-btn go" data-a="play">▶ Lancer le tutoriel</button><button class="cwp-btn" data-a="later">Plus tard</button>'}</div></div>`);
       if (window.CWFX) { setTimeout(() => { CWFX.burst(innerWidth / 2, innerHeight * .35, 'stars', 1.4); CWFX.burst(innerWidth * .2, innerHeight * .9, 'conf', .8); CWFX.burst(innerWidth * .8, innerHeight * .9, 'conf', .8); CWFX.sfx && CWFX.sfx('fanfare'); }, 250); }
       o.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const act = b.dataset.a; _close(o); res(act); });
     });
@@ -268,11 +280,36 @@
     o.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; _close(o); if (b.dataset.a === 'replay') setTimeout(() => startTuto(id, true), 300); });
   }
 
+  /* ── Casting scripté du tutoriel ─────────────────────────────────────── */
+  const castingRarete = () => { try { const c = CWGameState.getPlayer().currentCasting; return c && c.candidates[0] ? c.candidates[0].rarity : null; } catch (e) { return null; } };
+  /** Transforme (ou crée) le casting en cours : la 1re candidate est une Peu Commune abordable que les rivales ne contestent pas ; les autres partiront chez les rivales. */
+  function prepareCastingTuto() {
+    const P = CWGameState.getPlayer(); let c = P.currentCasting;
+    if (!c) { CWGameState.openMonthlyCasting(Math.max(1, Math.round(A().ensure().semaine / 4))); c = P.currentCasting; }
+    if (!c || c.tuto || c.candidates.some(x => x.status !== 'active' && !x.locked)) return;
+    const defs = CWGameState.getCharDefs(); const ownedLines = new Set((P.collection || []).map(i => (CWGameState.getCharDef(i.charId) || {}).evolutionLine).filter(Boolean));
+    const dispo = x => !x.locked && x.status === 'active' && !x.isOwnedLineage;
+    let T0 = c.candidates.find(x => dispo(x) && x.rarity === 'uncommon');
+    if (!T0) {
+      const pool = defs.filter(d => d.evolutionStage === 0 && d.rarity === 'uncommon' && !ownedLines.has(d.evolutionLine));
+      if (pool.length) { const d = pool[Math.floor(Math.random() * pool.length)]; const bp = (CWGameState.get().config.combat.castingBasePriceByRarity || {}).uncommon || 200;
+        T0 = { id: 'cand_tuto', charId: d.id, rarity: 'uncommon', isOwnedLineage: false, basePrice: bp, currentBid: bp, currentLeader: null, status: 'active' }; }
+      else T0 = c.candidates.find(dispo);
+    }
+    if (!T0) return;
+    c.candidates = [T0].concat(c.candidates.filter(x => x !== T0 && x.charId !== T0.charId));
+    c.activeIndex = 0; c.tuto = true;
+    c.rivals.forEach(r => { r.ceilingMult = 0; r.capriceChance = 0; });           // elles abandonnent dès la première surenchère
+    const rep = P.reputation || 0; const price = Math.max(40, Math.min(T0.basePrice || 100, Math.floor(rep * 0.5)));
+    T0.basePrice = price; T0.currentBid = price; const next = Math.ceil(price * 1.2) + 2; if (rep < next) P.reputation = next + 5;
+    try { CWGameState.updatePlayer({}); } catch (e) {}
+  }
+
   /* ── Moteur de tutoriel ──────────────────────────────────────────────── */
   let T = null;
   function startTuto(id, replay) {
     const f = BY[id]; if (!f || T) return; css();
-    T = { f, i: -1, replay: !!replay, root: document.createElement('div'), poll: 0, cleanup: [] }; T.root.className = 'cwt';
+    T = { f, i: -1, steps: (replay && f.stepsReplay) ? f.stepsReplay : f.steps, replay: !!replay, root: document.createElement('div'), poll: 0, cleanup: [] }; T.root.className = 'cwt';
     T.root.innerHTML = '<div class="bl" data-b="t"></div><div class="bl" data-b="l"></div><div class="bl" data-b="r"></div><div class="bl" data-b="b"></div><div class="ring"></div><div class="tip"></div>';
     document.body.appendChild(T.root);
     if (f.force && !replay) prog().force[f.force] = true;
@@ -288,11 +325,15 @@
     refreshAid();
   }
   function nextStep() { T.i++; T.waitStart = Date.now(); T.click = false;
-    const f = T.f; const s = f.steps[T.i]; if (!s) { endTuto(true); return; }
-    if (s.before === 'casting') { try {                                       // pas de casting en cours : on en ouvre un pour que le tuto soit jouable
-        if (!CWGameState.getPlayer().currentCasting) CWGameState.openMonthlyCasting(Math.max(1, Math.round(A().ensure().semaine / 4)));
-        if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) { console.error('[Tuto casting]', e); } }
-    else if (s.before) { try { const a = A().ensure(); if (s.before === 'vol') A().forceVol && A().forceVol();
+    const f = T.f; const s = T.steps[T.i]; if (!s) { endTuto(true); return; }
+    if (s.before === 'banner') {                                              // casting scripté + bandeau d'ouverture, puis étape suivante
+      T.step = null; const myT = T;
+      try { prepareCastingTuto(); if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) { console.error('[Tuto casting]', e); }
+      const go = () => { if (T === myT) nextStep(); };
+      try { (window.CWAgenceUI && CWAgenceUI.annoncerCasting ? CWAgenceUI.annoncerCasting() : Promise.resolve()).then(go, go); } catch (e) { go(); }
+      return;
+    }
+    if (s.before) { try { const a = A().ensure(); if (s.before === 'vol') A().forceVol && A().forceVol();
         const o = a.offres.find(x => s.before === 'vol' ? x.volee : s.before === 'formation' ? x.kind === 'formation' : s.before === 'duo' ? x.duo : false);
         if (o && window.CWAgenceUI && CWAgenceUI.focusDay) CWAgenceUI.focusDay(o.long ? 0 : o.jour); else if (window.CWAgenceUI) CWAgenceUI.render(); } catch (e) {} }
     T.step = s; T.shown = -1; tick();
@@ -308,8 +349,8 @@
     const key = s.sel + ':' + needNext + ':' + (missing ? 'm' : 'o'); const rect = (!missing && el) ? el.getBoundingClientRect() : null;
     layoutBlock(rect, needNext);
     if (T.shown !== key) {
-      T.shown = key; const total = T.f.steps.length;
-      tip.style.display = ''; tip.innerHTML = `<div class="hd"><span>${esc(T.f.icon)} ${esc(T.f.title.toUpperCase())}</span><span>${T.i + 1}/${total}</span></div>${esc(missing && s.fallback ? s.fallback : s.text)}<br>${needNext ? '<button class="cwp-btn go nx" data-n="1">Compris →</button>' : ''}<button class="sk" data-s="1">Passer le tutoriel</button><div style="clear:both"></div>`;
+      T.shown = key; const total = T.steps.length;
+      tip.style.display = ''; tip.innerHTML = `<div class="hd"><span>${esc(T.f.icon)} ${esc(T.f.title.toUpperCase())}</span><span>${T.i + 1}/${total}</span></div>${esc(missing && s.fallback ? s.fallback : (typeof s.text === 'function' ? s.text() : s.text))}<br>${needNext ? '<button class="cwp-btn go nx" data-n="1">Compris →</button>' : ''}<button class="sk" data-s="1">Passer le tutoriel</button><div style="clear:both"></div>`;
       if (window.gsap) gsap.fromTo(tip, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .3 });
       tip.onclick = e => { if (e.target.closest('[data-n]')) nextStep(); else if (e.target.closest('[data-s]')) endTuto(false); };
       if (!needNext && el) { const h = () => { T.click = true; setTimeout(() => { if (T && T.step === s) nextStep(); }, 60); }; el.addEventListener('click', h, { once: true, capture: true }); T.cleanup.push(() => el.removeEventListener('click', h, true)); }
@@ -343,7 +384,11 @@
     try {
       const p = prog(); const lv = level();
       const f = FEATS.find(x => x.level <= lv && x.level > 1 && !p.seen[x.id]);
-      if (f) { p.seen[f.id] = true; await readLetter(f.level); const act = await showNouveaute(f); if (act === 'play') { await wait(300); startTuto(f.id); } else refreshAid(); }
+      if (f) { if (!f.auto) p.seen[f.id] = true;
+        const act = await showNouveaute(f); await readLetter(f.level);              // 1) niveau atteint et options débloquées  2) lettre  3) tutoriel
+        if (f.auto) p.seen[f.id] = true;
+        if (act === 'play' || f.auto) { await wait(300); startTuto(f.id); } else refreshAid(); }
+      else if (p.seen.casting && has('casting') && CWGameState.getPlayer().currentCasting && a.castingAnnonce !== CWGameState.getPlayer().currentCasting.id && window.CWAgenceUI && CWAgenceUI.annoncerCasting) { await CWAgenceUI.annoncerCasting(); }
       else if (!p.seen.core && a.semaine <= 1) { p.seen.core = true; const act = await showNouveaute({ ...BY.core, level: 1 }); if (act === 'play') { await wait(300); startTuto('core'); } }
     } finally { running = false; }
   }

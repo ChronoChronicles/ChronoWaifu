@@ -196,6 +196,10 @@ const CWCastingUI = (() => {
       const before = c.currentBid; const r = CWGameState.placeCastingBid(c.id, bids); _busy = false;
       if (!r || r.error) { render(); return; }
       _log = evt(r.log || []); _cur.candidates = _cur.candidates; // même objet : mis à jour par l'état
+      if (_cur.tuto && c.status === 'won_player') {                       // tuto scripté : les autres candidates partent chez les rivales
+        _cur.candidates.forEach((x, i) => { if (x.status === 'active') { x.status = 'won_rival'; x.playerPassed = true; x.currentLeader = (_cur.rivals[i % Math.max(1, _cur.rivals.length)] || {}).id || null; } });
+        if (P().currentCasting === _cur) P().currentCasting = null;
+      }
       if (c.status !== 'active') { _res = { candidate: c, unlocked: r.unlocked }; }
       render(); if (c.currentBid !== before) { const pr = document.getElementById('ct-price'); pr && pr.classList.add('bump'); } };
     el.querySelector('#ct-bid')?.addEventListener('click', () => play(true));

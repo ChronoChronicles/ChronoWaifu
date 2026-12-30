@@ -158,6 +158,9 @@ const CWAgenceUI = (() => {
   & .ag-btn{border:1px solid #574575;background:transparent;color:var(--dim);border-radius:11px;padding:8px 16px;font-weight:600;font-size:.86rem;cursor:pointer;font-family:inherit;transition:transform .12s,border-color .15s,color .15s}
   & .ag-btn:hover{color:var(--ink);border-color:var(--dim)}& .ag-btn:active{transform:scale(.96)}
   & .ag-btn.gold{border-color:var(--gold);color:var(--gold)}
+  & #ag-casting{position:relative;overflow:hidden;color:#150E24!important;background:linear-gradient(135deg,#F7E3B0,#D4AC66)!important;border-color:#F7E3B0!important;font-weight:800;animation:agGlow 1.5s ease-in-out infinite}
+  & #ag-casting::after{content:'';position:absolute;top:0;bottom:0;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.85),transparent);animation:agShine 2.2s infinite}
+  @keyframes agGlow{0%,100%{box-shadow:0 0 0 0 rgba(240,217,164,.7),0 0 14px rgba(240,217,164,.55)}50%{box-shadow:0 0 0 10px rgba(240,217,164,0),0 0 34px rgba(240,217,164,1)}}
   & .ag-btn.go{position:relative;overflow:hidden;background:linear-gradient(135deg,#F0D9A4,#D4AC66);color:#150E24;border:0;font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700;font-size:1.05rem;padding:10px 26px;border-radius:13px;box-shadow:0 0 22px rgba(227,197,143,.28)}
   & .ag-btn.go::after{content:'';position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:agShine 3.2s infinite}
   /* fenêtres */
@@ -715,6 +718,38 @@ const CWAgenceUI = (() => {
     render();
   }
 
-  return { render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
+  /** Bandeau « Ouverture du GRAND CASTING » : apparaît au centre de l'écran, puis rétrécit et glisse jusqu'au bouton. */
+  function annoncerCasting() {
+    return new Promise(res => {
+      try {
+        const a = A().ensure(); const c = CWGameState.getPlayer().currentCasting; if (c) a.castingAnnonce = c.id;
+        const btn = document.getElementById('ag-casting'); if (!btn || !window.gsap) return res();
+        if (!document.getElementById('ag-cb-css')) { const s = document.createElement('style'); s.id = 'ag-cb-css'; s.textContent = `
+          .ag-cb-ov{position:fixed;inset:0;z-index:9600;pointer-events:none;background:radial-gradient(ellipse at center,rgba(40,20,70,.55),rgba(8,4,18,.0) 70%)}
+          .ag-cb{position:fixed;left:50%;top:50%;z-index:9601;pointer-events:none;white-space:nowrap;text-align:center;padding:22px 64px;border-radius:22px;font-family:'Red Hat Display','Figtree',sans-serif;
+            background:linear-gradient(135deg,#2A1650,#4B1F66 45%,#2A1650);border:2px solid #F0D9A4;box-shadow:0 0 0 6px rgba(240,217,164,.18),0 0 70px rgba(240,217,164,.65),0 24px 60px rgba(0,0,0,.6);overflow:hidden}
+          .ag-cb small{display:block;font:800 .78rem 'Figtree';letter-spacing:.5em;color:#F0D9A4}
+          .ag-cb b{display:block;font-weight:900;font-size:clamp(1.6rem,4.6vw,3rem);letter-spacing:.06em;margin-top:4px;background:linear-gradient(180deg,#FFF3D2,#E3C58F 55%,#D4AC66);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 14px rgba(240,217,164,.55))}
+          .ag-cb i{position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);transform:translateX(-150%) skewX(-20deg)}`; document.head.appendChild(s); }
+        const ov = document.createElement('div'); ov.className = 'ag-cb-ov';
+        const el = document.createElement('div'); el.className = 'ag-cb'; el.innerHTML = '<small>✦ NOUVELLE ÉDITION ✦</small><b>OUVERTURE DU GRAND CASTING</b><i></i>';
+        document.body.appendChild(ov); document.body.appendChild(el);
+        gsap.set(el, { xPercent: -50, yPercent: -50, scale: .35, opacity: 0 });
+        if (window.CWFX) { try { CWFX.sfx && CWFX.sfx('fanfare'); CWFX.burst(innerWidth / 2, innerHeight / 2, 'stars', 1.6); } catch (_) {} }
+        const tl = gsap.timeline({ onComplete: () => { ov.remove(); el.remove(); res(); } });
+        tl.to(el, { scale: 1, opacity: 1, duration: .55, ease: 'back.out(1.8)' })
+          .to(el.querySelector('i'), { x: '620%', duration: .9, ease: 'power2.inOut' }, '-=.1')
+          .to({}, { duration: .75 })
+          .add(() => { const r = (document.getElementById('ag-casting') || btn).getBoundingClientRect(); const w = el.offsetWidth || 600;
+            gsap.to(el, { x: r.left + r.width / 2 - innerWidth / 2, y: r.top + r.height / 2 - innerHeight / 2, scale: Math.max(.08, (r.width + 6) / w), duration: .95, ease: 'power3.inOut' });
+            gsap.to(ov, { opacity: 0, duration: .8 });
+            gsap.to(el, { opacity: 0, duration: .25, delay: .8 });
+            const b = document.getElementById('ag-casting'); if (b) gsap.fromTo(b, { scale: 1 }, { scale: 1.22, duration: .22, delay: .85, yoyo: true, repeat: 1, ease: 'power2.out' });
+            if (window.CWFX) setTimeout(() => { try { CWFX.burst(r.left + r.width / 2, r.top + r.height / 2, 'stars', .8); } catch (_) {} }, 850); })
+          .to({}, { duration: 1.1 });
+      } catch (e) { console.error('[Bandeau casting]', e); res(); }
+    });
+  }
+  return { annoncerCasting, render, openEquipe: () => { _equipe = true; render(); }, focusDay: j => { _jour = j; _offre = null; _recap = false; render(); } };
 })();
 if (typeof window !== 'undefined') window.CWAgenceUI = CWAgenceUI;
