@@ -716,7 +716,7 @@ const CWGameUI = (() => {
         <span class="nav-ico">🏢</span><span class="nav-lbl">BUREAU</span>
       </div>
       <div class="nav-new-btn" data-screen="catalogue">
-        <span class="nav-ico">📖</span><span class="nav-lbl">CATALOGUE</span>
+        <span class="nav-ico">🗂️</span><span class="nav-lbl">COLLECTION</span>
       </div>
       <!-- Débranchés pour la refonte des menus : Collection, Équipe, Combat, Affinités, Shop, Plus (voir sauvegarde ui.bak2) -->
     `;

@@ -12,7 +12,7 @@ const CWCatalogueUI = (() => {
   const RAR_COL = { common: '#B9ADCB', uncommon: '#9CC9AE', rare: '#7FD0E0', epic: '#C69CF0', legendary: '#E3C58F', mythic: '#EE8A97' };
   const ORD = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
   let F = { etat: 'tous', rar: 'tous', kar: 'tous', q: '', tri: 'rar' };
-  let _prevPct = null, _vue = 'mq', _typ = 'base', _onlyOk = false;
+  let _prevPct = null, _vue = 'mq', _typ = 'base', _onlyOk = false, _tab = 'cat';
 
   const CSS = `
   #screen-catalogue .cg-hero{display:flex;gap:22px;align-items:center;flex-wrap:wrap;padding:16px 20px;border-radius:18px;border:1px solid rgba(227,197,143,.4);background:linear-gradient(135deg,rgba(46,33,72,.95),rgba(21,14,36,.98));box-shadow:0 12px 36px rgba(0,0,0,.4);margin-bottom:14px}
@@ -140,7 +140,7 @@ const CWCatalogueUI = (() => {
         <div class="bk-dim" style="font-size:.72rem;color:var(--text-dim)">${next ? `Prochain palier : <b>${next.pct} %</b> — récompense à venir.` : 'Tous les paliers sont atteints !'} La complétion compte les mannequins <b>et</b> leurs tenues.</div></div></div></div>`;
   }
   function _bar(st) {
-    const kars = (CC().LIST || []).filter(k => st.liste.some(e => e.etat === 'possedee' && CC().of(e.def).id === k.id));
+    const kars = (CC().LIST || []).filter(k => st.liste.some(e => e.etat === 'possedee' && (CC().of(e.def) || {}).id === k.id));
     const ch = (key, v, lbl) => `<button class="cg-chip ${F[key] === v ? 'on' : ''}" data-f="${key}" data-v="${v}">${lbl}</button>`;
     return `<div class="cg-bar">${ch('etat', 'tous', 'Toutes')}${ch('etat', 'possedee', 'Recrutées')}${ch('etat', 'vue', 'Aperçues')}${ch('etat', 'inconnue', 'Inconnues')}
       <select class="cg-sel" id="cg-rar"><option value="tous">Toutes raretés</option>${ORD.map(r => `<option value="${r}" ${F.rar === r ? 'selected' : ''}>${RAR[r]}</option>`).join('')}</select>
@@ -148,12 +148,23 @@ const CWCatalogueUI = (() => {
       <input class="cg-q" id="cg-q" type="search" placeholder="Rechercher…" value="${esc(F.q)}">
       <select class="cg-sel" id="cg-tri" style="margin-left:auto"><option value="rar" ${F.tri === 'rar' ? 'selected' : ''}>Tri : rareté</option><option value="nom" ${F.tri === 'nom' ? 'selected' : ''}>Tri : nom</option><option value="ten" ${F.tri === 'ten' ? 'selected' : ''}>Tri : tenues</option></select></div>`;
   }
+  function _tabs() {
+    const b = window.CWCollection ? CWCollection.badges() : { comp: 0, tr: 0 };
+    const T = [['cat', '📖 Catalogue', 0], ['comp', '🖼️ Compendium', b.comp], ['stats', '📊 Statistiques', 0], ['jr', '📜 Journal', 0], ['tr', '🏆 Trophées', b.tr]];
+    return `<div class="cx-tabs">${T.map(([k, l, n]) => `<button class="cx-tab ${_tab === k ? 'on' : ''}" data-tab="${k}">${l}${n ? `<i>${n}</i>` : ''}</button>`).join('')}</div>`;
+  }
   function render(keep) {
     const el = document.getElementById('screen-catalogue'); if (!el || !A()) return; _css();
+    if (_tab !== 'cat' && !window.CWCollection) _tab = 'cat';
+    const head = `<div class="screen-header"><h2>🗂️ Collection</h2></div>${_tabs()}<div id="cx-main"></div>`;
+    el.innerHTML = head;
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (_tab === 'comp' && window.CWCollection) { try { const c = CWCollection.st(); c.nv = {}; } catch (_) {} } _tab = b.dataset.tab; render(); });
+    const main = el.querySelector('#cx-main');
+    if (_tab !== 'cat') { CWCollection.draw(_tab, main, () => { const t = el.querySelector('.cx-tabs'); if (t) t.outerHTML = _tabs(); el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { _tab = b.dataset.tab; render(); }); }); return; }
     const st = A().catalogueStats();
-    el.innerHTML = `<div class="screen-header"><h2>📖 Catalogue</h2></div>${_hero(st)}
+    main.innerHTML = `${_hero(st)}
       <div class="cg-views"><button class="cg-chip ${_vue === 'mq' ? 'on' : ''}" data-vue="mq">👤 Mannequins</button><button class="cg-chip ${_vue === 'tn' ? 'on' : ''}" data-vue="tn">👗 Par tenue</button></div><div id="cg-body"></div>`;
-    el.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { _vue = b.dataset.vue; render(true); });
+    main.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { _vue = b.dataset.vue; render(true); });
     _fillBody(el, st);
     // animation de l'anneau
     const arc = el.querySelector('#cg-arc'); const to = +arc.dataset.to;
@@ -233,7 +244,7 @@ const CWCatalogueUI = (() => {
     el.querySelector('#cg-ok').onclick = () => { _onlyOk = !_onlyOk; _renderTypes(el, A().catalogueStats()); };
     _bindCards(el);
   }
-  const BUILD = 'catalogue-a';
+  const BUILD = 'collection-a';
   return { render, BUILD };
 })();
 if (typeof window !== 'undefined') window.CWCatalogueUI = CWCatalogueUI;

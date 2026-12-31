@@ -109,7 +109,7 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = 'rivales-b';
+  const BUILD = 'collection-a';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
    *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
@@ -1368,6 +1368,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     }
     if (e.humeurAutre && s.autre && a.mannequins[s.autre]) { const m2 = a.mannequins[s.autre]; m2.humeur = clamp(m2.humeur + e.humeurAutre, 0, 100); done.humeurAutre = e.humeurAutre; }
     s.resolu = true; s.choix = idx; s.issue = { label: c.label, effets: done };
+    try { if (window.CWCollection) CWCollection.onResolu(s, c); } catch (e) { console.warn('[CW] collection', e); }
     return s.issue;
   }
   function scandalesEnAttente() { const b = ensure().derniersResultats; return b ? b.scandales.concat(b.chances || [], b.vies || []).filter(s => !s.resolu && s.scenario) : []; }
@@ -1515,6 +1516,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       if (o.lock) { const c = a.contrats.find(x => x.id === o.cid); if (!c) return; c.restantes -= 1;
         if (c.restantes <= 0) { a.contrats = a.contrats.filter(x => x !== c); bilan.contratsTermines.push({ id: c.mannequin, metier: c.metier, semaines: c.total }); } }
       else { const c = { id: `k${a.semaine}_${a.contrats.length}_${id.slice(-4)}`, mannequin: id, metier: o.metier, prestige: o.prestige, client: o.client, total: o.semaines, restantes: o.semaines - 1 }; a.contrats.push(c); bilan.contratsNouveaux.push({ id, metier: o.metier, semaines: o.semaines }); } });
+    try { if (window.CWCollection) CWCollection.apresSemaine(a, bilan); } catch (e) { console.warn('[CW] collection', e); }
     a.semaine += 1; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine); _injecterContrats(a); _voler(a, rngFrom(a.semaine * 31 + 5));
     // Grand Casting mensuel : toutes les 4 semaines (la seule source de nouvelles mannequins)
     // + un premier casting offert dès que le Grand Casting se débloque (sinon il faudrait attendre jusqu'à 4 semaines)
