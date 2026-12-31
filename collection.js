@@ -54,22 +54,22 @@ const CWCollection = (() => {
   }
 
   /* ───────────── Trophées ───────────── */
-  const U = (n) => ({ or: n });
-  const T1 = n => ({ tenue: n });
+  /** Chaque palier donne une tenue à choisir (3 propositions) ; or0 = petite somme croissante en plus (0 = aucune). Total visé : 50 tenues. */
+  const R = (n, or0) => Array.from({ length: n }, (_, i) => ({ or: or0 ? or0 * (1 + i) : 0, tenue: 1 }));
   const TR = [
-    { id: 'gains', nom: 'Fortune', ic: '💰', txt: n => `Gagner ${fmt(n)} au total`, m: x => x.S.gains, tiers: [15000, 75000, 300000, 1000000], rec: [U(10), U(20), U(40), { or: 60, tenue: 1 }] },
-    { id: 'semaines', nom: 'Persévérance', ic: '📆', txt: n => `Diriger l'agence pendant ${n} semaines`, m: x => x.S.semaines, tiers: [10, 26, 52, 104], rec: [U(10), U(20), T1(1), { or: 60, tenue: 1 }] },
-    { id: 'metiers', nom: 'Cœur de métier', ic: '🎬', txt: n => `Réussir ${fmt(n)} activités`, m: x => x.S.metiers, tiers: [25, 100, 400, 1000], rec: [U(10), U(20), T1(1), T1(1)] },
-    { id: 'varietes', nom: 'Touche-à-tout', ic: '🎭', txt: n => `Réussir ${n} métiers différents`, m: x => Object.keys(x.S.parMetier || {}).length, tiers: [5, 10, 15], rec: [U(10), T1(1), { or: 40, tenue: 1 }] },
-    { id: 'superbes', nom: 'Éclat', ic: '✨', txt: n => `Obtenir ${n} résultats superbes`, m: x => x.S.superbes, tiers: [10, 50, 150], rec: [U(10), U(25), T1(1)] },
-    { id: 'resolus', nom: 'Gestion de crise', ic: '🛡️', txt: n => `Trancher ${n} scandales ou imprévus`, m: x => x.S.resolus, tiers: [5, 20, 50], rec: [U(10), U(25), T1(1)] },
-    { id: 'mariages', nom: 'Cœurs unis', ic: '💍', txt: n => `Célébrer ${n} mariage${n > 1 ? 's' : ''}`, m: x => x.S.mariages, tiers: [1, 3, 6], rec: [U(15), T1(1), T1(1)] },
-    { id: 'naissances', nom: 'Berceau', ic: '👶', txt: n => `Accueillir ${n} naissance${n > 1 ? 's' : ''}`, m: x => x.S.naissances, tiers: [1, 3, 6], rec: [U(15), T1(1), T1(1)] },
-    { id: 'recrues', nom: 'Chasseuse de talents', ic: '🌟', txt: n => `Recruter ${n} mannequins`, m: x => x.cat.mannequins.got, tiers: [5, 20, 50, 100], rec: [U(10), U(25), T1(1), T1(2)] },
-    { id: 'garderobe', nom: 'Garde-robe', ic: '👗', txt: n => `Débloquer ${n} tenues`, m: x => x.cat.tenues.got, tiers: [5, 25, 75, 150], rec: [U(10), U(25), T1(1), T1(2)] },
-    { id: 'catalogue', nom: 'Grand catalogue', ic: '📖', txt: n => `Compléter le catalogue à ${n} %`, m: x => x.cat.pct, tiers: [25, 50, 75, 100], rec: [T1(1), T1(1), T1(1), T1(2)] },
-    { id: 'compendium', nom: 'Collectionneuse d\'images', ic: '🖼️', txt: n => `Compléter le compendium à ${n} %`, m: x => x.comp.pct, tiers: [25, 50, 75, 100], rec: [T1(1), T1(1), T1(1), T1(2)] },
-    { id: 'rayonnement', nom: 'Rayonnement', ic: '🏛️', txt: n => `Atteindre le niveau ${n} de l'agence`, m: x => x.niv, tiers: [3, 6, 10], rec: [U(15), T1(1), T1(1)] }
+    { id: 'catalogue', nom: 'Grand catalogue', ic: '📖', txt: n => `Compléter le catalogue à ${n} %`, m: x => x.cat.pct, tiers: [15, 25, 35, 45, 55, 65, 80, 100], rec: R(8, 0) },
+    { id: 'compendium', nom: 'Collectionneuse d\'images', ic: '🖼️', txt: n => `Compléter le compendium à ${n} %`, m: x => x.comp.pct, tiers: [10, 20, 30, 40, 55, 70, 85, 100], rec: R(8, 0) },
+    { id: 'recrues', nom: 'Chasseuse de talents', ic: '🌟', txt: n => `Recruter ${n} mannequins`, m: x => x.cat.mannequins.got, tiers: [5, 15, 30, 60, 100], rec: R(5, 5) },
+    { id: 'garderobe', nom: 'Garde-robe', ic: '👗', txt: n => `Débloquer ${n} tenues`, m: x => x.cat.tenues.got, tiers: [10, 30, 60, 100, 160], rec: R(5, 5) },
+    { id: 'rayonnement', nom: 'Rayonnement', ic: '🏛️', txt: n => `Atteindre le niveau ${n} de l'agence`, m: x => x.niv, tiers: [4, 8, 12], rec: R(3, 8) },
+    { id: 'gains', nom: 'Fortune', ic: '💰', txt: n => `Gagner ${fmt(n)} au total`, m: x => x.S.gains, tiers: [15000, 75000, 300000, 1000000], rec: R(4, 8) },
+    { id: 'semaines', nom: 'Persévérance', ic: '📆', txt: n => `Diriger l'agence pendant ${n} semaines`, m: x => x.S.semaines, tiers: [15, 40, 80, 150], rec: R(4, 8) },
+    { id: 'metiers', nom: 'Cœur de métier', ic: '🎬', txt: n => `Réussir ${fmt(n)} activités`, m: x => x.S.metiers, tiers: [100, 400, 1000], rec: R(3, 8) },
+    { id: 'varietes', nom: 'Touche-à-tout', ic: '🎭', txt: n => `Réussir ${n} métiers différents`, m: x => Object.keys(x.S.parMetier || {}).length, tiers: [8, 15], rec: R(2, 10) },
+    { id: 'superbes', nom: 'Éclat', ic: '✨', txt: n => `Obtenir ${n} résultats superbes`, m: x => x.S.superbes, tiers: [25, 150], rec: R(2, 10) },
+    { id: 'resolus', nom: 'Gestion de crise', ic: '🛡️', txt: n => `Trancher ${n} scandales ou imprévus`, m: x => x.S.resolus, tiers: [10, 40], rec: R(2, 10) },
+    { id: 'mariages', nom: 'Cœurs unis', ic: '💍', txt: n => `Célébrer ${n} mariage${n > 1 ? 's' : ''}`, m: x => x.S.mariages, tiers: [1, 5], rec: R(2, 10) },
+    { id: 'naissances', nom: 'Berceau', ic: '👶', txt: n => `Accueillir ${n} naissance${n > 1 ? 's' : ''}`, m: x => x.S.naissances, tiers: [1, 5], rec: R(2, 10) }
   ];
   const _recTxt = r => [r.or ? `💰 ${fmt(_or(r.or))}` : '', r.tenue ? `👗 ${r.tenue > 1 ? r.tenue + ' tenues' : 'une tenue'}` : ''].filter(Boolean).join(' · ');
   function _ctx() {
@@ -307,6 +307,6 @@ const CWCollection = (() => {
     m.querySelectorAll('.ct').forEach(t => t.onclick = () => { const r = reclamer(at.id, +t.dataset.i); if (r && r.ok) { if (window.gsap) gsap.to(t, { scale: 1.06, duration: .2, yoyo: true, repeat: 1 }); setTimeout(() => { close(); if (st().att.length) _pick(done); }, 380); } });
   }
 
-  return { st, apresSemaine, onResolu, verifier, catalogueImages, cleJour, voir, draw, badges, reclamer, choixDe, TR, BUILD: 'collection-a' };
+  return { st, apresSemaine, onResolu, verifier, catalogueImages, cleJour, voir, draw, badges, reclamer, choixDe, TR, BUILD: 'collection-b' };
 })();
 if (typeof window !== 'undefined') window.CWCollection = CWCollection;
