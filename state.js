@@ -21,6 +21,30 @@ const CWGameState = (() => {
    * Initialise l'état à partir des données sauvegardées ou par défaut
    * @param {object|null} savedData - Données de sauvegarde (ou null pour new game)
    */
+  /** Les évolutions sont débranchées (ancien système) : plus aucune transformation, les formes évoluées reviennent à la forme de base. */
+  const EVOLUTION_ACTIVE = false;
+
+  /**
+   * Remet à leur forme de base (stade 0 de leur lignée) les personnages ayant évolué dans l'ancienne version.
+   * Niveau, XP, affection… sont conservés. Les ids concernés sont mémorisés (player.evoReverted) pour débloquer leurs tenues alternatives.
+   * Idempotent ; retourne le nombre de personnages remis à leur forme de base.
+   */
+  function revertEvolutions() {
+    if (!_state || !_state.player || !Array.isArray(_state.player.collection) || !_state.characters || !_state.characters.length) return 0;
+    let n = 0; const done = _state.player.evoReverted = Array.isArray(_state.player.evoReverted) ? _state.player.evoReverted : [];
+    _state.player.collection.forEach(inst => {
+      const def = getCharDef(inst.charId);
+      if (!def || !(def.evolutionStage > 0)) return;
+      const base = _state.characters.find(c => c.evolutionLine === def.evolutionLine && c.evolutionStage === 0);
+      if (!base) return;
+      inst.charId = base.id; n++;
+      if (!done.includes(inst.instanceId)) done.push(inst.instanceId);
+      try { _registerInCatalogue(base); } catch (_) {}
+    });
+    if (n && typeof _autoSave === 'function') _autoSave();
+    return n;
+  }
+
   function init(savedData) {
     if (savedData) {
       // Migration : fusionner avec les défauts pour les nouvelles clés
@@ -29,6 +53,7 @@ const CWGameState = (() => {
       _state = _buildDefaultState();
     }
     _migrateEquipmentRefs();
+    try { revertEvolutions(); } catch (e) { console.warn('[CW] revertEvolutions', e); }
     _notify('init');
     return _state;
   }
@@ -458,7 +483,7 @@ const CWGameState = (() => {
 
         // Vérifier évolution
         const charDef = getCharDef(inst.charId);
-        if (charDef?.evolvesTo && charDef.evolutionCondition) {
+        if (EVOLUTION_ACTIVE && charDef?.evolvesTo && charDef.evolutionCondition) {
           const cond = charDef.evolutionCondition;
           if (cond.type === 'level' && inst.level >= cond.value) {
             evolved = _evolveCharacter(inst, charDef);
@@ -488,6 +513,7 @@ const CWGameState = (() => {
    * @returns {object} Nouvelle définition
    */
   function _evolveCharacter(inst, charDef) {
+    if (!EVOLUTION_ACTIVE) return null;
     const nextDef = getCharDef(charDef.evolvesTo);
     if (!nextDef) return null;
 
@@ -3557,7 +3583,7 @@ const CWGameState = (() => {
   return {
     init, get,
     getPlayer, getConfig, getTypes, getMatrix,
-    getCharDefs, getEquipDefs, getBanners, getCharDef, getPlayerChar, getTeam,
+    getCharDefs, getEquipDefs, getBanners, getCharDef, getPlayerChar, getTeam, revertEvolutions,
     addCharacterToCollection, addXpToCharacter, addXpToPlayer, setTeam, equipItem,
     modifyResources, regenEnergy,
     updateConfig, updateCharDef, addCharDef, removeCharDef, reorderCharDefs,

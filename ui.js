@@ -2012,7 +2012,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
                     </div>
                     <div class="stat-bars-grid">${statBarsHtml}</div>
                     ${_buildTypeAffinitiesHtml(def.type1, def.type2)}
-                    ${def.evolvesTo ? `<div class="detail-evo" style="margin-top:12px;">Évolue au niveau <strong>${def.evolutionCondition?.value || '?'}</strong></div>` : ''}
+                    ${false && def.evolvesTo ? `<div class="detail-evo" style="margin-top:12px;">Évolue au niveau <strong>${def.evolutionCondition?.value || '?'}</strong></div>` : ''}
                     ${_charDetailEquipAbilities.equipmentHtml}
                   </div>
                   <div class="char-detail-abilities-col">
@@ -12327,7 +12327,7 @@ function _dpfwCardHtml(r, startPct) {
                     ${entry && t1 ? `<span class="type-badge" style="background:${t1.color}">${t1.icon} ${t1.name}</span>` : ''}
                     ${entry && t2 ? `<span class="type-badge" style="background:${t2.color}">${t2.icon} ${t2.name}</span>` : ''}
                   </div>
-                  ${entry && char.evolvesTo
+                  ${false && entry && char.evolvesTo
                     ? `<div class="catalogue-line-evo-hint">Évolue au niveau <strong>${char.evolutionCondition?.value || '?'}</strong></div>`
                     : ''}
                 </div>

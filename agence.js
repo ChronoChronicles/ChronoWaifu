@@ -109,7 +109,7 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = 'rivales-a';
+  const BUILD = 'rivales-b';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
    *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
@@ -402,10 +402,20 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
              derniersResultats: null, historique: [], castingSemaine: 0, tendance: [] };
   }
   /** Garantit l'existence de l'état (idempotent) et des mannequins actifs de départ. */
+  /** Évolutions débranchées : remet les personnages évolués à leur forme de base, puis débloque leurs tenues alternatives (celles qui ont une image). */
+  function _rattrapageEvolutions(p, a) {
+    if (!p.evoDone) { const n = CWGameState.revertEvolutions ? CWGameState.revertEvolutions() : 0; if (n || (CWGameState.getCharDefs && CWGameState.getCharDefs().length)) p.evoDone = true; }
+    const L = p.evoReverted || []; if (!L.length) return; a.evoFait = a.evoFait || {}; a.mannequins = a.mannequins || {};
+    L.forEach(id => {
+      if (a.evoFait[id]) return; const mq = a.mannequins[id]; if (!mq) return;
+      const tn = tenuesInfo(id).filter(t => t.image); mq.tenues = mq.tenues || {}; tn.forEach(t => { mq.tenues[t.id] = true; }); a.evoFait[id] = true;
+    });
+  }
   function ensure() {
     const p = P();
     if (!p.agence) { p.agence = defaultAgence(); try { CWGameState.modifyResources({ gold: CONFIG.departPieces }); } catch (_) {} }
     const a = p.agence;
+    if (!a._evoBusy) { a._evoBusy = true; try { _rattrapageEvolutions(p, a); } catch (e) { console.warn('[CW] rattrapage évolutions', e); } a._evoBusy = false; }
     if (!a.actifs) a.actifs = [];
     if (!a.mannequins) a.mannequins = {};
     if (!a.planning) a.planning = {};
