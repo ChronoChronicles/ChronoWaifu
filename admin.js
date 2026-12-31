@@ -1177,7 +1177,11 @@ const CWAdminPanel = (() => {
             <select class="sort-select" id="char-list-sort" onchange="CWAdminPanel._sortCharList(this.value)">
               <option value="">Trier…</option>
               <option value="name">Nom A→Z</option>
-              <option value="rarity">Rareté ↓</option>
+              <option value="name-desc">Nom Z→A</option>
+              <option value="id">ID croissant</option>
+              <option value="id-desc">ID décroissant</option>
+              <option value="rarity">Rareté ↓ (la plus haute d'abord)</option>
+              <option value="rarity-asc">Rareté ↑ (la plus basse d'abord)</option>
             </select>
           </div>
         </div>
@@ -1198,8 +1202,13 @@ const CWAdminPanel = (() => {
     const state = CWGameState.get();
     const rarityIndex = (r) => { const idx = RARITIES.indexOf(r); return idx === -1 ? 0 : idx; };
     const sorted = [...state.characters];
-    if (key === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
-    else if (key === 'rarity') sorted.sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || a.name.localeCompare(b.name));
+    const nat = (x, y) => String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });   // tri naturel : char_2 avant char_10
+    if (key === 'name') sorted.sort((a, b) => nat(a.name, b.name));
+    else if (key === 'name-desc') sorted.sort((a, b) => nat(b.name, a.name));
+    else if (key === 'id') sorted.sort((a, b) => nat(a.id, b.id));
+    else if (key === 'id-desc') sorted.sort((a, b) => nat(b.id, a.id));
+    else if (key === 'rarity') sorted.sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || nat(a.name, b.name));
+    else if (key === 'rarity-asc') sorted.sort((a, b) => rarityIndex(a.rarity) - rarityIndex(b.rarity) || nat(a.name, b.name));
     CWGameState.reorderCharDefs(sorted.map(c => c.id));
     switchTab('characters');
   }
