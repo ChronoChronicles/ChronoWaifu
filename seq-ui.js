@@ -160,6 +160,7 @@ const CWSeq = (() => {
   function _next() {
     if (!_o) return; clearTimeout(_o.timer);
     _o.i++; const st = _o.steps[_o.i]; if (!st) { _finish(); return; }
+    try { _o.el.dataset.mu = st.t === 'end' ? 'fin' : (st.t === 'scandal' && st.vie) ? 'vie' : 'semaine'; if (window.CWMusic) window.CWMusic.setScene(_o.el.dataset.mu); } catch (_) {}
     if (st.t === 'intro') _renderIntro(); else if (st.t === 'news') _renderNews(st); else if (st.t === 'day') _renderDay(st); else if (st.t === 'scandal') _renderScandal(st); else _renderEnd();
   }
   function _shell(j, inner, bottom) {
