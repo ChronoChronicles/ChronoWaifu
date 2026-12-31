@@ -715,26 +715,10 @@ const CWGameUI = (() => {
       <div class="nav-new-btn active" data-screen="hub">
         <span class="nav-ico">🏢</span><span class="nav-lbl">BUREAU</span>
       </div>
-      <div class="nav-new-btn" data-screen="collection">
-        <span class="nav-ico">✨</span><span class="nav-lbl">COLLECTION</span>
+      <div class="nav-new-btn" data-screen="catalogue">
+        <span class="nav-ico">📖</span><span class="nav-lbl">CATALOGUE</span>
       </div>
-      <div class="nav-new-btn" data-screen="team-hub">
-        <span class="nav-ico">👥</span><span class="nav-lbl">ÉQUIPE</span>
-      </div>
-      <div class="nav-combat-btn" id="nav-combat-btn">
-        <span class="nav-badge" id="nav-combat-badge" style="display:none">!</span>
-        <span class="nav-ico">⚔️</span>
-        <span class="nav-lbl">COMBAT</span>
-      </div>
-      <div class="nav-new-btn" id="nav-gacha-btn" data-screen="affinity">
-        <span class="nav-ico">💞</span><span class="nav-lbl">AFFINITÉS</span>
-      </div>
-      <div class="nav-new-btn" id="nav-shop-btn" data-screen="shop">
-        <span class="nav-ico">🛍️</span><span class="nav-lbl">SHOP</span>
-      </div>
-      <div class="nav-new-btn" id="nav-plus-btn">
-        <span class="nav-ico">≡</span><span class="nav-lbl">PLUS</span>
-      </div>
+      <!-- Débranchés pour la refonte des menus : Collection, Équipe, Combat, Affinités, Shop, Plus (voir sauvegarde ui.bak2) -->
     `;
 
     // Bouton Affinités — remplace le Contrat (Gacha), même condition de déblocage
@@ -782,6 +766,7 @@ const CWGameUI = (() => {
       btn.addEventListener('click', () => {
         const s = btn.dataset.screen;
         if (s === 'hub')       { showScreen('hub');        _setNavActive('hub');        return; }
+        if (s === 'catalogue') { showScreen('catalogue');  _setNavActive('catalogue');  return; }
         if (s === 'collection'){ showScreen('collection'); _setNavActive('collection'); return; }
         if (s === 'team-hub')  { showScreen('team-hub');  _setNavActive('team-hub');  return; }
         if (s === 'shop') {
@@ -943,6 +928,8 @@ const CWGameUI = (() => {
     }
 
     _currentScreen = screenId;
+    if (screenId === 'hub') { try { const st = CWAgence.catalogueStats(); const p = Math.round(st.pct || 0); const t = document.getElementById('hub-cat-stat'); if (t) t.textContent = `${p} % complété · ${st.mannequins.got}/${st.mannequins.total} mannequins`; const bar = document.getElementById('hub-cat-bar'); if (bar) bar.style.width = p + '%';
+        const ag = document.getElementById('hub-ag-stat'); if (ag) ag.textContent = `Semaine ${CWAgence.ensure().semaine} · planning, équipe, casting, clients, rivales…`; } catch (e) {} }
 
     // Restaurer la navigation (peut avoir été masquée par un combat précédent)
     const navEl = document.getElementById('main-nav');

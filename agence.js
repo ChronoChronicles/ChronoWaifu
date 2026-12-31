@@ -57,6 +57,7 @@ const CWAgence = (() => {
   const CC = () => window.CWCaracteres;   // caractères, raretés, tags, tenues (caracteres.js)
 
   const CONFIG = {
+    maternite: { gestation: 36, avant: 4, apres: 8 },   // semaines : annonce → naissance 36 sem. ; congé 4 sem. avant + 8 après (12 au total)
     // Paliers de complétion du catalogue (mannequins + tenues). Récompenses à définir : { pct, recompense: null } pour l'instant.
     catalogueRecompenses: [{ pct: 10, recompense: null }, { pct: 25, recompense: null }, { pct: 50, recompense: null }, { pct: 75, recompense: null }, { pct: 100, recompense: null }],
     jours: 6,                                               // lundi → samedi ; les activités longues sont dans une 7e colonne
@@ -108,7 +109,7 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = 'catalogue-a';
+  const BUILD = 'rivales-a';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
    *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
@@ -180,9 +181,9 @@ const CWAgence = (() => {
   /** Les rivales les plus fortes « piquent » quelques offres en début de semaine (récupérables contre de la réputation). */
   function _voler(a, rng) {
     if (!has('vols')) return;
-    const niv = niveauAgence(a.renommee); const max = Math.min(3, 1 + Math.floor(niv / 3)); let n = 0;
+    const niv = niveauAgence(a.renommee); const exc = _opsActives(a).filter(o => o.type === 'exclu'); const max = Math.min(4, 1 + Math.floor(niv / 3) + (exc.length ? 1 : 0)); let n = 0;
     _archs().filter(r => (a.rivales[r.id] || {}).renommee > a.renommee * 0.6).sort(() => rng() - 0.5).forEach(r => {
-      if (n >= max || rng() > 0.5) return; const meta = RIVALES_META[r.id] || {};
+      const ex = exc.find(o => o.rival === r.id); if (n >= max || (!ex && rng() > 0.5)) return; const meta = ex ? { fam: ex.fam } : (RIVALES_META[r.id] || {});
       const cand = a.offres.filter(o => !o.volee && o.kind === 'metier' && !o.long && !o.vip && (!meta.fam || (METIER_BY_ID[o.metier] || {}).famille === meta.fam)).sort((x, y) => (y.prestige || 1) - (x.prestige || 1));
       if (!cand.length) return; const o = cand[Math.floor(rng() * Math.min(3, cand.length))]; o.volee = r.id; n++; });
   }
@@ -196,6 +197,44 @@ const CWAgence = (() => {
   }
   const rivaleNom = id => (_archs().find(r => r.id === id) || {}).name || 'Une rivale';
   const rivaleIcon = id => (_archs().find(r => r.id === id) || {}).icon || '🏢';
+
+  // ─── RIVALES ACTIVES : chaque semaine, les concurrentes lancent des opérations (pub, recrue, guerre des prix, exclusivité, faux pas…). Tu peux riposter. ───
+  const OPS = {
+    pub:     { icon: '📣', w: 3, nom: 'Campagne de pub',  txt: (r) => `${r} lance une campagne de publicité massive : sa renommée grimpe.` },
+    recrue:  { icon: '🌟', w: 2, nom: 'Nouvelle recrue',  txt: (r) => `${r} recrute un top modèle très médiatisé : sa renommée bondit.` },
+    guerre:  { icon: '💸', w: 2, nom: 'Guerre des prix',  duree: 2, txt: (r, f) => `${r} casse les prix${f ? ' en ' + f : ''} : tes gains dans ce domaine baissent de 10 % pendant 2 semaines.` },
+    exclu:   { icon: '🔒', w: 2, nom: 'Exclusivité',      duree: 2, txt: (r, f) => `${r} verrouille des clients${f ? ' en ' + f : ''} : elle te piquera davantage d'offres pendant 2 semaines.` },
+    faux:    { icon: '🤡', w: 2, bon: true, nom: 'Faux pas', txt: (r) => `${r} essuie une polémique : sa renommée chute.` },
+    fuite:   { icon: '🗞️', w: 1, bon: true, nom: 'Fuite dans la presse', txt: (r) => `Un scandale interne éclabousse ${r} : elle perd du terrain.` },
+  };
+  const _opsActives = (a, sem = a.semaine) => (a.rivOps || []).filter(o => o.debut <= sem && o.fin >= sem);
+  function rivGainPct(m, sem) { const a = ensure(); if (!has('rivales')) return 0; let p = 0; _opsActives(a, sem).forEach(o => { if (o.type === 'guerre' && (!o.fam || o.fam === m.famille)) p -= 0.10; }); return p; }
+  function _operationsRivales(a, rng, bilan) {
+    bilan.rivNews = []; if (!has('rivales')) return; a.rivOps = (a.rivOps || []).filter(o => o.fin >= a.semaine); a.rivNews = a.rivNews || [];
+    const rivs = _archs(); if (!rivs.length) return;
+    const n = rng() < 0.15 ? 2 : (rng() < 0.55 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const tot = rivs.reduce((s, r) => s + 1 + (a.rivales[r.id].renommee / 100), 0); let x = rng() * tot; let r = rivs[0]; for (const c of rivs) { x -= 1 + a.rivales[c.id].renommee / 100; if (x <= 0) { r = c; break; } }
+      const st = a.rivales[r.id]; const types = Object.keys(OPS); const W = types.reduce((s, t) => s + OPS[t].w, 0); let y = rng() * W; let t = types[0]; for (const c of types) { y -= OPS[c].w; if (y <= 0) { t = c; break; } }
+      const op = OPS[t]; const fam = (RIVALES_META[r.id] || {}).fam || ['photo', 'video', 'spectacle', 'digital'][Math.floor(rng() * 4)]; const famNom = FAMILLES[fam] ? FAMILLES[fam].name.toLowerCase() : '';
+      if (_opsActives(a, a.semaine + 1).some(o => o.rival === r.id && o.type === t)) continue;
+      if (t === 'pub') st.renommee *= 1.05; else if (t === 'recrue') st.renommee *= 1.09; else if (t === 'faux') st.renommee *= 0.93; else if (t === 'fuite') st.renommee *= 0.95;
+      if (op.duree) a.rivOps.push({ rival: r.id, type: t, fam, debut: a.semaine + 1, fin: a.semaine + op.duree });
+      const news = { sem: a.semaine, rival: r.id, icon: op.icon, nom: op.nom, txt: op.txt(r.name, famNom), type: t, bon: !!op.bon, rivIcon: r.icon }; a.rivNews.unshift(news); bilan.rivNews.push(news);
+    }
+    if (a.rivNews.length > 14) a.rivNews.length = 14;
+  }
+  function opsRivales() { const a = ensure(); return _opsActives(a, a.semaine).map(o => ({ ...o, ...OPS[o.type], rivNom: rivaleNom(o.rival), rivIcon: rivaleIcon(o.rival), restantes: o.fin - a.semaine + 1, famNom: o.fam && FAMILLES[o.fam] ? FAMILLES[o.fam].name : '' })); }
+  const coutRiposte = () => 8 + 2 * niveauAgence(ensure().renommee);
+  const riposteDispo = id => { const a = ensure(); return Math.max(0, ((a.rivales[id] || {}).cd || 0) - a.semaine); };
+  /** Campagne de presse contre une rivale : sa renommée baisse, ses opérations en cours s'arrêtent. Coût en réputation, 4 semaines de délai. */
+  function riposter(id) {
+    const a = ensure(); if (!has('rivales') || !a.rivales[id]) return { error: 'inconnu' }; if (riposteDispo(id) > 0) return { error: 'delai', reste: riposteDispo(id) };
+    const c = coutRiposte(); if ((P().reputation || 0) < c) return { error: 'reputation', cout: c };
+    P().reputation -= c; const st = a.rivales[id]; const perte = Math.round(st.renommee * 0.08); st.renommee -= perte; st.cd = a.semaine + 4;
+    const nb = (a.rivOps || []).filter(o => o.rival === id && o.fin >= a.semaine).length; a.rivOps = (a.rivOps || []).filter(o => !(o.rival === id && o.fin >= a.semaine));
+    CWGameState.modifyResources({}); return { ok: true, cout: c, perte, stoppees: nb };
+  }
   function _scenDebauchage(id, rivId, rng) {
     const inst = CWGameState.getPlayerChar(id); const nm = inst ? (inst.nickname || (CWGameState.getCharDef(inst.charId) || {}).name) : 'la mannequin'; const niv = niveauAgence(ensure().renommee); const k = 2;
     const mk = (l, h, e) => ({ label: l, hint: h, eff: e }); const or = v => Math.round(v * 90 * k * (1 + 0.2 * niv) / 10) * 10;
@@ -269,6 +308,42 @@ const CWAgence = (() => {
   const _saisonActive = semaine => { if (!has('saisons')) return null; const s = saison(semaine); return s.etat === 'actif' ? s.evt : null; };
   const saisonGainPct = (m, semaine) => { const e = _saisonActive(semaine); return e && e.gain ? e.gain(m) : 0; };
   const saisonScandMult = (m, semaine) => { const e = _saisonActive(semaine); return e && e.scand ? e.scand(m) : 1; };
+
+  // ─── ÉVÈNEMENTS DU MONDE : l'actualité du secteur, annoncée au briefing, qui joue sur les gains, les scandales, la réputation, l'humeur ou les charges ───
+  // Calendrier déterministe : chaque période de 4 semaines contient, une fois sur cinq non, un évènement de 1 à 3 semaines. charge : en « unités d'or » (× niveau d'agence), négatif = aide.
+  const MONDE = [
+    { id: 'crise',     name: 'Crise du secteur',        icon: '📉', type: 'neg', duree: [2, 3], desc: 'Les budgets se serrent : gains −15 %.', gain: m => -0.15 },
+    { id: 'embellie',  name: 'Embellie économique',     icon: '📈', type: 'pos', duree: [2, 3], desc: 'Les annonceurs dépensent : gains +10 %.', gain: m => 0.10 },
+    { id: 'retro',     name: 'Tendance rétro',          icon: '📼', type: 'pos', duree: [2, 3], desc: 'Le style d\'avant revient : photo +20 %.', gain: m => m.famille === 'photo' ? 0.20 : 0, aff: m => m.famille === 'photo' },
+    { id: 'greve',     name: 'Grève des transports',    icon: '🚇', type: 'neg', duree: [1, 1], desc: 'Tout le monde arrive en retard : gains −10 %, humeur −3.', gain: m => -0.10, humeur: -3 },
+    { id: 'canicule',  name: 'Canicule',                icon: '🌡️', type: 'neg', duree: [1, 2], desc: 'Il fait trop chaud : humeur −3 par semaine, scandales +15 %.', scand: m => 1.15, humeur: -3 },
+    { id: 'people',    name: 'Affaire people',          icon: '📰', type: 'neg', duree: [1, 2], desc: 'Les médias sont à l\'affût : scandales +40 %, réputation gagnée +30 %.', scand: m => 1.4, rep: 1.3 },
+    { id: 'mecenat',   name: 'Mécénat culturel',        icon: '🎁', type: 'pos', duree: [1, 1], desc: 'Une fondation aide les agences : charges réduites cette semaine.', charge: -2 },
+    { id: 'influence', name: 'Vague d\'influence',      icon: '📱', type: 'pos', duree: [2, 2], desc: 'Les réseaux s\'emballent : digital +25 %.', gain: m => m.famille === 'digital' ? 0.25 : 0, aff: m => m.famille === 'digital' },
+    { id: 'streaming', name: 'Boom du streaming',       icon: '🎞️', type: 'pos', duree: [2, 2], desc: 'Les plateformes recrutent : vidéo +20 %.', gain: m => m.famille === 'video' ? 0.20 : 0, aff: m => m.famille === 'video' },
+    { id: 'salons',    name: 'Salons professionnels',   icon: '🤝', type: 'pos', duree: [1, 2], desc: 'Tout le monde se rencontre : réputation gagnée +40 %.', rep: 1.4 },
+    { id: 'fisc',      name: 'Contrôle fiscal',         icon: '🧾', type: 'neg', duree: [1, 1], desc: 'Un contrôle coûte cher : charges exceptionnelles cette semaine.', charge: 2 },
+    { id: 'luxe',      name: 'Marché du luxe en berne', icon: '💼', type: 'neg', duree: [2, 2], desc: 'Les grandes maisons réduisent la voilure : photo −15 %, spectacle −10 %.', gain: m => m.famille === 'photo' ? -0.15 : m.famille === 'spectacle' ? -0.10 : 0, aff: m => m.famille === 'photo' || m.famille === 'spectacle' },
+    { id: 'pubs',      name: 'Boycott publicitaire',    icon: '🚫', type: 'neg', duree: [1, 2], desc: 'Des marques quittent les réseaux : digital −20 %.', gain: m => m.famille === 'digital' ? -0.20 : 0, aff: m => m.famille === 'digital' },
+    { id: 'sport',     name: 'Grands jeux sportifs',    icon: '🏅', type: 'pos', duree: [2, 2], desc: 'Le sport domine l\'actualité : clip, live et maillot +20 %.', gain: m => ['clip', 'live', 'maillot'].includes(m.id) ? 0.20 : 0, aff: m => ['clip', 'live', 'maillot'].includes(m.id) },
+    { id: 'prix',      name: 'Cérémonie des récompenses', icon: '🏆', type: 'pos', duree: [1, 1], desc: 'La profession se met en scène : réputation +50 %, vidéo +10 %.', gain: m => m.famille === 'video' ? 0.10 : 0, rep: 1.5, aff: m => m.famille === 'video' },
+  ];
+  function _slotMonde(k) {
+    if (k < 0) return null; const rng = rngFrom(hashStr('monde' + k)); if (rng() < 0.2) return null;
+    const pick = k2 => { const r = rngFrom(hashStr('monde' + k2)); r(); return Math.floor(r() * MONDE.length); };
+    let i = pick(k); if (k > 0 && i === pick(k - 1)) i = (i + 1) % MONDE.length; const e = MONDE[i];
+    const off = Math.floor(rng() * 3); const [mn, mx] = e.duree; const dur = Math.min(mn + Math.floor(rng() * (mx - mn + 1)), 4 - off);
+    return { evt: e, off, dur };
+  }
+  /** Évènement du monde actif pour une semaine donnée : { evt, restantes, premiere } ou null (rien avant le niveau « monde »). */
+  function monde(semaine = ensure().semaine) {
+    if (!has('monde')) return null; const k = Math.floor((semaine - 1) / 4), w = (semaine - 1) % 4; const s = _slotMonde(k);
+    if (s && w >= s.off && w < s.off + s.dur) return { evt: s.evt, restantes: s.off + s.dur - w, premiere: w === s.off, duree: s.dur };
+    return null;
+  }
+  const mondeActif = semaine => { const m = monde(semaine); return m ? m.evt : null; };
+  const mondeGainPct = (m, semaine) => { const e = mondeActif(semaine); return e && e.gain ? e.gain(m) : 0; };
+  const mondeScandMult = (m, semaine) => { const e = mondeActif(semaine); return e && e.scand ? e.scand(m) : 1; };
   function calendrier() { const cur = saison(); const sem = ensure().semaine; const wy = _semAn(sem);
     return SAISONS.map(e => { const [an, d, f] = CAL_AN[e.id]; let first = sem - wy + d; if (first + (f - d) < sem) first += 52;
       return { ...e, courant: cur.evt === e && cur.etat === 'actif', annonce: cur.evt === e && cur.etat === 'annonce', semaineDebut: first, duree: f - d + 1, dans: Math.max(0, first - sem) }; }).sort((x, y) => x.semaineDebut - y.semaineDebut); }
@@ -349,7 +424,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (!a.offres || !a.offres.length || a.version < 2 || a.offres.some(o => o.debut == null)) { a.version = 2; a.planning = {}; a.tenuesJour = {}; a.offres = genererOffres(a.semaine); _injecterContrats(a); }
     return a;
   }
-  function freshMannequin(id) { return { energie: energieMax(id), humeur: 70, lassitude: 0, indispoJusqua: 0, semainesTravaillees: 0, reussites: {}, compteurs: { metier: {}, fam: {} }, tenues: {} }; }
+  function freshMannequin(id) { return { energie: energieMax(id), humeur: 70, loyaute: 60, lassitude: 0, indispoJusqua: 0, semainesTravaillees: 0, reussites: {}, compteurs: { metier: {}, fam: {} }, tenues: {} }; }
 
   function niveauAgence(renommee = ensure().renommee) {
     let n = 1; CONFIG.seuilsRenommee.forEach((s, i) => { if (renommee >= s) n = i + 1; }); return n;
@@ -896,7 +971,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const m = METIER_BY_ID[o.metier]; const ps = passifs(instanceId); const tg = tagGain(def, o);
     const tenueGain = t && _vise(t.eff, o) ? (t.eff.gainPct || 0) / 100 : 0;
     const aff = (CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
-    const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
+    const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine) + mondeGainPct(m, a.semaine) + rivGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) * mondeScandMult(m, a.semaine) });
     const f = _facteurGain(o); const cout = _coutEnergie(o, m) * (1 - 0.10 * (ps.distance || 0));
     const dfx = o.duo ? _duoFx(o, instanceId) : null;
     const sc = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
@@ -907,7 +982,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     tagP('honneur', 'Tag à l\'honneur', 1, M.honneur || []); tagP('recherche', 'Tag aimé du contact', 1, M.recherche || []); tagP('maison', 'Tag de la maison', 1, M.maison || []); tagP('tabou', 'Tag détesté', -1, M.tabou || []);
     if (tenueGain) bonus.push({ id: 'tenue', label: `Tenue ${t.def.name}`, pct: tenueGain, gain: part(tenueGain, tenueGain) });
     if (clientGainPct(o)) bonus.push({ id: 'fidele', label: 'Client fidèle', pct: clientGainPct(o), gain: part(clientGainPct(o), clientGainPct(o)) });
-    { const sg = saisonGainPct(m, a.semaine); if (sg) bonus.push({ id: 'saison', label: (_saisonActive(a.semaine) || {}).name || 'Temps fort', pct: sg, gain: part(sg, sg) }); }
+    { const sg = saisonGainPct(m, a.semaine), mg = mondeGainPct(m, a.semaine), rg = rivGainPct(m, a.semaine); if (sg) bonus.push({ id: 'saison', label: (_saisonActive(a.semaine) || {}).name || 'Temps fort', pct: sg, gain: part(sg, sg + mg + rg) }); if (mg) bonus.push({ id: 'monde', label: (mondeActif(a.semaine) || {}).name || 'Actualité', pct: mg, gain: part(mg, sg + mg + rg) }); if (rg) bonus.push({ id: 'rivale', label: 'Guerre des prix', pct: rg, gain: part(rg, sg + mg + rg) }); }
     if (fRep < 1) bonus.push({ id: 'lassitude', label: `Burn-out (${rk + 1}e fois ce métier)`, pct: fRep - 1, gain: tot - Math.round(tot / fRep) });
     const coutB = cout * bo.energie; const scB = clamp(sc * bo.scandale, 0, 0.6);
     return { moral: e.moral, duo: dfx, bonus, repet: rk, repMalus: 1 - fRep, burn: bo, gain: tot, scandale: scB, resultat: e.resultat, score: e.score, energie: Math.round(coutB), energieApres: Math.round(mq.energie - coutB), st, metier: m,
@@ -1046,6 +1121,177 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       profil: rc ? { nom: kar.name, note: rc.note } : null };
   }
 
+
+  // ─── VIE PRIVÉE : évènements personnels des mannequins (1 à 2 par semaine, avec un vrai choix) ───────────
+  // Effets possibles : humeur, énergie, indispo, loyauté (0-100, départ 60), or, rep. Une faible loyauté facilite le débauchage.
+  const loyaute = id => { const m = ensure().mannequins[id]; return m && m.loyaute != null ? m.loyaute : 60; };
+  const VIE = [
+    { id: 'famille', w: 3, ok: c => true, titre: 'Un appel de la famille', texte: c => `${c.nm} a reçu des nouvelles de sa famille${c.pays ? ` restée au pays (${c.pays})` : ''}. Elle aimerait rentrer quelques jours.`,
+      choix: [['Lui accorder une semaine', 'Elle rentre, revient apaisée', { indispo: 1, humeur: 20, loyaute: 8 }], ['Quelques jours en fin de semaine', 'Un compromis, billet payé', { or: -1, humeur: 8, loyaute: 3 }], ['Lui demander de rester', 'Le planning avant tout', { humeur: -12, loyaute: -6 }]] },
+    { id: 'voie', w: 2, ok: c => c.loy < 80, titre: 'L\'envie de changer de voie', texte: c => `${c.nm} songe à se lancer dans un projet personnel et se demande si l'agence est encore faite pour elle.`,
+      choix: [['Financer une formation', 'Elle y verra ton soutien', { or: -2, loyaute: 12, humeur: 8 }], ['Lui laisser du temps pour son projet', 'Une semaine pour elle', { indispo: 1, humeur: 12, loyaute: 7 }], ['Lui rappeler son contrat', 'Ferme, mais froid', { humeur: -8, loyaute: -8 }]] },
+    { id: 'burnout', w: 3, ok: c => c.energie < 45 || c.lass >= 3, titre: 'À bout de forces', texte: c => `${c.nm} avoue être épuisée. Elle n'a pas osé le dire plus tôt.`,
+      choix: [['Repos forcé', 'Une semaine complète', { indispo: 1, energie: 20, humeur: 8, loyaute: 4 }], ['La ménager un peu', 'Elle souffle, mais pas assez', { energie: 10, humeur: 2 }], ['Lui demander de tenir', 'Elle s\'exécute, à contrecœur', { energie: -6, humeur: -10, loyaute: -6 }]] },
+    { id: 'rivale', w: 2, ok: c => c.rivales && c.loy < 75, titre: 'Une rivale rôde', texte: c => `Une agence concurrente a contacté ${c.nm} en douce. Elle t'en parle, mais elle hésite.`,
+      choix: [['Faire une contre-offre', 'Ça coûte, mais elle reste', { or: -2, loyaute: 12, humeur: 6 }], ['Lui parler franchement', 'Gratuit, mais incertain', { loyaute: 4, humeur: 2 }], ['Ignorer', 'Et croiser les doigts', { loyaute: -8 }]] },
+    { id: 'viral', w: 2, bon: true, ok: c => true, titre: 'Une vidéo qui explose', texte: c => `Un extrait de coulisses où apparaît ${c.nm} devient viral.`,
+      choix: [['Surfer sur la vague', 'Visibilité maximale, mais ça fatigue', { rep: 4, humeur: 8, energie: -6 }], ['Rester discrets', 'Moins de bruit, moins de stress', { rep: 1, humeur: 4 }]] },
+    { id: 'idole', w: 1, bon: true, ok: c => true, titre: 'Face à son idole', texte: c => `${c.nm} croise celle qui l'a donné envie de faire ce métier.`,
+      choix: [['Lui laisser demander conseil', 'Un moment qu\'elle n\'oubliera pas', { humeur: 12, loyaute: 4, rep: 2 }], ['La laisser savourer', 'Rien d\'autre à faire', { humeur: 14 }]] },
+    { id: 'doute', w: 2, ok: c => c.age >= 30, titre: 'La crise de confiance', texte: c => `Face aux plus jeunes, ${c.nm} doute de sa place dans le métier.`,
+      choix: [['La rassurer', 'Lui rappeler ce qu\'elle vaut', { humeur: 8, loyaute: 8 }], ['Lui confier un rôle de mentor', 'Son expérience devient un atout', { humeur: 12, loyaute: 6, energie: -4 }], ['Ne rien dire', 'Le doute s\'installe', { humeur: -8, loyaute: -4 }]] },
+    { id: 'trac', w: 2, ok: c => c.age && c.age <= 22, titre: 'Le trac des débuts', texte: c => `${c.nm} est jeune, et la pression commence à peser.`,
+      choix: [['La coacher', 'Du temps pour la rassurer', { energie: -4, humeur: 10, loyaute: 6 }], ['La laisser se débrouiller', 'Ça forge, ou ça casse', { humeur: -6, loyaute: -3 }]] },
+    { id: 'voyage', w: 2, ok: c => c.humeur < 75, titre: 'Un besoin d\'évasion', texte: c => `${c.nm} rêve d'un week-end loin de tout.`,
+      choix: [['Lui offrir un week-end', 'Elle revient ressourcée', { or: -1.5, humeur: 18, energie: 18, loyaute: 7 }], ['Promettre « plus tard »', 'Elle prend note', { humeur: 2, loyaute: -2 }]] },
+    { id: 'rhume', w: 2, ok: c => true, titre: 'Un coup de froid', texte: c => `${c.nm} s'est mise à tousser. Elle jure que ça ira.`,
+      choix: [['Repos complet', 'Une semaine au chaud', { indispo: 1, energie: 12 }], ['Des soins express', 'Rapide, mais ça coûte', { or: -1, energie: 8 }], ['Continuer comme prévu', 'Elle serre les dents', { energie: -10, humeur: -6 }]] },
+
+    // ── liés au profil (taille, poids, âge, pays) : ton et choix bienveillants, jamais de régime imposé
+    { id: 'grande', w: 4, ok: c => c.taille >= 178, titre: 'Trop grande ?', texte: c => `Sur un shooting, un client a laissé entendre que ${c.nm} était « trop grande » pour sa collection. Elle fait semblant de n'avoir rien entendu.`,
+      choix: [['La défendre face au client', 'Tu prends sa défense, quitte à froisser', { rep: -2, humeur: 12, loyaute: 8 }], ['Lui rappeler que sa taille est un atout', 'Elle repart plus fière', { humeur: 8, loyaute: 4 }], ['Laisser couler', 'Elle encaisse en silence', { humeur: -8, loyaute: -4 }]] },
+    { id: 'podium', w: 3, bon: true, ok: c => c.taille >= 175, titre: 'Un physique de podium', texte: c => `Un créateur remarque la silhouette de ${c.nm} et se renseigne sur sa disponibilité pour une présentation.`,
+      choix: [['Négocier un bon cachet', 'Elle apprécie que tu la valorises', { or: 2, humeur: 8, loyaute: 4 }], ['Lui laisser choisir', 'Elle se sent respectée', { rep: 3, humeur: 12, loyaute: 6 }]] },
+    { id: 'petite', w: 4, ok: c => c.taille && c.taille <= 163, titre: 'Pas assez grande ?', texte: c => `Un créateur de défilé juge ${c.nm} « un peu petite » pour ses tenues. Elle en est blessée.`,
+      choix: [['Lui rappeler ses points forts', 'Du réconfort, des arguments', { humeur: 8, loyaute: 6 }], ['Proposer un autre créateur', 'Une porte se ferme, une autre s\'ouvre', { rep: 2, humeur: 5, loyaute: 4 }], ['Lui conseiller de s\'endurcir', 'Dur, mais c\'est le métier', { humeur: -8, loyaute: -6 }]] },
+    { id: 'minceur', w: 4, ok: c => c.imc && c.imc < 18.5, titre: 'Une styliste s\'inquiète', texte: c => `Une styliste prend l'agence à part : ${c.nm} lui paraît fatiguée et très mince. Elle n'a rien dit.`,
+      choix: [['Lui parler et la faire examiner', 'Sa santé passe avant tout', { or: -1, energie: 10, humeur: 6, loyaute: 10 }], ['La mettre au repos', 'Une semaine pour reprendre des forces', { indispo: 1, energie: 18, humeur: 8, loyaute: 6 }], ['Ne rien faire', 'Ça risque de s\'aggraver', { energie: -8, humeur: -8, loyaute: -8 }]] },
+    { id: 'remarque', w: 4, ok: c => c.imc && c.imc >= 24, titre: 'Une remarque blessante', texte: c => `Un client a fait une remarque déplacée sur la silhouette de ${c.nm}. Elle l'a mal pris, même si elle ne le montre pas.`,
+      choix: [['Recadrer le client', 'Tu l\'appelles et tu le dis clairement', { rep: -2, humeur: 14, loyaute: 10 }], ['La soutenir et la valoriser', 'Elle se sent entourée', { humeur: 10, loyaute: 6 }], ['Dire que ce n\'est pas grave', 'Elle se referme', { humeur: -10, loyaute: -8 }]] },
+    { id: 'mensurations', w: 3, ok: c => !!c.bonnet && c.taille > 0, titre: 'Des mensurations demandées', texte: c => `Un client réclame les mensurations détaillées de ${c.nm}. Elle se sent mal à l'aise à l'idée de les communiquer.`,
+      choix: [['Refuser en son nom', 'Tu protèges sa vie privée', { rep: -2, humeur: 10, loyaute: 10 }], ['Ne donner que le strict nécessaire', 'Un compromis professionnel', { humeur: 4, loyaute: 3 }], ['Tout transmettre', 'Plus simple, mais elle le vit mal', { humeur: -10, loyaute: -10 }]] },
+    { id: 'cliche', w: 3, ok: c => !!c.pays, titre: 'Un cliché de trop', texte: c => `Un client voudrait que ${c.nm} joue « l'exotique » à cause de son pays d'origine (${c.pays}). Elle refuse de s'enfermer dans un cliché.`,
+      choix: [['La soutenir', 'Elle choisit les projets qui lui ressemblent', { rep: -1, humeur: 12, loyaute: 9 }], ['Négocier le rôle', 'Elle accepte, à ses conditions', { or: 1, humeur: 4, loyaute: 2 }], ['Lui demander de jouer le jeu', 'Elle accepte, mais le vit mal', { or: 2, humeur: -12, loyaute: -7 }]] },
+    { id: 'langue', w: 2, ok: c => !!c.pays && c.pays.toLowerCase() !== 'france', titre: 'Le mal du pays', texte: c => `Loin de ${c.pays}, ${c.nm} se sent parfois seule. Les petites choses lui manquent.`,
+      choix: [['Organiser un dîner avec l\'équipe', 'Un peu de chaleur humaine', { or: -0.5, humeur: 12, loyaute: 6, energie: -3 }], ['La laisser appeler sa famille', 'Elle se sent comprise', { humeur: 8, loyaute: 3 }], ['Ne rien faire', 'Elle ravale sa nostalgie', { humeur: -6, loyaute: -3 }]] },
+    { id: 'maturite', w: 4, bon: true, ok: c => c.age >= 35, titre: 'La beauté de la maturité', texte: c => `Un magazine cherche un visage mature pour une campagne. Le nom de ${c.nm} est cité.`,
+      choix: [['Accepter pour elle', 'Une belle visibilité', { rep: 5, humeur: 12, loyaute: 6, energie: -5 }], ['La laisser décider', 'Elle apprécie ta confiance', { rep: 3, humeur: 16, loyaute: 8 }]] },
+    { id: 'nouveau', w: 4, bon: true, ok: c => c.age && c.age <= 22, titre: 'Un nouveau visage', texte: c => `Un magazine veut un « nouveau visage » pour sa prochaine couverture, et pense à ${c.nm}.`,
+      choix: [['Foncer', 'Une exposition énorme, un gros stress', { rep: 5, humeur: 8, energie: -8 }], ['Négocier une exclusivité', 'Plus de cachet, moins de liberté', { or: 2, rep: 2, humeur: 4 }]] },
+    { id: 'age', w: 2, ok: c => c.age >= 28 && c.age <= 32, titre: 'Un cap symbolique', texte: c => `${c.nm} passe un cap et s'interroge sur la suite de sa carrière.`,
+      choix: [['Parler de ses projets', 'Elle se sent considérée', { humeur: 8, loyaute: 8 }], ['La féliciter pour son parcours', 'Un peu de reconnaissance', { humeur: 10, loyaute: 4 }], ['Parler d\'autre chose', 'Elle reste sur sa faim', { humeur: -4, loyaute: -3 }]] },
+    // ── relations de couple (état mémorisé par mannequin : célibataire / en couple / mariée, enfants, parents)
+    { id: 'miseCouple', w: 3, bon: true, ok: c => !c.vie.couple, titre: 'Un nouvel amour', texte: c => `${c.nm} a rencontré quelqu'un. Cette fois, c'est sérieux : elle rayonne… et a la tête ailleurs.`,
+      choix: [['L\'encourager', 'Elle se sent soutenue', { humeur: 14, energie: -4, loyaute: 4, etat: { couple: 'couple' } }], ['Rester discret', 'Ni pour, ni contre', { humeur: 6, etat: { couple: 'couple' } }], ['Lui rappeler que le métier prend du temps', 'Le message passe… froidement', { humeur: -5, loyaute: -3, etat: { couple: 'couple' } }]] },
+    { id: 'rupture', w: 3, ok: c => c.vie.couple === 'couple', titre: 'Un cœur brisé', texte: c => c.vie.mariee ? `${c.nm} annonce qu'elle divorce. Elle essaie de ne pas laisser sa vie privée envahir le travail.` : `${c.nm} vient de se séparer. Elle fait bonne figure, mais ça se voit.`,
+      choix: [['Être à l\'écoute', 'Du temps et de la compassion', { humeur: 10, energie: -4, loyaute: 6, etat: { couple: null } }], ['La mettre en congé', 'Une semaine pour souffler', { indispo: 1, humeur: 16, loyaute: 4, etat: { couple: null } }], ['Lui conseiller de se changer les idées', 'Elle encaisse, sans plus', { humeur: -6, loyaute: -3, etat: { couple: null } }]] },
+    { id: 'tromperie', w: 2, ok: c => !!c.vie.couple, titre: 'Une trahison', texte: c => `${c.nm} découvre que son partenaire la trompe. Elle est sous le choc.`, cd: 12,
+      choix: [['L\'accompagner', 'Tu es là quand elle en a besoin', { humeur: 6, energie: -5, loyaute: 10, etat: { couple: null } }], ['Lui offrir une semaine de congé', 'Elle a besoin de temps', { indispo: 1, humeur: 12, loyaute: 6, etat: { couple: null } }], ['Lui demander de rester professionnelle', 'Elle serre les dents', { humeur: -14, loyaute: -8, etat: { couple: null } }]] },
+    { id: 'rumeur', w: 2, ok: c => !!c.vie.couple, titre: 'Une rumeur d\'infidélité', texte: c => `Un tabloïd laisse entendre que ${c.nm} trompe son partenaire. Ce n'est pas la première fois qu'on parle d'elle.`, cd: 12,
+      choix: [['Démentir publiquement', 'Ça coûte, ça calme', { or: -1, rep: 2, humeur: 4, loyaute: 4 }], ['La laisser s\'expliquer', 'Elle se sent écoutée', { humeur: 6, loyaute: 6, rep: -2 }], ['Ne rien dire', 'La rumeur enfle', { rep: -4, humeur: -8 }]] },
+    { id: 'jalousie', w: 2, ok: c => !!c.vie.couple, titre: 'Des horaires difficiles', texte: c => `Le conjoint de ${c.nm} supporte mal ses horaires et ses déplacements. Les disputes se multiplient.`,
+      choix: [['Aménager ses horaires', 'Un geste, mais un coût pour l\'agence', { energie: 8, humeur: 10, loyaute: 8 }], ['Lui conseiller d\'en parler', 'Elle apprécie ton soutien', { humeur: 4, loyaute: 3 }], ['Lui rappeler son engagement', 'Elle se sent incomprise', { humeur: -8, loyaute: -6 }]] },
+    { id: 'mariage', w: 3, bon: true, long: true, cd: 8, ok: c => c.vie.couple === 'couple' && !c.vie.mariee && c.sem - (c.vie.depuis || 0) >= 16, titre: 'Un mariage !', texte: c => `${c.nm} va se marier ! Elle sera absente deux semaines (cérémonie, puis voyage de noces).`,
+      choix: [['Organiser une réception à l\'agence', 'Un moment inoubliable', { or: -2, indispo: 2, humeur: 25, loyaute: 12, etat: { mariee: true } }], ['Offrir un beau cadeau', 'Un geste apprécié', { or: -1, indispo: 2, humeur: 18, loyaute: 8, etat: { mariee: true } }], ['Lui souhaiter simplement du bonheur', 'Sincère, mais modeste', { indispo: 2, humeur: 10, loyaute: 3, etat: { mariee: true } }]] },
+    { id: 'grossesse', w: 2.5, bon: true, cd: 20, wf: c => c.age > 40 ? 0.3 : 1, ok: c => c.vie.couple === 'couple' && !c.vie.enceinte && c.age >= 23 && c.age < 50 && c.vie.enfants < 5 && c.sem - (c.vie.derniereNaissance == null ? -99 : c.vie.derniereNaissance) >= 8, titre: 'Un heureux événement', texte: c => `${c.nm} attend un enfant ! Elle travaillera jusqu'à 4 semaines avant la naissance, puis partira en congé (12 semaines au total, hors de l'équipe).`,
+      choix: [['Organiser un pot et lui promettre sa place', 'Elle reviendra avec plaisir', { or: -1, humeur: 22, loyaute: 14, etat: { enceinte: true } }], ['Lui envoyer un cadeau', 'Une attention touchante', { or: -0.5, humeur: 16, loyaute: 9, etat: { enceinte: true } }], ['Lui souhaiter bonne chance', 'Sobre et professionnel', { humeur: 10, loyaute: 4, etat: { enceinte: true } }]] },
+    // ── famille
+    { id: 'visiteParents', w: 2, bon: true, ok: c => true, titre: 'Les parents en visite', texte: c => `Les parents de ${c.nm} lui rendent visite en ville.`,
+      choix: [['Lui libérer sa soirée', 'Elle en profite pleinement', { humeur: 12, loyaute: 4 }], ['Les inviter à l\'agence', 'Ils repartent conquis', { humeur: 10, rep: 1, loyaute: 6, energie: -2 }], ['Ne rien changer', 'Elle les voit entre deux rendez-vous', { humeur: -3 }]] },
+    { id: 'decesProche', w: 1.5, cd: 12, ok: c => true, titre: 'Un deuil', texte: c => `Un proche de ${c.nm} vient de décéder. Elle est effondrée et sera absente une semaine.`,
+      choix: [['Être présent pour elle', 'Elle se sent soutenue', { indispo: 1, humeur: 8, loyaute: 14 }], ['Lui envoyer des fleurs et un mot', 'Un geste sincère', { or: -0.3, indispo: 1, humeur: 2, loyaute: 8 }], ['Respecter son silence', 'Elle le vit seule', { indispo: 1, humeur: -6, loyaute: 2 }]] },
+    { id: 'maladieProche', w: 2, ok: c => true, titre: 'Un proche hospitalisé', texte: c => `Un proche de ${c.nm} est hospitalisé. Elle s'inquiète et dort mal.`,
+      choix: [['Lui laisser le temps d\'être auprès de lui', 'Une semaine', { indispo: 1, humeur: 6, loyaute: 10 }], ['Alléger son planning', 'Elle peut passer des coups de fil', { energie: 6, humeur: 4, loyaute: 4 }], ['Lui demander de tenir', 'Elle se ronge les sangs', { humeur: -10, energie: -6, loyaute: -6 }]] },
+    { id: 'enfantMalade', w: 3, enf: true, ok: c => c.vie.enfants > 0, titre: 'Son enfant est malade', texte: c => `${c.enfTxt} de ${c.nm} a de la fièvre et elle doit s'en occuper.`,
+      choix: [['Lui accorder un congé', 'Une semaine à ses côtés', { indispo: 1, humeur: 6, loyaute: 10 }], ['Lui laisser des horaires souples', 'Elle jongle comme elle peut', { energie: -6, humeur: 4, loyaute: 4 }], ['Refuser : le planning est trop chargé', 'Elle ne l\'oubliera pas', { humeur: -12, loyaute: -10 }]] },
+    { id: 'garde', w: 2, enf: true, ok: c => c.vie.enfants > 0, titre: 'Un souci de garde', texte: c => `La nounou de ${c.nm} lui fait faux bond pour ${c.enfTxtLe}. Elle ne sait pas comment s'organiser.`,
+      choix: [['Payer une garde en urgence', 'Un coup de main, un coût', { or: -0.7, humeur: 8, loyaute: 8 }], ['L\'autoriser à venir avec son enfant', 'Ce n\'est pas idéal, mais ça dépanne', { energie: -6, humeur: 5, loyaute: 5 }], ['Lui demander de se débrouiller', 'Elle y arrive, de justesse', { humeur: -8, energie: -8, loyaute: -6 }]] },
+    { id: 'enfantFete', w: 1, bon: true, enf: true, ok: c => c.vie.enfants > 0, titre: 'Une fête d\'école', texte: c => `C'est la fête d'école de ${c.enfTxtDe}. ${c.nm} aimerait y être.`,
+      choix: [['La laisser y aller', 'Une demi-journée de moins', { humeur: 14, loyaute: 6 }], ['Lui envoyer un cadeau pour l\'enfant', 'Touchant', { or: -0.3, humeur: 8, loyaute: 4 }]] },
+    // ── santé, accidents, quotidien
+    { id: 'maladie', w: 2, ok: c => true, titre: 'Une grosse grippe', texte: c => `${c.nm} est clouée au lit par une grosse grippe.`,
+      choix: [['Repos complet', 'Deux semaines pour guérir', { indispo: 2, energie: 20, loyaute: 4 }], ['Médecin et repos court', 'Une semaine, bien soignée', { or: -1, indispo: 1, energie: 10, loyaute: 6 }], ['Lui demander de revenir vite', 'Elle serre les dents', { energie: -14, humeur: -8, loyaute: -8 }]] },
+    { id: 'accident', w: 1.5, cd: 10, ok: c => true, titre: 'Un accident', texte: c => `${c.nm} a eu un accident en rentrant chez elle. Rien de grave, mais elle est secouée.`,
+      choix: [['Prendre en charge les frais', 'Elle est très touchée', { or: -2, indispo: 2, humeur: 6, loyaute: 10 }], ['Lui laisser gérer la procédure', 'Le minimum', { indispo: 2, humeur: -4 }], ['Lui demander de revenir vite', 'Elle revient, à contrecœur', { indispo: 1, humeur: -12, energie: -8, loyaute: -10 }]] },
+    { id: 'retard', w: 3, ok: c => true, titre: 'En retard', texte: c => `${c.nm} est arrivée très en retard à un rendez-vous. Le client n'était pas ravi.`,
+      choix: [['Passer l\'éponge', 'Tout le monde a droit à un écart', { humeur: 3, loyaute: 2, rep: -1 }], ['Lui faire une remarque ferme', 'Elle comprend, sans en faire un drame', { humeur: -4, rep: 1 }], ['Retenue sur son cachet', 'Elle se sent punie', { or: 1, humeur: -10, loyaute: -6 }]] },
+    { id: 'demenagement', w: 2, ok: c => true, titre: 'Un déménagement', texte: c => `${c.nm} déménage cette semaine. Elle est débordée entre les cartons et les rendez-vous.`,
+      choix: [['Lui accorder une journée', 'Elle s\'organise mieux', { humeur: 10, loyaute: 5 }], ['Lui donner un coup de main', 'Un joli geste', { or: -0.5, humeur: 8, loyaute: 6, energie: -3 }], ['Ne rien faire', 'Elle s\'en sort seule', { energie: -8, humeur: -4 }]] },
+    { id: 'animal', w: 1, bon: true, ok: c => true, titre: 'Un compagnon à quatre pattes', texte: c => `${c.nm} vient d'adopter un chiot. Elle ne parle plus que de ça.`,
+      choix: [['Lui demander des photos', 'Toute l\'équipe est conquise', { humeur: 12, loyaute: 3 }], ['Autoriser le chiot à l\'agence', 'Ambiance garantie', { humeur: 16, loyaute: 5, energie: -3 }]] },
+    { id: 'permis', w: 1, bon: true, ok: c => true, titre: 'Le permis !', texte: c => `${c.nm} a enfin décroché son permis de conduire.`,
+      choix: [['Lui offrir un petit cadeau', 'Elle est ravie', { or: -0.3, humeur: 12, loyaute: 4 }], ['La féliciter', 'Un joli moment', { humeur: 8 }]] },
+    { id: 'vol', w: 1.5, ok: c => true, titre: 'Un cambriolage', texte: c => `${c.nm} a été cambriolée. Son matériel a disparu et elle ne se sent plus en sécurité.`,
+      choix: [['Lui prêter de quoi se remettre', 'Tu la dépannes', { or: -1, humeur: 8, loyaute: 8 }], ['L\'accompagner au commissariat', 'Un soutien précieux', { humeur: 6, energie: -4, loyaute: 6 }], ['Lui dire qu\'elle se débrouillera', 'Elle le prend mal', { humeur: -12, loyaute: -8 }]] },
+    { id: 'admirateur', w: 1.5, ok: c => true, titre: 'Un admirateur trop insistant', texte: c => `Un admirateur harcèle ${c.nm} de messages et l'attend à la sortie. Elle a peur.`,
+      choix: [['Renforcer la sécurité', 'Un gardien l\'accompagne', { or: -1, humeur: 10, loyaute: 10 }], ['Porter plainte avec elle', 'Long, mais rassurant', { humeur: 6, energie: -4, loyaute: 8 }], ['Minimiser', 'Elle se sent abandonnée', { humeur: -14, loyaute: -10 }]] },
+    { id: 'concours', w: 1, bon: true, ok: c => true, titre: 'Un coup de chance', texte: c => `${c.nm} remporte un petit concours en ligne. Elle est de très bonne humeur.`,
+      choix: [['Fêter ça avec elle', 'Un bon moment d\'équipe', { humeur: 12, loyaute: 4, energie: -2 }], ['Simplement la féliciter', 'Elle sourit toute la semaine', { humeur: 8 }]] },
+    // ── rivalités et amitiés entre mannequins
+    { id: 'rivalite', w: 3, pair: true, ok: c => true, titre: 'Une rivalité', texte: c => `${c.nm} et ${c.nm2} ne se supportent plus : remarques, piques, regards noirs… L'ambiance se dégrade.`,
+      choix: [['Les rapprocher', 'Un déjeuner à trois pour crever l\'abcès', { humeur: 4, humeurAutre: 4, energie: -3 }], ['Les séparer sur le planning', 'Chacune de son côté, un temps', { humeur: 1, humeurAutre: 1 }], ['Prendre parti', 'Tu défends la première, l\'autre est vexée', { humeur: 10, humeurAutre: -12, loyaute: 6 }]] },
+    { id: 'amitie', w: 2, pair: true, bon: true, ok: c => true, titre: 'Une belle amitié', texte: c => `${c.nm} et ${c.nm2} sont devenues inséparables. Elles se soutiennent et se motivent.`,
+      choix: [['Les encourager', 'Elles se sentent soutenues', { humeur: 8, humeurAutre: 8 }], ['Ne pas intervenir', 'Ça se passe très bien sans toi', { humeur: 4, humeurAutre: 4 }]] },
+    // ── liés au caractère (la stat que la mannequin aime)
+    { id: 'defiAudace', w: 3, ok: c => c.aime === 'audace', titre: 'Une envie de défi', texte: c => `${c.nm} rêve d'un projet audacieux : une cascade pour un clip. Elle ne demande que ta permission.`,
+      choix: [['Lui laisser tenter', 'Spectaculaire, mais risqué', { rep: 4, humeur: 14, energie: -8, loyaute: 5 }], ['Proposer une version plus prudente', 'Un compromis qui la déçoit un peu', { rep: 1, humeur: 4, loyaute: 2 }], ['Refuser', 'Trop dangereux, mais elle fait la moue', { humeur: -8, loyaute: -4 }]] },
+    { id: 'ruse', w: 3, bon: true, ok: c => c.aime === 'malice', titre: 'Un coup bien joué', texte: c => `${c.nm} a flairé et déjoué une petite manœuvre d'une agence concurrente.`,
+      choix: [['La féliciter publiquement', 'Elle adore briller', { rep: 3, humeur: 12, loyaute: 6 }], ['Lui offrir un petit extra', 'Une prime méritée', { or: -0.5, humeur: 10, loyaute: 8 }]] },
+    { id: 'candeur', w: 3, ok: c => c.aime === 'candeur', titre: 'Une gentillesse abusée', texte: c => `Un client profite de la gentillesse de ${c.nm} pour lui demander des « petits services » gratuits.`,
+      choix: [['Cadrer le client', 'Elle se sent protégée', { rep: -1, humeur: 12, loyaute: 10 }], ['Lui apprendre à dire non', 'Une leçon utile', { humeur: 6, loyaute: 5, energie: -3 }], ['Ne rien faire', 'Elle n\'ose pas se plaindre', { humeur: -10, energie: -6, loyaute: -6 }]] },
+    { id: 'marathon', w: 3, ok: c => c.aime === 'endurance', titre: 'Un marathon', texte: c => `${c.nm} s'est inscrite à un marathon et s'entraîne tôt chaque matin.`,
+      choix: [['L\'encourager', 'Elle est ravie de ton soutien', { humeur: 12, energie: -6, loyaute: 5 }], ['Lui conseiller de ménager ses forces', 'Raisonnable, mais un peu frustrant', { humeur: 2, energie: 6 }], ['Lui offrir l\'inscription', 'Un joli geste', { or: -0.5, humeur: 14, loyaute: 8, energie: -4 }]] },
+    { id: 'photographe', w: 3, bon: true, ok: c => c.aime === 'charme', titre: 'Un photographe célèbre', texte: c => `Un photographe très connu remarque ${c.nm} et demande à la revoir pour un projet personnel.`,
+      choix: [['Négocier son cachet', 'Elle apprécie ton soutien', { or: 2, rep: 2, humeur: 8, loyaute: 4 }], ['La laisser décider', 'Elle se sent libre', { rep: 3, humeur: 14, loyaute: 8 }]] },
+    { id: 'limite', w: 3, ok: c => c.aime === 'sensualite', titre: 'Un client déplacé', texte: c => `Un client a eu un comportement déplacé envers ${c.nm} pendant une séance. Elle n'a pas osé réagir sur le moment.`,
+      choix: [['Rompre avec ce client', 'Tu la défends, quitte à perdre un contrat', { or: -2, rep: -1, humeur: 16, loyaute: 14 }], ['Recadrer le client fermement', 'Ça passe, et elle est rassurée', { humeur: 10, loyaute: 8 }], ['Minimiser l\'incident', 'Elle se sent abandonnée', { humeur: -14, loyaute: -12 }]] },
+    { id: 'fete', w: 1, bon: true, ok: c => !!c.pays, titre: 'La fête du pays', texte: c => `${c.nm} est invitée à une grande fête dans son pays natal (${c.pays}).`,
+      choix: [['La laisser partir une semaine', 'Elle en rêvait', { indispo: 1, humeur: 18, loyaute: 8 }], ['La faire participer en visio', 'Un peu de là-bas, ici', { humeur: 8, loyaute: 2, energie: -3 }]] },
+  ];
+  // ── État de vie d'une mannequin (couple, enfants, parents) : tiré une fois, de façon stable, d'après son identifiant et son âge
+  function vieEtat(id) {
+    const mq = ensure().mannequins[id]; if (!mq) return { couple: null, enfants: 0 };
+    if (!mq.vie || mq.vie.v !== 3) { const o = mq.vie || {}; mq.vie = { v: 3, couple: mq.vie && mq.vie.v === 2 ? null : null, depuis: -20, enfants: 0, mariee: false }; }   // départ : célibataire, sans enfant
+    return mq.vie;
+  }
+  /** Âge actuel : âge de la fiche + 1 an par tranche de 52 semaines écoulées depuis son anniversaire (propre à chaque mannequin). */
+  function _annivOffset(id) { return 6 + hashStr('anniv' + id) % 46; }
+  function ageDe(id) { const inst = CWGameState.getPlayerChar(id); const def = inst && _def(inst); const base = def && def.profil && def.profil.age; if (!base) return 0;
+    const sem = ensure().semaine, off = _annivOffset(id); return base + (sem >= off ? Math.floor((sem - off) / 52) + 1 : 0); }
+  const _CONGE = { id: 'conge', titre: 'Le début du congé', texte: c => `${c.nm} commence son congé maternité : la naissance est prévue dans 4 semaines. Elle sera absente 12 semaines au total et quitte l'équipe.`,
+    choix: [['Lui souhaiter un bon repos', 'Elle part sereine', { indispo: 12, humeur: 10, loyaute: 8 }], ['Lui offrir un cadeau de naissance', 'Un geste très apprécié', { or: -0.7, indispo: 12, humeur: 14, loyaute: 12 }], ['Rester en contact discret', 'Elle sait qu\'elle peut compter sur vous', { indispo: 12, humeur: 6, loyaute: 5 }]] };
+  const _NAISS = { id: 'naissanceJour', bon: true, titre: 'Bienvenue au bébé !', texte: c => `${c.nm} a donné naissance à un enfant. Toute l'agence est aux anges.`,
+    choix: [['Envoyer un grand bouquet et un cadeau', 'Elle est très touchée', { or: -0.8, humeur: 16, loyaute: 10, etat: { enfants: 1 } }], ['Un petit mot', 'Simple et sincère', { humeur: 8, loyaute: 4, etat: { enfants: 1 } }], ['Attendre son retour', 'Elle remarquera le silence', { humeur: -4, loyaute: -3, etat: { enfants: 1 } }]] };
+  const _ANNIV = { id: 'anniv', bon: true, titre: 'Un anniversaire', texte: c => `${c.nm} fête ses ${c.age} ans cette semaine.`,
+    choix: [['Une fête surprise', 'Toute l\'agence est là', { or: -1, humeur: 16, loyaute: 6, energie: -3 }], ['Un mot et des fleurs', 'Simple et sincère', { or: -0.3, humeur: 6, loyaute: 2 }], ['Ne rien faire', 'Elle remarquera', { humeur: -8, loyaute: -4 }]] };
+  function _ctxVie(a, id) {
+    const inst = CWGameState.getPlayerChar(id); if (!inst) return null; const def = _def(inst); const mq = a.mannequins[id]; const pr = (def && def.profil) || {};
+    return { id, nm: inst.nickname || (def && def.name) || 'La mannequin', age: ageDe(id), pays: pr.paysNaissance || '', taille: pr.taille || 0, poids: pr.poids || 0, bonnet: pr.bonnet || '', imc: (pr.taille && pr.poids) ? pr.poids / Math.pow(pr.taille / 100, 2) : 0,
+      energie: mq.energie, humeur: mq.humeur, lass: mq.lassitude || 0, loy: loyaute(id), rivales: has('rivales'), vie: vieEtat(id), sem: a.semaine, contrat: !!contratDe(id), aime: (() => { try { const k = CC().of(def); return k && k.aimee; } catch (e) { return null; } })() };
+  }
+  function _mkVie(a, ev, c, rng, autreId) {
+    const niv = niveauAgence(a.renommee); const or$ = v => Math.round(v * 90 * (1 + 0.2 * niv) / 10) * 10;
+    if (ev.enf) { const n = c.vie.enfants, k = 1 + Math.floor(rng() * n); const ord = k === 1 ? '1er' : k + 'e'; c = { ...c, enfTxt: n === 1 ? 'L\'enfant' : `L'un de ses ${n} enfants (le ${ord})`, enfTxtLe: n === 1 ? 'son enfant' : `l'un de ses ${n} enfants`, enfTxtDe: n === 1 ? 'l\'enfant' : `l'un des enfants` }; }
+    const scale = e => { const o = { ...e }; if (o.or) o.or = o.or < 0 ? -or$(-o.or) : or$(o.or); return o; };
+    return { id: c.id, autre: autreId || undefined, ev: ev.id, j: Math.floor(rng() * 6), debut: 18, bon: !!ev.bon, vie: true, gravite: 'mineur', metier: null, lieu: 'Vie privée', ligne: -1, resolu: false,
+      scenario: { id: 'vie_' + ev.id, titre: ev.titre, texte: ev.texte(c), choix: ev.choix.map(([l, h, e]) => ({ label: l, hint: h, eff: scale(e) })), profil: null } };
+  }
+  /** Grossesse : annonce → congé 4 semaines avant la naissance → naissance 36 semaines après l'annonce → retour 8 semaines plus tard. */
+  function _maternite(a, rng, deja) {
+    const out = []; const M = CONFIG.maternite;
+    Object.keys(a.mannequins).forEach(id => { const v = a.mannequins[id].vie; const g = v && v.enceinte; if (!g) return; const c = _ctxVie(a, id); if (!c) return;
+      if (!g.conge_ok && a.semaine >= g.naissance - M.avant) { g.conge_ok = true; out.push(_mkVie(a, _CONGE, c, rng)); }
+      if (g.conge_ok && a.semaine >= g.naissance) { v.enceinte = null; v.derniereNaissance = a.semaine; out.push(_mkVie(a, _NAISS, c, rng)); } });
+    return out;
+  }
+  /** Anniversaires du jour : un par mannequin de l'équipe, une fois toutes les 52 semaines. */
+  function _anniversaires(a, rng, deja) {
+    const out = []; a.actifs.forEach(id => { const off = _annivOffset(id); if (a.semaine >= off && (a.semaine - off) % 52 === 0 && !deja.some(d => d.id === id && d.ev === 'anniv')) { const c = _ctxVie(a, id); if (c && c.age) out.push(_mkVie(a, _ANNIV, c, rng)); } });
+    return out;
+  }
+  function _pickVie(a, rng, deja) {
+    a.vieLog = a.vieLog || {};
+    const act = a.actifs.filter(id => !(a.mannequins[id].indispoJusqua > a.semaine) && !deja.some(d => d.id === id || d.autre === id) && a.semaine - (a.mannequins[id].vieSem == null ? -9 : a.mannequins[id].vieSem) >= 3);
+    const pairs = [];
+    act.forEach(id => { const c = _ctxVie(a, id); if (!c) return;
+      VIE.forEach(ev => { if (a.semaine - (a.vieLog[ev.id] == null ? -99 : a.vieLog[ev.id]) < (ev.cd || 6) || deja.some(d => d.ev === ev.id)) return; if (ev.long && c.contrat) return; if (!ev.ok(c)) return;
+        if (ev.pair) { act.forEach(o => { if (o === id) return; const c2 = { ...c, nm2: (_ctxVie(a, o) || {}).nm || 'une autre mannequin' }; pairs.push({ ev, c: c2, w: ev.w, autre: o }); }); }
+        else pairs.push({ ev, c, w: ev.w * (ev.wf ? ev.wf(c) : 1) * (ev.enf ? c.vie.enfants : 1) }); }); });
+    if (!pairs.length) return null; let r = rng() * pairs.reduce((s, p) => s + p.w, 0); let p = pairs[0]; for (const q of pairs) { r -= q.w; if (r <= 0) { p = q; break; } }
+    a.vieLog[p.ev.id] = a.semaine; a.mannequins[p.c.id].vieSem = a.semaine; if (p.autre) a.mannequins[p.autre].vieSem = a.semaine;
+    return _mkVie(a, p.ev, p.c, rng, p.autre);
+  }
+
   // ─── BONNES SURPRISES (évènements positifs) ────────────────────────────────
   const CHANCES = [
     { id: 'conquis', fam: ['photo', 'video', 'spectacle', 'digital'], res: ['superbe'], titre: 'Client conquis', texte: n => `Le client est sous le charme de ${n} et veut aller plus loin.`,
@@ -1104,12 +1350,17 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       if (e.humeur) { mq.humeur = clamp(mq.humeur + e.humeur, 0, 100); done.humeur = e.humeur; }
       if (e.stat) { mq.mods = mq.mods || []; mq.mods.push({ stat: e.stat.stat, val: e.stat.val, jusqua: a.semaine + e.stat.semaines }); done.stat = e.stat; }
       if (e.indispo) { mq.indispoJusqua = Math.max(mq.indispoJusqua || 0, a.semaine + e.indispo); done.indispo = e.indispo; }
+      if (e.loyaute) { mq.loyaute = clamp((mq.loyaute == null ? 60 : mq.loyaute) + e.loyaute, 0, 100); done.loyaute = e.loyaute; }
+      if (s.vie) { mq.vieN = (mq.vieN || 0) + 1; mq.journal = mq.journal || []; mq.journal.unshift({ sem: a.semaine, titre: s.scenario.titre, choix: c.label, bon: !!s.bon }); if (mq.journal.length > 40) mq.journal.length = 40; }
+      if (e.etat) { const v = vieEtat(s.id); if ('couple' in e.etat) { v.couple = e.etat.couple; v.depuis = a.semaine; } if (e.etat.enfants) v.enfants = Math.min(5, v.enfants + e.etat.enfants); if ('mariee' in e.etat) v.mariee = e.etat.mariee; if (e.etat.enceinte) v.enceinte = { debut: a.semaine, naissance: a.semaine + CONFIG.maternite.gestation }; if (v.couple === null) v.mariee = false; done.etat = true; }
+      // absence longue (≥ 4 semaines) : elle quitte l'équipe le temps de son absence (plus de salaire, place libérée)
+      if (e.indispo >= 4) { a.actifs = a.actifs.filter(x => x !== s.id); Object.keys(a.planning || {}).forEach(k => { if (a.planning[k] === s.id) delete a.planning[k]; }); done.quitte = true; }
     }
     if (e.humeurAutre && s.autre && a.mannequins[s.autre]) { const m2 = a.mannequins[s.autre]; m2.humeur = clamp(m2.humeur + e.humeurAutre, 0, 100); done.humeurAutre = e.humeurAutre; }
     s.resolu = true; s.choix = idx; s.issue = { label: c.label, effets: done };
     return s.issue;
   }
-  function scandalesEnAttente() { const b = ensure().derniersResultats; return b ? b.scandales.concat(b.chances || []).filter(s => !s.resolu && s.scenario) : []; }
+  function scandalesEnAttente() { const b = ensure().derniersResultats; return b ? b.scandales.concat(b.chances || [], b.vies || []).filter(s => !s.resolu && s.scenario) : []; }
   /** Filet de sécurité : tranche d'office les scandales laissés en attente (premier choix). */
   function resoudreAuto() { scandalesEnAttente().forEach(s => resoudreScandale(s, 0)); }
 
@@ -1122,7 +1373,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   function lancerSemaine(opts = {}) {
     resoudreAuto(); _usedScen = [];
     const a = ensure(); const rng = opts.rng || rngFrom(a.semaine * 104729 + 7);
-    const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], chances: [], clients: [], loyer: 0, parMannequin: {} };
+    const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], chances: [], vies: [], clients: [], loyer: 0, parMannequin: {} };
     const servis = new Set(); bilan.saison = null; const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
     const malus = {}; const repet = {};                        // instanceId -> jour jusqu'auquel les gains sont −20 % ; repet[id][métier] = nombre de fois déjà fait cette semaine
     for (let j = 0; j < CONFIG.jours; j++) {
@@ -1147,7 +1398,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           const aff = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
           const tn = tenuePortee(id, o); const stT = stats(id, { tenue: tn && tn.eff }); const tg = tagGain(defM, o, a.semaine);
           const tenueGain = tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
-          const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) });
+          const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine) + mondeGainPct(m, a.semaine) + rivGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) * mondeScandMult(m, a.semaine) });
           const f = _facteurGain(o); const dfx = o.duo ? _duoFx(o, id) : null;
           const rkM = (repet[id] = repet[id] || {}); const rk = rkM[m.id] || 0; rkM[m.id] = rk + 1; const fRep = facteurRepetition(rk); const bo = burnout(rk); cout *= bo.energie;
           let gain = e.gain * f * (dfx ? dfx.gain : 1) * fRep * (o.contrat ? CONFIG.contrats.bonus : 1); const ligne = { contact: o.contact || null, repMalus: fRep < 1 ? +(1 - fRep).toFixed(2) : 0, tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
@@ -1165,7 +1416,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           const fid = _fideliser(o, ligne, defM, tn, ligne.scandale); if (fid) { ligne.clientId = fid.id; ligne.fid = fid.delta; ligne.fidNiveau = fid.niveau; ligne.fidMonte = fid.monte; servis.add(fid.id);
             const bc = bilan.clients.find(x => x.id === fid.id) || (bilan.clients.push({ id: fid.id, delta: 0, monte: false }), bilan.clients[bilan.clients.length - 1]); bc.delta += fid.delta; bc.niveau = fid.niveau; if (fid.monte) bc.monte = true; }
           gain = Math.round(gain); ligne.gain = gain;
-          let rep = Math.max(0, Math.round(gain / CONFIG.gainMult * CONFIG.repMult / 100)) * (e.resultat === 'superbe' ? 2 : 1); { const se = _saisonActive(a.semaine); if (se && se.rep && rep > 0) rep = Math.round(rep * se.rep); }
+          let rep = Math.max(0, Math.round(gain / CONFIG.gainMult * CONFIG.repMult / 100)) * (e.resultat === 'superbe' ? 2 : 1); { const se = _saisonActive(a.semaine); if (se && se.rep && rep > 0) rep = Math.round(rep * se.rep); const me = mondeActif(a.semaine); if (me && me.rep && rep > 0) rep = Math.round(rep * me.rep); }
           if (e.resultat === 'echec') rep = -1; if (rep > 0 && ps.carnet) rep = Math.round(rep * (1 + 0.10 * ps.carnet));
           ligne.reputation = rep; bilan.gains += gain; bilan.reputation += rep; if (rep > 0) bilan.renommee += rep;
           mq.energie = Math.max(0, mq.energie - cout); mq.humeur = clamp(mq.humeur + (e.resultat === 'echec' ? -5 : e.resultat === 'superbe' ? 5 : 1) + Math.round(gain * CONFIG.primeMannequin / 100) + bo.humeur, 0, 100); if (bo.rep) ligne.burn = bo.rep;
@@ -1193,8 +1444,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     a.renommee += Math.max(0, bilan.renommee);
     { const seuil2 = CONFIG.seuilsRenommee[1];                                       // garantie : niveau 2 (et donc Grand Casting) au plus tard à la fin de la semaine 8
       if (a.semaine >= CONFIG.niveau2Semaine && a.renommee < seuil2) { bilan.renommee += seuil2 - a.renommee; a.renommee = seuil2; } }
-    _avancerRivales(a, Math.max(0, bilan.renommee), rng);
+    _avancerRivales(a, Math.max(0, bilan.renommee), rng); _operationsRivales(a, rng, bilan);
     bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee); bilan.charges = _charges(); bilan.loyer += bilan.charges;
+    { const me = mondeActif(a.semaine); if (me) { const niv = niveauAgence(a.renommee); const ch = me.charge ? Math.round(me.charge * 90 * (1 + 0.2 * niv) / 10) * 10 : 0;
+        if (ch) bilan.loyer = Math.max(0, bilan.loyer + ch); if (me.humeur) a.actifs.forEach(id => { const mq = a.mannequins[id]; if (mq) mq.humeur = clamp(mq.humeur + me.humeur, 0, 100); });
+        bilan.monde = { premiere: !!(monde(a.semaine) || {}).premiere, id: me.id, name: me.name, icon: me.icon, type: me.type, desc: me.desc, charge: ch, humeur: me.humeur || 0 }; } }
     bilan.salairesDetail = a.actifs.map(id => ({ id, montant: salaire(id) })); bilan.salaires = bilan.salairesDetail.reduce((s, x) => s + x.montant, 0);
     { // Paiement : loyer + salaires ; ce qui ne peut pas être payé devient une dette (avec intérêts), remboursée dès que l'argent revient
       const due = bilan.loyer + bilan.salaires; let g = P().currency.gold || 0; const F = CONFIG.faillite; const niv = niveauAgence(a.renommee);
@@ -1236,9 +1490,10 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
         bilan.chances.push({ id: x, autre: y, j: 5, debut: 18, metier: null, lieu: 'Complicité avec ' + nmy, ligne: -1, resolu: false, scenario: _scenDuo('complices', x, y, rng) }); } }
     // Débauchage : une mannequin démotivée peut être démarchée par une rivale puissante
     { const fortes = has('vols') ? _archs().filter(r => a.rivales[r.id].renommee > a.renommee * 0.8) : [];
-      const cand = fortes.length ? a.actifs.filter(id => a.mannequins[id].humeur < 40 && !(a.mannequins[id].indispoJusqua > a.semaine)) : [];
-      if (cand.length && rng() < 0.4) { const id = cand[Math.floor(rng() * cand.length)]; const r = fortes[Math.floor(rng() * fortes.length)];
+      const cand = fortes.length ? a.actifs.filter(id => (a.mannequins[id].humeur < 40 || loyaute(id) < 25) && !(a.mannequins[id].indispoJusqua > a.semaine)) : [];
+      if (cand.length && rng() < 0.4 * (cand.every(id => loyaute(id) >= 70) ? 0.4 : 1)) { const id = cand[Math.floor(rng() * cand.length)]; const r = fortes[Math.floor(rng() * fortes.length)];
         bilan.scandales.push({ id, j: 5, debut: 18, gravite: 'moyen', metier: null, rival: r.id, lieu: 'Offre de ' + rivaleNom(r.id), ligne: -1, resolu: false, scenario: _scenDebauchage(id, r.id, rng) }); } }
+    if (has('vie')) { _anniversaires(a, rng, bilan.vies).forEach(v => bilan.vies.push(v)); _maternite(a, rng, bilan.vies).forEach(v => bilan.vies.push(v)); const n = rng() < 0.3 ? 2 : 1; for (let k = 0; k < n; k++) { const v = _pickVie(a, rng, bilan.vies); if (v) bilan.vies.push(v); } }
     bilan.rangAvant = a.rang || 0; bilan.rang = rangJoueur(); a.rang = bilan.rang; bilan.nbAgences = _archs().length + 1;
     if (has('rivales') && bilan.semaine % CONFIG.semainesParCasting === 0) { const rw = RECOMPENSES[bilan.rang - 1] || { or: 0, rep: 0 };
       if (rw.or) CWGameState.modifyResources({ gold: rw.or }); if (rw.rep) P().reputation = (P().reputation || 0) + rw.rep; bilan.classement = { rang: bilan.rang, ...rw }; }
@@ -1271,7 +1526,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
     ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueDuJour, tenueChoisie, choisirTenue, verifierTenues, detailTenue, contratDe, moralMalus, equipeVerrouillee, verrouillerEquipe, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
-    BUILD, marquerVue, catalogueEtat, catalogueStats, tenuesCatalogue, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
+    BUILD, monde, MONDE, OPS, opsRivales, riposter, coutRiposte, riposteDispo, rivGainPct, loyaute, VIE, vieEtat, ageDe, marquerVue, catalogueEtat, catalogueStats, tenuesCatalogue, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();
 if (typeof window !== 'undefined') window.CWAgence = CWAgence;

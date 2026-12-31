@@ -94,6 +94,11 @@
         { h: 'Face aux scandales', t: 'Une mannequin Candide encaisse mal l\'humeur mais protège sa réputation ; une Audacieuse gagne en réputation mais s\'épuise. La ligne 🎭 te l\'indique à chaque scandale.' },
         { h: 'Composer l\'équipe', t: 'Mélange les caractères : une équipe variée résiste mieux aux imprévus.' }] },
 
+    { id: 'vie', level: 6, icon: '💬', title: 'Vie privée', pitch: 'Tes mannequins ont une vie en dehors des shootings. Leurs imprévus te demandent des décisions.', reward: { or: 200, rep: 10 },
+      guide: [
+        { h: 'Des évènements marquants', t: 'Une ou deux fois par semaine, il arrive quelque chose à l\'une de tes mannequins : une rupture, une fête, un coup de fatigue… L\'évènement se déroule pendant la semaine et tu choisis comment réagir.' },
+        { h: 'La loyauté', t: 'Chaque mannequin a une loyauté envers ton agence (visible dans son book, onglet Carrière). Tes choix la font monter ou baisser. Une loyauté très basse la rend vulnérable aux offres des agences rivales.' },
+        { h: 'Elles sont toutes différentes', t: 'L\'âge, le pays d\'origine, l\'énergie et l\'humeur d\'une mannequin influencent ce qui lui arrive.' }] },
     { id: 'locaux', level: 7, icon: '🏗️', title: 'Les locaux de l\'agence', pitch: 'Investis dans des équipements permanents : studio photo, détente, formation, juridique.', reward: { or: 0, rep: 0 }, grant: { or: 1500 },
       steps: [
         { sel: '#ag-locaux', text: 'Ouvre le menu des locaux.', wait: 'click' },
@@ -114,6 +119,11 @@
         { h: 'Les niveaux', t: 'Inconnu, Connaissance, Habitué, Partenaire, Légende. Chaque niveau ajoute 3 % de gains pour ses offres ; les Partenaires proposent des offres VIP.' },
         { h: 'Les goûts', t: 'Un tag, une tenue ou un caractère qui plaît à un client améliore la fidélité gagnée. Tu les découvres au fil des prestations.' }] },
 
+    { id: 'monde', level: 9, icon: '📰', title: 'Actualité du monde', pitch: 'Crise, tendances, salons, grèves : l\'actualité du secteur change les règles de la semaine.', reward: { or: 300, rep: 15 },
+      guide: [
+        { h: 'Une actualité par période', t: 'Environ une semaine sur trois est marquée par un évènement du monde, qui dure de une à trois semaines. Il est annoncé dans le briefing et rappelé en haut du planning.' },
+        { h: 'Bonne ou mauvaise nouvelle', t: 'Certains évènements dopent un type de métier (photo, vidéo, digital…), d\'autres le font chuter. D\'autres changent la réputation gagnée, les scandales, l\'humeur ou les charges de l\'agence.' },
+        { h: 'S\'adapter', t: 'Compose ton équipe et ton planning en fonction : envoie tes meilleures mannequins là où l\'actualité souffle dans ton sens.' }] },
     { id: 'rivales', level: 9, icon: '🏆', title: 'Agences rivales', pitch: 'Un classement permanent : dépasse les autres agences pour toucher des récompenses.', reward: { or: 500, rep: 20 },
       steps: [
         { sel: '#ag-rivales', text: 'Ouvre le classement des agences.', wait: 'click' },
