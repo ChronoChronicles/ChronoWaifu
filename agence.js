@@ -70,7 +70,7 @@ const CWAgence = (() => {
     moral: [ { jusqua: 40, strict: true, gain: 0.65, scandale: 2, nom: 'Démotivée' }, { jusqua: 60, strict: false, gain: 0.8, scandale: 1.5, nom: 'Morose' } ],   // malus d'humeur basse (de 40 à 60 : −20 % de gains ; < 40 : −35 %, et risque de débauchage)
     reposJour: 7, reposParHeureLibre: 1, reposParHeurePause: 2, reposWeekend: 20,   // énergie récupérée : chaque soir (+1 par heure libre, +2 pour les heures de la pause déjeuner), et le week-end
     difficulte: { base: 50, parPrestige: 40 },
-    seuilsRenommee: [0, 280, 630, 1340, 2520, 3960, 5590, 8320, 11260, 14530, 18630, 22580, 26480, 30800, 35320],   // 15 niveaux, calés par simulation sur le calendrier de déblocage (L2 sem.12 … L15 sem.175)
+    seuilsRenommee: [0, 120, 230, 460, 900, 1690, 2810, 4610, 7150, 10420, 14530, 19950, 25700, 33210, 42850],   // 15 niveaux. Calendrier visé : L2 sem.5, L3 sem.10, L4 sem.16, L5 sem.23, L6 sem.31, L7 sem.40, L8 sem.52, L9 sem.66, L10 sem.82, L11 sem.100, L12 sem.120, L13 sem.142, L14 sem.168, L15 sem.200 (démarrage rapide, fin de courbe plus longue ; ancien calendrier : L2 sem.12 … L15 sem.175)
     emplacementsBase: 2, emplacementsMax: 12,
     loyerParNiveau: 100,
     gainMult: 0.25,                                        // échelle globale des gains en or (la réputation n'est pas touchée)
@@ -88,7 +88,9 @@ const CWAgence = (() => {
     formationGain: 8,                                      // points de stat par formation
     tagPct: 0.05, tagPlafond: 0.10, tagPlafondPlus: 0.15, tagMaison: 0.03,
     xp: { base: 80, exposant: 0.6 },                       // courbe d'XP propre à l'agence : coût du niveau n = 80 × n^0,6 (niveau 10 ≈ 18 sem., 50 ≈ 120, 99 ≈ 285)
-    niveau2Semaine: 8,                                     // niveau 2 garanti à la fin de cette semaine
+    sublimation: { max: 12, pct: 0.02, energie: 10, gain: 0.06 },   // maîtrise (doublons au Grand Casting) : +2 %/niveau sur les 6 stats ; palier 3 et 12 : tenue offerte ; 6 : +10 d'énergie ; 9 : +6 % de gains
+    affection: { paliers: [ { nom: 'Distante', min: 0, bonus: 0 }, { nom: 'Correcte', min: 40, bonus: 0.03 }, { nom: 'Proche', min: 65, bonus: 0.07 }, { nom: 'Dévouée', min: 80, bonus: 0.12 }, { nom: 'Inséparable', min: 92, bonus: 0.20 } ] },   // affection = loyauté
+    niveau2Semaine: 5,                                     // niveau 2 garanti à la fin de cette semaine
     reqStatMult: 0.85,                                     // stat minimale d'une offre = 85 % de sa difficulté (prestige 1 → 76 ... prestige 5 → 212)
     lassMetier: { seuil: 3, pas: 0.05, min: 0.7, energiePas: 0.15, energieMax: 0.6, humeurPas: 2, scandalPas: 0.10, scandalMax: 0.5 },         // burn-out dès la 4e fois le même métier dans la semaine : −5 % de gain, +15 % d'énergie consommée, −2 d'humeur, +10 % de risque de scandale par répétition
                             // tags : ±5 % de gain, plafond ±10 %
@@ -109,9 +111,9 @@ const CWAgence = (() => {
     return L.sort((x, y) => y.renommee - x.renommee).map((x, i) => ({ ...x, rang: i + 1 }));
   }
   const rangJoueur = () => classement().find(x => x.joueur).rang;
-  const BUILD = 'collection-a';
+  const BUILD = 'lien-c';
   /** Garanties de progression, rejouées à chaque affichage du planning (donc valables aussi pour une sauvegarde chargée) :
-   *  niveau 2 après la semaine 8, et un premier Grand Casting dès que le niveau 2 est atteint. */
+   *  niveau 2 après la semaine 5, et un premier Grand Casting dès que le niveau 2 est atteint. */
   function garanties() {
     const a = ensure(); const seuil2 = CONFIG.seuilsRenommee[1];
     if (a.semaine > CONFIG.niveau2Semaine && (a.renommee || 0) < seuil2) a.renommee = seuil2;
@@ -421,7 +423,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (!a.planning) a.planning = {};
     // Mannequins actifs : on retire celles qui n'existent plus, on complète jusqu'au nombre d'emplacements
     a.actifs = a.actifs.filter(id => (p.collection || []).some(c => c.instanceId === id));
-    if (a.actifs.length === 0 && !a.equipeInit) { a.equipeInit = true;
+    if (a.actifs.length === 0 && !a.equipeInit && (p.collection || []).length) { a.equipeInit = true;
       const sorted = [...(p.collection || [])].sort((x, y) => (y.level || 1) - (x.level || 1));
       a.actifs = sorted.slice(0, emplacements()).map(c => c.instanceId);
     }
@@ -453,9 +455,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const def = _def(inst); const R = CC().RARETES[def.rarity] || CC().RARETES.common;
     const k = CC().of(def);
     const out = CC().stats(def.rarity, k ? k.id : null, def.caractere2, _tagObjs(def), Math.min(inst.level || 1, R.cap));
+    { const sl = subl(instanceId); if (sl) STAT_IDS.forEach(s => { out[s] = Math.round(out[s] * (1 + CONFIG.sublimation.pct * sl)); }); }
     const mq = P().agence && P().agence.mannequins && P().agence.mannequins[instanceId];
     if (mq && mq.formation) STAT_IDS.forEach(s => { out[s] += mq.formation[s] || 0; });
     if (mq && mq.mods) { const sem = P().agence.semaine; mq.mods = mq.mods.filter(m => m.jusqua > sem); mq.mods.forEach(m => { if (out[m.stat] != null) out[m.stat] = Math.max(0, out[m.stat] + m.val); }); }
+    { const tp = tenuePerm(instanceId); if (tp) Object.keys(tp.stats).forEach(s => { if (out[s] != null) out[s] = Math.round(out[s] * (1 + tp.stats[s] / 100)); }); }
     const sb = opts.tenue && opts.tenue.statBonus;
     if (sb && out[sb.stat] != null) out[sb.stat] = Math.round(out[sb.stat] * (1 + sb.pct / 100));
     return out;
@@ -480,7 +484,51 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const H = CONFIG.heures; let pts = 0; for (let t = H.debut; t < H.fin; t++) { if (occ && occ.has(t)) continue; pts += (t >= H.pauseDebut && t < H.pauseFin) ? CONFIG.reposParHeurePause : CONFIG.reposParHeureLibre; }
     const ps = passifs(id) || {}; return CONFIG.reposJour + pts + 2 * lvl('detente') + 5 * (ps.distance || 0);
   }
-  function energieMax(instanceId) { const st = stats(instanceId); return Math.round(CONFIG.energieBase + (st ? st.endurance : 0) * CONFIG.energiePartEndurance); }
+  function energieMax(instanceId) { const st = stats(instanceId); return Math.round(CONFIG.energieBase + (st ? st.endurance : 0) * CONFIG.energiePartEndurance) + (subl(instanceId) >= 6 ? CONFIG.sublimation.energie : 0); }
+  // ── Sublimation : niveau de maîtrise (0-12), +1 à chaque doublon remporté au Grand Casting ──
+  function subl(id) { const inst = CWGameState.getPlayerChar(id); return inst ? Math.min(CONFIG.sublimation.max, inst.awakening || 0) : 0; }
+  /** Bonus permanent des tenues : chaque tenue débloquée donne, quelle que soit la tenue équipée, +1 % à sa stat star et +1 % de gains. (Pas de tenuesInfo ici : stats() est appelée par les conditions de tenue.) */
+  function tenuePerm(id) {
+    const inst = CWGameState.getPlayerChar(id); const mq = P().agence && P().agence.mannequins && P().agence.mannequins[id]; if (!inst || !mq || !mq.tenues) return null;
+    const def = _def(inst); const k = CC().of(def); const st = {}; let n = 0;
+    CC().tenuesDe(def, tenuesGlobales()).forEach(v => { if (!v.dispo || !mq.tenues[v.def.id]) return;
+      const s = v.def.id === 'sublimation' ? (k ? k.aimee : 'charme') : (v.statBonus && v.statBonus.stat); n++; if (s) st[s] = (st[s] || 0) + 1; });
+    return n ? { stats: st, gain: n, n } : null;
+  }
+  function sublInfo(id) {
+    const n = subl(id), C = CONFIG.sublimation; const pal = [3, 6, 9, 12];
+    return { niveau: n, max: C.max, statPct: Math.round(n * C.pct * 100), gainPct: n >= 9 ? Math.round(C.gain * 100) : 0, energie: n >= 6 ? C.energie : 0,
+      paliers: [ { n: 3, txt: 'Une tenue offerte', ok: n >= 3 }, { n: 6, txt: '+' + C.energie + ' d\'énergie maximale', ok: n >= 6 }, { n: 9, txt: '+' + Math.round(C.gain * 100) + ' % de gains sur ses contrats', ok: n >= 9 }, { n: 12, txt: 'Tenue « Sublimation » (+20 % gains, +8 % stat star)', ok: n >= 12 } ],
+      prochain: pal.find(p => p > n) || null };
+  }
+  function offrirSublimation(id) {
+    const mq = ensure().mannequins[id]; if (!mq) return null; mq.tenues = mq.tenues || {};
+    const t = tenuesInfo(id).find(x => x.id === 'sublimation'); if (!t) return null; mq.tenues.sublimation = true;
+    const inst = CWGameState.getPlayerChar(id); if (inst) { const a = ensure(); a.catTen = a.catTen || {}; (a.catTen[inst.charId] = a.catTen[inst.charId] || {}).sublimation = true; }
+    return { id: t.id, nom: t.def.name, icon: t.def.icon };
+  }
+  /** Offre une tenue encore verrouillée (non exclusive) à la mannequin. Retourne la tenue ou null. */
+  function offrirTenue(id) {
+    const mq = ensure().mannequins[id]; if (!mq) return null; mq.tenues = mq.tenues || {};
+    const L = tenuesInfo(id).filter(t => !t.debloquee && !t.def.exclusive && !t.def.noTirage); if (!L.length) return null;
+    const t = L[Math.floor(Math.random() * L.length)]; mq.tenues[t.id] = true;
+    const inst = CWGameState.getPlayerChar(id); if (inst) { const a = ensure(); a.catTen = a.catTen || {}; (a.catTen[inst.charId] = a.catTen[inst.charId] || {})[t.id] = true; }
+    return { id: t.id, nom: t.def.name, icon: t.def.icon };
+  }
+  /** Appelé par l'état quand un doublon augmente la Sublimation. Retourne ce qui a été gagné. */
+  function apresSublimation(id, niveau) {
+    const info = sublInfo(id); const out = { niveau, statPct: info.statPct, paliers: [], tenue: null };
+    try { const mq = ensure().mannequins[id]; if (mq) mq.energie = Math.min(energieMax(id), (mq.energie || 0) + (niveau === 6 ? CONFIG.sublimation.energie : 0)); } catch (_) {}
+    if (niveau === 3) { out.tenue = offrirTenue(id); }
+    if (niveau === 12) { out.tenue = offrirSublimation(id); }
+    const p = info.paliers.find(x => x.n === niveau); if (p) out.paliers.push(p.txt);
+    return out;
+  }
+  // ── Affection = loyauté : 5 paliers qui donnent un bonus de gains (jusqu'à +20 %) ──
+  function affection(id) {
+    const P5 = CONFIG.affection.paliers; const l = loyaute(id); let i = 0; P5.forEach((p, k) => { if (l >= p.min) i = k; });
+    return { palier: i, nom: P5[i].nom, bonus: P5[i].bonus, loyaute: Math.round(l), suivant: P5[i + 1] ? { nom: P5[i + 1].nom, min: P5[i + 1].min } : null };
+  }
   function maxHeuresParJour() { return CONFIG.maxHeuresJour; }
 
 
@@ -506,7 +554,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   }
 
   // ─── TENUES ────────────────────────────────────────────────────────────────
-  const tenuesGlobales = () => (CWGameState.getTenues ? CWGameState.getTenues() : null) || CC().TENUES_DEFAUT;
+  const tenuesGlobales = () => { const L = (CWGameState.getTenues ? CWGameState.getTenues() : null) || CC().TENUES_DEFAUT;
+    if (L.some(t => t.id === 'sublimation')) return L; const d = (CC().TENUES_DEFAUT || []).find(t => t.id === 'sublimation'); return d ? L.concat([d]) : L; };
   const _famille = metierId => (METIER_BY_ID[metierId] || {}).famille;
   function _condEval(instanceId, k) {
     const a = ensure(); const mq = a.mannequins[instanceId]; const inst = CWGameState.getPlayerChar(instanceId);
@@ -515,8 +564,9 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (k.type === 'metier') { req = k.n; cur = String(k.cible).startsWith('fam:') ? (cpt.fam[k.cible.slice(4)] || 0) : (cpt.metier[k.cible] || 0); }
     else if (k.type === 'stat') { const cap = statsCap(instanceId)[k.stat] || 0; req = k.unite === 'pct' ? Math.round(cap * k.valeur / 100) : k.valeur; cur = stats(instanceId)[k.stat] || 0; }
     else if (k.type === 'niveau') cur = inst ? inst.level || 1 : 1;
-    else if (k.type === 'affinite') cur = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
+    else if (k.type === 'affinite') cur = affection(instanceId).palier;
     else if (k.type === 'agence') cur = niveauAgence(a.renommee);
+    else if (k.type === 'subl') cur = subl(instanceId);
     const SL = CC().STAT_LABEL, esprit = k.car ? `Esprit « ${k.car} » : ` : '';
     if (k.type === 'semaines') { req = k.valeur; cur = (mq && mq.semainesTravaillees) || 0; }
     else if (k.type === 'superbes') { req = k.n; cur = cpt.superbes || 0; }
@@ -525,7 +575,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     else if (k.type === 'formation') { req = k.valeur; cur = (mq && mq.formation && mq.formation[k.stat]) || 0; }
     else if (k.type === 'parstat') { req = k.n; cur = (cpt.parStat && cpt.parStat[k.stat]) || 0; }
     else if (k.type === 'cibles') { req = k.n; cur = (k.cibles || []).reduce((s, c) => s + (String(c).startsWith('fam:') ? (cpt.fam[c.slice(4)] || 0) : (cpt.metier[c] || 0)), 0); }
-    let label = CC().condLabel(k);
+    let label = CC().condLabel(k); if (k.type === 'subl') label = `Sublimation niveau ${req}`;
     if (k.type === 'stat' && k.unite === 'pct') { const cp = statsCap(instanceId)[k.stat] || 0; label = `${SL[k.stat]} ≥ ${req}`; }
     else if (k.type === 'semaines') label = `Travailler ${req} semaines avec elle`;
     else if (k.type === 'superbes') label = `${esprit}décrocher ${req} résultats Superbes`;
@@ -545,6 +595,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     else if (k.type === 'parstat') { cat = 'stat'; sub = 'Stat préférée'; short = `${req} activités qui misent sur ${SL[k.stat]}`; }
     else if (k.type === 'cibles') { cat = 'tenue'; sub = 'Spécialité de la tenue'; short = `${req} activités visées (${(k.cibles || []).slice(0, 2).map(c => _cibleLbl(c)).join(', ')}${(k.cibles || []).length > 2 ? '…' : ''})`; }
     else if (k.type === 'metier') { cat = 'tenue'; sub = 'Spécialité de la tenue'; short = `« ${_cibleLbl(k.cible)} » réussi ${req} fois`; }
+    else if (k.type === 'subl') { cat = 'autre'; sub = 'Sublimation'; short = `Sublimation niveau ${req} (doublons au Grand Casting)`; }
     else if (k.type === 'semaines') { cat = 'temps'; sub = 'Persévérance'; short = `${req} semaines de travail`; }
     return { ok: cur >= req, cur: Math.min(cur, req), req, label, cat, sub, short, type: k.type };
   }
@@ -571,7 +622,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       // Bonus renforcés selon le profil de la tenue (spécialiste d'un métier, ou gros bonus sur une seule stat)
       const profil = v0.def.profil || CONFIG.tenueProfil[v0.def.id] || 'mixte'; const M = CONFIG.tenueMult[profil] || CONFIG.tenueMult.mixte;
       const conds = v0.surcharge && v0.surcharge.cond ? v0.conditions.concat(v0.conditions.some(k => k.type === 'semaines') ? [] : [{ type: 'semaines', valeur: CONFIG.tenueSemaines[Math.max(0, CC().RAR_ORDER.indexOf(v0.def.minRarity))] || 60 }]) : objectifsTenue(def, v0);
-      const v = { ...v0, profil, gainPct: Math.round((v0.gainPct || 0) * M.gain), statBonus: v0.statBonus ? { stat: v0.statBonus.stat, pct: Math.round(v0.statBonus.pct * M.stat) } : null, conditions: conds };
+      let v = { ...v0, profil, gainPct: Math.round((v0.gainPct || 0) * M.gain), statBonus: v0.statBonus ? { stat: v0.statBonus.stat, pct: Math.round(v0.statBonus.pct * M.stat) } : null, conditions: conds };
+      if (v0.def.id === 'sublimation') { const kk = CC().of(def); v = { ...v0, profil: 'mixte', gainPct: v0.gainPct, conditions: v0.conditions.length ? v0.conditions : [{ type: 'subl', valeur: 12 }], statBonus: v0.statBonus ? { stat: kk ? kk.aimee : v0.statBonus.stat, pct: v0.statBonus.pct } : null }; }
       const prog = v.conditions.map(k => _condEval(instanceId, k));
       return { id: v.def.id, def: v.def, eff: v, prog, debloquee: !!(mq.tenues && mq.tenues[v.def.id]) || prog.every(p => p.ok), image: v.image };
     });
@@ -592,7 +644,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   function verifierTenues(instanceId) {
     const mq = ensure().mannequins[instanceId]; if (!mq) return []; mq.tenues = mq.tenues || {}; const nouvelles = [];
     tenuesInfo(instanceId).forEach(t => { if (!mq.tenues[t.id] && t.prog.every(p => p.ok)) { mq.tenues[t.id] = true; nouvelles.push(t); } });
-    if (nouvelles.length) { const inst = CWGameState.getPlayerChar(instanceId); if (inst) { const a = ensure(); a.catTen = a.catTen || {}; const m = a.catTen[inst.charId] = a.catTen[inst.charId] || {}; nouvelles.forEach(t => { m[t.id] = true; }); } }
+    if (nouvelles.length) { mq.loyaute = clamp((mq.loyaute == null ? 60 : mq.loyaute) + 3 * nouvelles.length, 0, 100); const inst = CWGameState.getPlayerChar(instanceId); if (inst) { const a = ensure(); a.catTen = a.catTen || {}; const m = a.catTen[inst.charId] = a.catTen[inst.charId] || {}; nouvelles.forEach(t => { m[t.id] = true; }); } }
     return nouvelles;
   }
   // ── Catalogue : trois états par mannequin (forme de base uniquement) + complétion mannequins ET tenues
@@ -853,11 +905,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   /** Malus lié à l'humeur : { gain, scandale, nom } (1 / 1 / null si tout va bien). */
   function moralMalus(h) { for (const t of CONFIG.moral) { if (t.strict ? h < t.jusqua : h <= t.jusqua) return t; } return { gain: 1, scandale: 1, nom: null }; }
   function estimer(ctx) {
-    const { st, mq, metier, prestige = 1, passifs: ps = {}, affinite = 0, bonusEquip = 0, bonusMini = 0, tagPct = 0, tenueGain = 0, clientGain = 0, saisonGain = 0, saisonScand = 1 } = ctx;
+    const { st, mq, metier, prestige = 1, passifs: ps = {}, affinite = 0, affBonus = null, sublGain = 0, bonusEquip = 0, bonusMini = 0, tagPct = 0, tenueGain = 0, clientGain = 0, saisonGain = 0, saisonScand = 1 } = ctx;
     const w = n => ps[n] || 0;
     const fEnergie = mq.energie < CONFIG.seuilFatigue ? 0.75 : 1;
     const fHumeur = 0.8 + 0.3 * (mq.humeur / 100);
-    const bAff = Math.min(0.2, affinite * 0.02);
+    const bAff = affBonus != null ? Math.min(0.2, affBonus) : Math.min(0.2, affinite * 0.02);
     let s = scoreBrut(st, metier) / difficulte(prestige) * fEnergie * fHumeur * (1 + Math.min(0.4, bonusEquip) + bAff);
     s += bonusMini; s = Math.min(s, 2.2);
     const resultat = s < 0.6 ? 'echec' : s < 1 ? 'correct' : s < 1.4 ? 'reussi' : 'superbe';
@@ -867,7 +919,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     if (prestige >= 4) gain *= 1 + 0.10 * w('prestige');
     if (metier.risque === 'eleve') gain *= 1 + 0.10 * w('frisson');
     gain *= 1 + 0.08 * w('coup');
-    gain *= (1 + tagPct) * (1 + tenueGain) * (1 + clientGain) * (1 + saisonGain);
+    gain *= (1 + tagPct) * (1 + tenueGain) * (1 + clientGain) * (1 + saisonGain) * (1 + sublGain);
     if (metier.famille === 'photo') gain *= 1 + 0.05 * lvl('studio');
     gain *= CONFIG.lassitudeMalus[mq.lassitude || 0] || 1;
     if (mq.energie < CONFIG.seuilFatigue) gain *= 0.75;
@@ -980,8 +1032,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const t = tenuePortee(instanceId, o); const st = stats(instanceId, { tenue: t && t.eff });
     const m = METIER_BY_ID[o.metier]; const ps = passifs(instanceId); const tg = tagGain(def, o);
     const tenueGain = t && _vise(t.eff, o) ? (t.eff.gainPct || 0) / 100 : 0;
-    const aff = (CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
-    const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine) + mondeGainPct(m, a.semaine) + rivGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) * mondeScandMult(m, a.semaine) });
+    const e = estimer({ st, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affBonus: affection(instanceId).bonus, sublGain: (subl(instanceId) >= 9 ? CONFIG.sublimation.gain : 0) + (tenuePerm(instanceId) ? tenuePerm(instanceId).gain / 100 : 0), tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine) + mondeGainPct(m, a.semaine) + rivGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) * mondeScandMult(m, a.semaine) });
     const f = _facteurGain(o); const cout = _coutEnergie(o, m) * (1 - 0.10 * (ps.distance || 0));
     const dfx = o.duo ? _duoFx(o, instanceId) : null;
     const sc = clamp((1 - Math.pow(1 - e.scandale, Math.sqrt(f * 2))) * (dfx ? dfx.scand : 1), 0, 0.6);
@@ -1385,7 +1436,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     resoudreAuto(); _usedScen = [];
     const a = ensure(); const rng = opts.rng || rngFrom(a.semaine * 104729 + 7);
     const bilan = { semaine: a.semaine, gains: 0, reputation: 0, renommee: 0, lignes: [], scandales: [], chances: [], vies: [], clients: [], loyer: 0, parMannequin: {} };
-    const servis = new Set(); bilan.saison = null; const travailSemaine = {}; const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
+    const servis = new Set(); bilan.saison = null; const travailSemaine = {}; const affStats = {}; const palAvant = {}; a.actifs.forEach(id => { palAvant[id] = affection(id).palier; }); const occupe = {};              // occupe[id] = Set des jours pris par une activité longue
     const malus = {}; const repet = {};                        // instanceId -> jour jusqu'auquel les gains sont −20 % ; repet[id][métier] = nombre de fois déjà fait cette semaine
     for (let j = 0; j < CONFIG.jours; j++) {
       a.actifs.forEach(id => {
@@ -1406,10 +1457,9 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           if (!o.long) { heures += o.duree; if (heures > 5) cout *= 1.25; } else { for (let d = 0; d < o.jours; d++) occupe[id].add(j + d); longJour = true; }
           if (mq.energie <= 0) { bilan.lignes.push({ id, j, debut: o.debut, kind: 'refus' }); return; }
           const inst = CWGameState.getPlayerChar(id);
-          const aff = (inst && CWGameState.getCharacterAffectionTier ? CWGameState.getCharacterAffectionTier(inst).level : 0) || 0;
           const tn = tenuePortee(id, o); const stT = stats(id, { tenue: tn && tn.eff }); const tg = tagGain(defM, o, a.semaine);
           const tenueGain = tn && _vise(tn.eff, o) ? (tn.eff.gainPct || 0) / 100 : 0;
-          const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affinite: Math.min(10, aff), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine) + mondeGainPct(m, a.semaine) + rivGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) * mondeScandMult(m, a.semaine) });
+          const e = estimer({ st: stT, mq, metier: m, prestige: o.prestige || 1, passifs: ps, affBonus: affection(id).bonus, sublGain: (subl(id) >= 9 ? CONFIG.sublimation.gain : 0) + (tenuePerm(id) ? tenuePerm(id).gain / 100 : 0), bonusMini: (opts.bonusMini || {})[o.id] || 0, tagPct: tg.pct, tenueGain, clientGain: clientGainPct(o), saisonGain: saisonGainPct(m, a.semaine) + mondeGainPct(m, a.semaine) + rivGainPct(m, a.semaine), saisonScand: saisonScandMult(m, a.semaine) * mondeScandMult(m, a.semaine) });
           const f = _facteurGain(o); const dfx = o.duo ? _duoFx(o, id) : null;
           const rkM = (repet[id] = repet[id] || {}); const rk = rkM[m.id] || 0; rkM[m.id] = rk + 1; const fRep = facteurRepetition(rk); const bo = burnout(rk); cout *= bo.energie;
           let gain = e.gain * f * (dfx ? dfx.gain : 1) * fRep * (o.contrat ? CONFIG.contrats.bonus : 1); const ligne = { contact: o.contact || null, repMalus: fRep < 1 ? +(1 - fRep).toFixed(2) : 0, tenue: tn ? tn.id : null, tenueNom: tn ? tn.def.name : null, id, j, debut: o.debut, duree: o.duree, long: !!o.long, kind: 'metier', metier: m.id, duo: dfx ? (dfx.seule ? 'seule' : dfx.ent.niveau) : null, client: o.client, prestige: o.prestige, resultat: e.resultat, score: +e.score.toFixed(2) };
@@ -1431,7 +1481,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
           if (e.resultat === 'echec') rep = -1; if (rep > 0 && ps.carnet) rep = Math.round(rep * (1 + 0.10 * ps.carnet));
           ligne.reputation = rep; bilan.gains += gain; bilan.reputation += rep; if (rep > 0) bilan.renommee += rep;
           mq.energie = Math.max(0, mq.energie - cout); mq.humeur = clamp(mq.humeur + (e.resultat === 'echec' ? -5 : e.resultat === 'superbe' ? 5 : 1) + Math.round(gain * CONFIG.primeMannequin / 100) + bo.humeur, 0, 100); if (bo.rep) ligne.burn = bo.rep;
-          travailSemaine[id] = (travailSemaine[id] || 0) + 1;
+          travailSemaine[id] = (travailSemaine[id] || 0) + 1; (affStats[id] = affStats[id] || new Set()); (m.stats || []).forEach(s => affStats[id].add(s));
           const pm = bilan.parMannequin[id] = bilan.parMannequin[id] || { gain: 0, creneaux: 0 }; pm.gain += gain; pm.creneaux++;
           try { gagnerXp(id, Math.round((8 + (o.prestige || 1) * 4) * Math.max(1, f))); } catch (_) {}
           mq.reussites[m.famille] = (mq.reussites[m.famille] || 0) + (e.resultat === 'echec' ? 0 : 1);
@@ -1453,7 +1503,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     P().reputation = Math.max(0, plafondRep);
     P().stats = P().stats || {}; P().stats.totalReputationEarned = (P().stats.totalReputationEarned || 0) + Math.max(0, bilan.reputation);
     a.renommee += Math.max(0, bilan.renommee);
-    { const seuil2 = CONFIG.seuilsRenommee[1];                                       // garantie : niveau 2 (et donc Grand Casting) au plus tard à la fin de la semaine 8
+    { const seuil2 = CONFIG.seuilsRenommee[1];                                       // garantie : niveau 2 (et donc Grand Casting) au plus tard à la fin de la semaine 5
       if (a.semaine >= CONFIG.niveau2Semaine && a.renommee < seuil2) { bilan.renommee += seuil2 - a.renommee; a.renommee = seuil2; } }
     _avancerRivales(a, Math.max(0, bilan.renommee), rng); _operationsRivales(a, rng, bilan);
     bilan.loyer = CONFIG.loyerParNiveau * niveauAgence(a.renommee); bilan.charges = _charges(); bilan.loyer += bilan.charges;
@@ -1479,6 +1529,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
       if (travailSemaine[id] && mq.humeur >= 80) mq.compteurs.bonneHumeur = (mq.compteurs.bonneHumeur || 0) + 1;
       mq.lassitude = travailSemaine[id] ? Math.min(CONFIG.lassitudeMax, (mq.lassitude || 0) + 1) : 0;
       mq.semainesTravaillees = (mq.semainesTravaillees || 0) + (travailSemaine[id] ? 1 : 0);
+      { // Affection : la loyauté monte quand on la ménage, baisse quand on l'épuise. Le caractère module : stat aimée +1, stat détestée sans stat aimée −1 de croissance.
+        const k = (() => { try { return CC().of(_def(CWGameState.getPlayerChar(id))); } catch (_) { return null; } })(); const ss = affStats[id] || new Set(); let d = 0;
+        if (travailSemaine[id]) { if (mq.humeur >= 55 && (mq.lassitude || 0) < 3 && mq.energie >= CONFIG.seuilFatigue) d += 1; if (k && ss.has(k.aimee)) d += 1; if (k && ss.has(k.detestee) && !ss.has(k.aimee) && d > 0) d -= 1; }
+        if ((mq.lassitude || 0) >= 3 || mq.energie < CONFIG.seuilFatigue * 0.6) d -= 1; if (mq.humeur < 30) d -= 1;
+        if (d) mq.loyaute = clamp((mq.loyaute == null ? 60 : mq.loyaute) + d, 0, 100); }
       mq.energie = Math.min(energieMax(id), mq.energie + CONFIG.reposWeekend); mq.humeur = clamp(mq.humeur + 3 * lvl('detente'), 0, 100); });
     // Mannequins hors équipe : elles se reposent toute la semaine, au même rythme qu'une mannequin en poste sans activité
     ((P().collection) || []).forEach(inst => { const id = inst.instanceId; const mq = a.mannequins[id]; if (!mq || a.actifs.includes(id)) return;
@@ -1491,6 +1546,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     bilan.clients.forEach(x => { const c = CLIENTS_DEF.find(d => d.id === x.id); x.name = c.name; x.icon = c.icon; x.label = CLIENT_NIVEAUX[x.niveau]; x.fid = _cst(x.id).fid; });
     bilan.niveau = niveauAgence(a.renommee); bilan.tenuesDebloquees = [];
     a.actifs.forEach(id => verifierTenues(id).forEach(t => bilan.tenuesDebloquees.push({ id, tid: t.id, tenue: t.def.name, icon: t.def.icon })));
+    bilan.relations = []; a.actifs.forEach(id => { const af = affection(id); if (palAvant[id] != null && af.palier !== palAvant[id]) bilan.relations.push({ id, palier: af.palier, nom: af.nom, monte: af.palier > palAvant[id], bonus: Math.round(af.bonus * 100) }); });
     // Ententes : disputes entre mannequins en tension, complicités entre mannequins qui s'entendent
     { const act = a.actifs.filter(id => !(a.mannequins[id].indispoJusqua > a.semaine)); const paires = [];
       for (let i = 0; i < act.length; i++) for (let j2 = i + 1; j2 < act.length; j2++) paires.push([act[i], act[j2], entente(act[i], act[j2])]);
@@ -1501,7 +1557,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
         bilan.chances.push({ id: x, autre: y, j: 5, debut: 18, metier: null, lieu: 'Complicité avec ' + nmy, ligne: -1, resolu: false, scenario: _scenDuo('complices', x, y, rng) }); } }
     // Débauchage : une mannequin démotivée peut être démarchée par une rivale puissante
     { const fortes = has('vols') ? _archs().filter(r => a.rivales[r.id].renommee > a.renommee * 0.8) : [];
-      const cand = fortes.length ? a.actifs.filter(id => (a.mannequins[id].humeur < 40 || loyaute(id) < 25) && !(a.mannequins[id].indispoJusqua > a.semaine)) : [];
+      const cand = fortes.length ? a.actifs.filter(id => (a.mannequins[id].humeur < 40 || loyaute(id) < 25) && loyaute(id) < 80 && !(a.mannequins[id].indispoJusqua > a.semaine)) : [];
       if (cand.length && rng() < 0.4 * (cand.every(id => loyaute(id) >= 70) ? 0.4 : 1)) { const id = cand[Math.floor(rng() * cand.length)]; const r = fortes[Math.floor(rng() * fortes.length)];
         bilan.scandales.push({ id, j: 5, debut: 18, gravite: 'moyen', metier: null, rival: r.id, lieu: 'Offre de ' + rivaleNom(r.id), ligne: -1, resolu: false, scenario: _scenDebauchage(id, r.id, rng) }); } }
     if (has('vie')) { _anniversaires(a, rng, bilan.vies).forEach(v => bilan.vies.push(v)); _maternite(a, rng, bilan.vies).forEach(v => bilan.vies.push(v)); const n = rng() < 0.3 ? 2 : 1; for (let k = 0; k < n; k++) { const v = _pickVie(a, rng, bilan.vies); if (v) bilan.vies.push(v); } }
@@ -1537,7 +1593,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   }
 
   return { CONFIG, STATS, STAT_IDS, FAMILLES, METIERS, METIER_BY_ID, RISQUES,
-    ensure, defaultAgence, niveauAgence, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueDuJour, tenueChoisie, choisirTenue, verifierTenues, detailTenue, contratDe, moralMalus, equipeVerrouillee, verrouillerEquipe, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
+    ensure, defaultAgence, niveauAgence, subl, sublInfo, offrirTenue, offrirSublimation, tenuePerm, apresSublimation, affection, emplacements, stats, statsCap, passifs, tenuesInfo, objectifsTenue, tenuePortee, tenueDuJour, tenueChoisie, choisirTenue, verifierTenues, detailTenue, contratDe, moralMalus, equipeVerrouillee, verrouillerEquipe, tagsHonneur, tagGain, energieMax, maxHeuresParJour, heuresJour: _heuresJour, heuresSemaine: _heuresSemaine, peutAssigner, estimerOffre,
     BUILD, monde, MONDE, OPS, opsRivales, riposter, coutRiposte, riposteDispo, rivGainPct, loyaute, VIE, vieEtat, ageDe, marquerVue, catalogueEtat, catalogueStats, tenuesCatalogue, garanties, semainesAvantCasting, xpNiveau, xpActuel, gagnerXp, genererOffres, metiersOuverts, difficulte, contactDe, maisonTags, repetitionMetier, facteurRepetition, burnout, ouvrirCasting, briefing, annonceTempsFort, tenueSemaine, choisirTenueSemaine, CLIENT_BY_NAME, estimer, assigner, retirer, viderPlanning, autoPlanifier,
     entente, SAISONS, saison, calendrier, chargesLocaux: () => _charges(), salaire, salaires, dette: () => Math.round((ensure().dette) || 0), joursAvantFaillite: () => { const x = ensure(); return Math.max(0, CONFIG.faillite.semainesMax - (x.fauche || 0)); }, classement, rangJoueur, semainesAvantClassement, recupererOffre, forceVol, coutRecuperer, rivaleNom, rivaleIcon, RECOMPENSES, CLIENTS_DEF, clientsInfo, LOCAUX, locauxInfo, ameliorerLocal, lancerSemaine, resoudreScandale, scandalesEnAttente, resoudreAuto, fiche, rngFrom };
 })();

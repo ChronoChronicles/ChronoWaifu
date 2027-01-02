@@ -2818,7 +2818,7 @@
   .hub2-hero .hh-txt em{ font-style:normal; font-size:.78rem; color:#CBBFE0; }
   .hub2-hero .hh-go{ padding:9px 16px; border-radius:12px; font-weight:800; font-size:.85rem; color:#150E24; background:linear-gradient(135deg,#F0D9A4,#D4AC66); }
   @keyframes hubGlow{ 0%,100%{ box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 22px rgba(227,197,143,.25);} 50%{ box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 44px rgba(227,197,143,.5);} }
-  .hub2-duo{ position:absolute; left:50%; top:52%; transform:translate(-50%,-50%); width:min(940px,92%); display:grid; grid-template-columns:1.25fr 1fr; gap:22px; }
+  .hub2-duo{ position:absolute; left:50%; top:52%; transform:translate(-50%,-50%); width:min(1080px,94%); display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:18px; }
   .hd-card{ position:relative; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-end; gap:8px; min-height:min(340px,52vh); padding:28px 30px; border-radius:22px; border:2px solid rgba(227,197,143,.45); cursor:pointer; color:#F6E7C6;
     background:linear-gradient(160deg,rgba(33,23,54,.93),rgba(21,14,36,.93)); backdrop-filter:blur(6px); box-shadow:0 14px 44px rgba(0,0,0,.6); animation:hubIn .7s .15s both; transition:transform .18s, border-color .18s, box-shadow .18s; }
   .hd-card.hd-ag{ border-color:#E3C58F; background:linear-gradient(160deg,rgba(59,32,70,.93),rgba(33,23,54,.93)); box-shadow:0 14px 44px rgba(0,0,0,.6),0 0 34px rgba(227,197,143,.3); }
@@ -7001,6 +7001,12 @@
               <div class="hd-bar"><i id="hub-cat-bar" style="width:0%"></i></div>
               <span class="hd-go alt">Consulter</span>
             </div>
+            <div class="hub-zone hub-tile hd-card hd-def" id="hub-defile-btn" data-target="defile" title="Défilé">
+              <span class="hd-ic">👗</span>
+              <b>Défilé</b>
+              <em id="hub-def-stat">Un duel de mannequins contre une agence rivale</em>
+              <span class="hd-go alt">Défiler</span>
+            </div>
           </div>
         </div>
       </div>
@@ -7026,6 +7032,7 @@
       <section id="screen-shop" class="screen"></section>
       <section id="screen-quests" class="screen"></section>
       <section id="screen-catalogue" class="screen"></section>
+      <section id="screen-defile" class="screen"></section>
       <section id="screen-leaderboard" class="screen"></section>
       <section id="screen-record" class="screen"></section>
       <section id="screen-record-rewards" class="screen"></section>
@@ -7177,7 +7184,6 @@
   <script src="state.js"></script>
   <script src="gacha.js"></script>
   <script src="engine.js"></script>
-  <script src="defile.js"></script>
   <script src="defile-stage.js"></script>
   <script src="evolution.js"></script>
   <script src="audio.js"></script>
@@ -7191,6 +7197,8 @@
   <script src="book.js"></script>
   <script src="collection.js"></script>
   <script src="catalogue-ui.js"></script>
+  <script src="defile-mode.js"></script>
+  <script src="defile-ui.js"></script>
   <script src="casting-ui.js"></script>
   <script src="vie-images.js"></script>
   <script src="seq-ui.js"></script>

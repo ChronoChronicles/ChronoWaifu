@@ -69,18 +69,20 @@ const CWCollection = (() => {
     { id: 'superbes', nom: 'Éclat', ic: '✨', txt: n => `Obtenir ${n} résultats superbes`, m: x => x.S.superbes, tiers: [25, 150], rec: R(2, 10) },
     { id: 'resolus', nom: 'Gestion de crise', ic: '🛡️', txt: n => `Trancher ${n} scandales ou imprévus`, m: x => x.S.resolus, tiers: [10, 40], rec: R(2, 10) },
     { id: 'mariages', nom: 'Cœurs unis', ic: '💍', txt: n => `Célébrer ${n} mariage${n > 1 ? 's' : ''}`, m: x => x.S.mariages, tiers: [1, 5], rec: R(2, 10) },
+    { id: 'sublimees', nom: 'Maîtrise', ic: '✦', txt: n => `Sublimer ${n} mannequin${n > 1 ? 's' : ''} au niveau 6`, m: x => x.subl6, tiers: [1, 3, 5], rec: [{ or: 20 }, { or: 40 }, { or: 80 }] },
+    { id: 'liens', nom: 'Liens indéfectibles', ic: '💞', txt: n => `${n} mannequin${n > 1 ? 's' : ''} Inséparable${n > 1 ? 's' : ''}`, m: x => x.lies, tiers: [1, 3], rec: [{ or: 20 }, { or: 60 }] },
     { id: 'naissances', nom: 'Berceau', ic: '👶', txt: n => `Accueillir ${n} naissance${n > 1 ? 's' : ''}`, m: x => x.S.naissances, tiers: [1, 5], rec: R(2, 10) }
   ];
   const _recTxt = r => [r.or ? `💰 ${fmt(_or(r.or))}` : '', r.tenue ? `👗 ${r.tenue > 1 ? r.tenue + ' tenues' : 'une tenue'}` : ''].filter(Boolean).join(' · ');
   function _ctx() {
     const c = st(); const cat = A().catalogueStats(); const im = catalogueImages(); const got = im.filter(i => c.vues[i.k]).length;
-    return { c, S: c.s, cat, comp: { got, total: im.length, pct: im.length ? got / im.length * 100 : 0 }, niv: A().niveauAgence() };
+    return { c, S: c.s, cat, comp: { got, total: im.length, pct: im.length ? got / im.length * 100 : 0 }, niv: A().niveauAgence(), subl6: (CWGameState.getPlayer().collection || []).filter(i => A().subl(i.instanceId) >= 6).length, lies: (CWGameState.getPlayer().collection || []).filter(i => A().affection(i.instanceId).palier >= 4).length };
   }
   /** Tenues encore verrouillées des mannequins déjà recrutées (hors tenues exclusives). */
   function _candidats() {
     const out = []; (CWGameState.getPlayer().collection || []).forEach(inst => {
       const def = CWGameState.getCharDef(inst.charId); if (!def || def.evolutionStage) return;
-      A().tenuesInfo(inst.instanceId).forEach(t => { if (!t.debloquee && !(t.def && t.def.exclusive)) out.push({ mid: inst.instanceId, tid: t.id, charId: inst.charId }); }); });
+      A().tenuesInfo(inst.instanceId).forEach(t => { if (!t.debloquee && !(t.def && (t.def.exclusive || t.def.noTirage))) out.push({ mid: inst.instanceId, tid: t.id, charId: inst.charId }); }); });
     return out;
   }
   function _tirer(att) {

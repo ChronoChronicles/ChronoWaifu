@@ -34,8 +34,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
   const BY_ID = Object.fromEntries(LIST.map(c => [c.id, c]));
 
   // Ancien « type » → caractère (pour les personnages qui n'ont pas encore de caractère choisi)
-  const LEGACY = { Charme: 'egerie', Passion: 'passion', Elegance: 'elegance', Diva: 'diva', naturerelle: 'naturelle', Rebelle: 'rebelle', Idole: 'idole', Amazone: 'amazone', Mystique: 'mystique', Enchant: 'enchanteresse' };
-  const of = (c) => c ? (BY_ID[c.caractere] || BY_ID[LEGACY[c.type1]] || null) : null;
+  const of = (c) => c ? (BY_ID[c.caractere] || null) : null;
 
   // Tags : +5 % sur une stat, −5 % sur une autre (clé = nom normalisé)
   const _norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -104,6 +103,8 @@ window.CWCaracteres = window.CWCaracteres || (() => {
       conditions: [{ type: 'metier', cible: 'fam:spectacle', n: 25 }, { type: 'stat', stat: 'charme', valeur: 70, unite: 'pct' }, { type: 'affinite', valeur: 3 }] },
     { id: 'fantasy',  name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'legendary', cibles: ['fam:video', 'live'],         gainPct: 15, statBonus: { stat: 'audace', pct: 5 },
       conditions: [{ type: 'metier', cible: 'fam:video', n: 30 }, { type: 'stat', stat: 'audace', valeur: 70, unite: 'pct' }, { type: 'agence', valeur: 6 }] },
+    { id: 'sublimation', name: 'Sublimation', icon: '✦', color: '#F2D58A', minRarity: 'common', noTirage: true, cibles: ['fam:photo', 'fam:video', 'fam:spectacle', 'fam:digital'], gainPct: 20, statBonus: { stat: 'charme', pct: 8 },
+      conditions: [{ type: 'subl', valeur: 12 }] },
   ];
   const _clone = o => JSON.parse(JSON.stringify(o));
   const rarIdx = r => Math.max(0, RAR_ORDER.indexOf(r));
@@ -140,6 +141,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
       case 'niveau':   return `Niveau ${k.valeur}`;
       case 'affinite': return `Affinité niveau ${k.valeur}`;
       case 'agence':   return `Agence niveau ${k.valeur}`;
+      case 'subl':     return `Sublimation niveau ${k.valeur}`;
       default: return '?';
     }
   }
@@ -192,7 +194,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
 </svg>`;
   }
 
-  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
+  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();
 
 /* ── fin caracteres ── */
@@ -226,7 +228,6 @@ const CWAdminPanel = (() => {
     { id: 'characters', label: '👤 Personnages', group: 'Contenu'    },
     { id: 'caracteres', label: '🎭 Caractères',  group: 'Contenu'    },
     { id: 'tenues',     label: '👗 Tenues',      group: 'Contenu'    },
-    { id: 'types',      label: '🔮 Types (ancien combat)', group: 'Contenu'    },
     { id: 'tags',       label: '🏷️ Tags',        group: 'Contenu'    },
     { id: 'evolutions', label: '🌀 Évolutions (ancien)',  group: 'Contenu'    },
     { id: 'awakening',  label: '⭐ Awakening',   group: 'Contenu'    },
@@ -242,7 +243,6 @@ const CWAdminPanel = (() => {
     { id: 'attacks',    label: '💥 Anciens Passifs', group: 'Ancien Combat' },
     { id: 'combat',     label: '⚔️ Ancien Combat',   group: 'Ancien Combat' },
     // ── Nouveaux modes (Défilé / Casting / Performance) ─────────────────────────
-    { id: 'new-passives', label: '⭐ Nouveaux Passifs', group: 'Nouveaux Modes' },
     { id: 'new-modes',    label: '🎭 Réglages des Modes', group: 'Nouveaux Modes' },
     { id: 'player-bonus',    label: '🌟 Paliers Stats Joueur',      group: 'Nouveaux Modes' },
     { id: 'character-bonus', label: '💃 Paliers Stats Personnages', group: 'Nouveaux Modes' },
@@ -746,22 +746,7 @@ const CWAdminPanel = (() => {
     switchTab('equipment');
   }
 
-  /** Dépose sur un type : réordonne la liste complète des types */
-  function _dragDropType(e, targetId) {
-    e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
-    if (_dragState.kind !== 'type' || !_dragState.id || _dragState.id === targetId) return;
-
-    const ids = CWGameState.get().types.map(t => t.id);
-    const fromIdx = ids.indexOf(_dragState.id);
-    const toIdx   = ids.indexOf(targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-
-    ids.splice(fromIdx, 1);
-    ids.splice(ids.indexOf(targetId) + (fromIdx < toIdx ? 1 : 0), 0, _dragState.id);
-    CWGameState.reorderTypes(ids);
-    switchTab('types');
-  }
+  
 
   /**
    * Dépose au sein d'une chaîne d'évolution : réordonne les stades de cette lignée
@@ -902,7 +887,6 @@ const CWAdminPanel = (() => {
           case 'characters': _editTags = []; _editTenues = {}; _editExclusives = []; _openTn = new Set(); content.innerHTML = _renderCharactersTab(); _refreshCharPreview(); break;
           case 'caracteres': content.innerHTML = _renderCaracteresTab(); break;
           case 'tenues':     content.innerHTML = _renderTenuesTab();     break;
-          case 'types':      content.innerHTML = _renderTypesTab();      break;
           case 'tags':       content.innerHTML = _renderTagsTab();       break;
           case 'equipment':  content.innerHTML = _renderEquipmentTab();  break;
           case 'gacha':      content.innerHTML = _renderGachaTab();      break;
@@ -912,7 +896,6 @@ const CWAdminPanel = (() => {
           case 'player':     content.innerHTML = _renderPlayerTab();     break;
           case 'resources':  content.innerHTML = _renderResourcesTab();  break;
           case 'combat':     content.innerHTML = _renderCombatTab();     break;
-          case 'new-passives': content.innerHTML = _renderNewPassivesTab(); break;
           case 'new-modes':     content.innerHTML = _renderNewModesTab();     break;
           case 'player-bonus':    content.innerHTML = _renderPlayerBonusTab();    break;
           case 'character-bonus': content.innerHTML = _renderCharacterBonusTab(); break;
@@ -943,10 +926,7 @@ const CWAdminPanel = (() => {
     _spriteStops.forEach(f => f && f()); _spriteStops = []; _spriteSheet = null;   // le formulaire est reconstruit
     const state = CWGameState.get();
     const chars = state.characters;
-    const types = state.types;
-
     const caractereOptions = (window.CWCaracteres ? CWCaracteres.LIST : []).map(k => `<option value="${k.id}">${k.name} (+${CWCaracteres.STAT_LABEL[k.aimee]} / −${CWCaracteres.STAT_LABEL[k.detestee]})</option>`).join('');
-    const typeOptions = types.map(t => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join('');
     const rarityOptions = RARITIES.map(r => `<option value="${r}">${RARITY_LABELS[r]}</option>`).join('');
 
     return `
@@ -1059,19 +1039,7 @@ const CWAdminPanel = (() => {
         <details class="admin-legacy" style="margin-bottom:12px;">
           <summary style="cursor:pointer;font-size:.74rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#665;padding:8px 2px;">⚙️ Anciennes données — types, évolution, stats de combat (inactif, grisé)</summary>
           <div style="opacity:.45;filter:grayscale(1);">
-            <div class="admin-form-block" style="margin-bottom:8px">
-              <div class="admin-form-block-title">🔮 Types (remplacés par les caractères)</div>
-              <div class="admin-grid-5">
-                <div class="admin-field">
-                  <label>Type principal</label>
-                  <select id="char-type1"><option value="">— Aucun —</option>${typeOptions}</select>
-                </div>
-                <div class="admin-field">
-                  <label>Type secondaire</label>
-                  <select id="char-type2"><option value="">— Aucun —</option>${typeOptions}</select>
-                </div>
-              </div>
-            </div>
+            
         <!-- Évolution -->
         <div class="admin-form-block" style="margin-bottom:8px">
           <div class="admin-form-block-title">🌀 Évolution</div>
@@ -1565,9 +1533,6 @@ const CWAdminPanel = (() => {
 
   function _renderCharListItem(c) {
     const state = CWGameState.get();
-    const types = state.types;
-    const t1 = types.find(t => t.id === c.type1);
-    const t2 = types.find(t => t.id === c.type2);
     const rarityLabel = RARITY_LABELS[c.rarity] || c.rarity;
     const isEditing = c.id === _editingId;
     const car = window.CWCaracteres ? CWCaracteres.of(c) : null;
@@ -1590,8 +1555,6 @@ const CWAdminPanel = (() => {
             ${isEditing ? '✏️ ' : ''}${c.name}
             <span class="badge badge-${c.rarity}">${rarityLabel}</span>
             ${carHtml}
-            ${t1 ? `<span style="font-size:.72rem;background:${t1.color}20;color:${t1.color};padding:1px 6px;border-radius:5px;">${t1.icon} ${t1.name}</span>` : ''}
-            ${t2 ? `<span style="font-size:.72rem;background:${t2.color}20;color:${t2.color};padding:1px 6px;border-radius:5px;">${t2.icon} ${t2.name}</span>` : ''}
           </div>
           <div class="admin-list-item-sub">
             <span style="color:#443">ID:</span> ${c.id}
@@ -1635,8 +1598,6 @@ const CWAdminPanel = (() => {
     const id       = document.getElementById('char-id')?.value.trim() || `char_${Date.now()}`;
     const name     = document.getElementById('char-name')?.value.trim();
     const rarity   = document.getElementById('char-rarity')?.value;
-    const type1    = document.getElementById('char-type1')?.value;
-    const type2    = document.getElementById('char-type2')?.value || null;
     const caractere = document.getElementById('char-caractere')?.value || null;
     const caractere2 = (['legendary','mythic'].includes(rarity) && document.getElementById('char-caractere2')?.value) || null;
     const portrait = document.getElementById('char-portrait')?.value.trim() || null;
@@ -1660,8 +1621,6 @@ const CWAdminPanel = (() => {
       rarity,
       evolutionLine: evoLine,
       evolutionStage: evoStage,
-      type1: type1 || null,
-      type2,
       caractere,
       caractere2,
       tags: [..._editTags],
@@ -1856,8 +1815,6 @@ const CWAdminPanel = (() => {
     _setVal('char-id', c.id);
     _setVal('char-name', c.name);
     _setVal('char-rarity', c.rarity);
-    _setVal('char-type1', c.type1);
-    _setVal('char-type2', c.type2 || '');
     _setVal('char-caractere', (window.CWCaracteres && CWCaracteres.of(c)?.id) || '');
     _setVal('char-caractere2', c.caractere2 || '');
     { const p = c.profil || {}; _setVal('char-pays', p.paysNaissance || ''); _setVal('char-age', p.age ?? ''); _setVal('char-taille', p.taille ?? ''); _setVal('char-poids', p.poids ?? ''); _setVal('char-bonnet', p.bonnet || ''); }
@@ -1914,8 +1871,6 @@ const CWAdminPanel = (() => {
     ['char-id','char-name','char-portrait','char-evo-line',
      'char-evolves-to','char-evo-cond-value'].forEach(id => _setVal(id, ''));
     _setVal('char-rarity', 'common');
-    _setVal('char-type1', '');
-    _setVal('char-type2', '');
     _setVal('char-caractere', '');
     _setVal('char-caractere2', '');
     ['char-pays','char-age','char-taille','char-poids','char-bonnet'].forEach(k => _setVal(k, ''));
@@ -2345,100 +2300,7 @@ const CWAdminPanel = (() => {
     _notify('✅ Recadrage prêt — clique 💾 Enregistrer pour tout sauvegarder.');
   }
 
-  // ─── ONGLET TYPES ────────────────────────────────────────────────────────────
-
-  function _renderTypesTab() {
-    const state  = CWGameState.get();
-    const types  = state.types;
-    const matrix = state.typeMatrix;
-    const tags   = state.tags;
-
-    const typesList = types.map(t => {
-      const passive = t.passiveId ? state.passives.find(p => p.id === t.passiveId) : null;
-      return `
-      <div class="admin-list-item" draggable="true" data-drag-id="${t.id}"
-           ondragstart="CWAdminPanel._dragStart(event,'type','${t.id}')"
-           ondragover="CWAdminPanel._dragOver(event)"
-           ondragleave="CWAdminPanel._dragLeave(event)"
-           ondrop="CWAdminPanel._dragDropType(event,'${t.id}')"
-           ondragend="CWAdminPanel._dragEnd(event)">
-        <span class="drag-handle" title="Glisser pour réorganiser">⠿</span>
-        <div style="font-size:1.5rem;">${t.icon}</div>
-        <div class="admin-list-item-info">
-          <div class="admin-list-item-name" style="color:${t.color}">${t.name}</div>
-          <div class="admin-list-item-sub">ID: ${t.id}${passive ? ` — Passif : <strong>${passive.name}</strong>` : ' — Aucun passif'}</div>
-        </div>
-        <div class="admin-list-item-actions">
-          <button class="admin-btn admin-btn-primary admin-btn-sm" onclick="CWAdminPanel._editType('${t.id}')">✏️</button>
-          <button class="admin-btn admin-btn-danger  admin-btn-sm" onclick="CWAdminPanel._deleteType('${t.id}')">🗑️</button>
-        </div>
-      </div>
-    `;
-    }).join('');
-
-    // Matrice des types interactive
-    const matrixHtml = _buildTypeMatrix(types, matrix);
-
-    return `
-      <div class="admin-section">
-        <div class="admin-section-title">Créer / Modifier un type</div>
-        <div class="admin-grid">
-          <div class="admin-field">
-            <label>ID (slug, ex: fire)</label>
-            <input type="text" id="type-id" placeholder="fire" />
-          </div>
-          <div class="admin-field">
-            <label>Nom affiché</label>
-            <input type="text" id="type-name" placeholder="Feu" />
-          </div>
-          <div class="admin-field">
-            <label>Couleur</label>
-            <input type="color" id="type-color" value="#FF4500" />
-          </div>
-          <div class="admin-field">
-            <label>Icône (emoji)</label>
-            <input type="text" id="type-icon" placeholder="🔥" maxlength="4" />
-          </div>
-          <div class="admin-field">
-            <label>Passif lié (optionnel)</label>
-            <select id="type-passive">
-              <option value="">— Aucun —</option>
-              ${state.passives.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <div class="admin-actions">
-          <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveType()">💾 Enregistrer</button>
-          <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._clearTypeForm()">🗑️ Vider</button>
-        </div>
-      </div>
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">Types existants</div>
-        <div class="admin-list">${typesList}</div>
-      </div>
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">Matrice des types (cliquer pour modifier)</div>
-        <p style="font-size:.78rem; color:#888; margin-bottom:10px;">
-          Valeurs : 2.0 = super efficace 🟢 | 0.5 = peu efficace 🔴 | 0 = immunité ⚫ | 1.0 = normal
-        </p>
-        <div style="overflow-x:auto;">${matrixHtml}</div>
-        <div class="admin-actions" style="margin-top:12px;">
-          <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveMatrix()">💾 Sauver la matrice</button>
-        </div>
-      </div>
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <p style="font-size:.82rem; color:#a99cd1; margin:0;">
-          🏷️ Les tags sont désormais gérés dans l'onglet <strong>Tags</strong>
-          — catégories et tags sont regroupés dans une interface dédiée.
-          <button class="admin-btn admin-btn-primary admin-btn-sm" style="margin-left:8px;"
-            onclick="CWAdminPanel.switchTab('tags')">Aller aux Tags →</button>
-        </p>
-      </div>
-    `;
-  }
+  
 
   // ─── TAGS TAB ────────────────────────────────────────────────────────────────
 
@@ -2645,76 +2507,17 @@ const CWAdminPanel = (() => {
     return html;
   }
 
-  function _matrixCellChanged(input) {
-    // Feedback visuel immédiat
-    const val = parseFloat(input.value);
-    input.parentElement.className = val >= 2.0 ? 'mult-super' : val <= 0 ? 'mult-immune' : val < 1.0 ? 'mult-low' : '';
-  }
+  
 
-  function _saveMatrix() {
-    const state  = CWGameState.get();
-    const types  = state.types;
-    const ids    = types.map(t => t.id);
-    const matrix = {};
+  
 
-    ids.forEach(atk => {
-      matrix[atk] = {};
-      ids.forEach(def => {
-        const input = document.querySelector(`input[data-atk="${atk}"][data-def="${def}"]`);
-        matrix[atk][def] = input ? parseFloat(input.value) || 1.0 : 1.0;
-      });
-    });
+  
 
-    CWGameState.updateTypeMatrix(matrix);
-    _notify('✅ Matrice des types sauvegardée.');
-  }
+  
 
-  function _saveType() {
-    const id   = document.getElementById('type-id')?.value.trim();
-    const name = document.getElementById('type-name')?.value.trim();
-    const color = document.getElementById('type-color')?.value;
-    const icon  = document.getElementById('type-icon')?.value.trim();
-    const passiveId = document.getElementById('type-passive')?.value || null;
+  
 
-    if (!id || !name) { _notify('❌ ID et Nom sont obligatoires.', 'error'); return; }
-
-    const state = CWGameState.get();
-    const existing = state.types.find(t => t.id === id);
-    const newTypes = existing
-      ? state.types.map(t => t.id === id ? { ...t, name, color, icon, passiveId } : t)
-      : [...state.types, { id, name, color, icon, passiveId }];
-
-    CWGameState.updateTypes(newTypes);
-    _notify(`✅ Type "${name}" enregistré.`);
-    _clearTypeForm();
-    switchTab('types');
-  }
-
-  function _editType(typeId) {
-    const state = CWGameState.get();
-    const t = state.types.find(x => x.id === typeId);
-    if (!t) return;
-    _setVal('type-id', t.id);
-    _setVal('type-name', t.name);
-    _setVal('type-color', t.color);
-    _setVal('type-icon', t.icon);
-    _setVal('type-passive', t.passiveId || '');
-    document.getElementById('admin-content')?.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function _deleteType(typeId) {
-    if (!confirm(`Supprimer le type "${typeId}" ? Cela peut casser des personnages.`)) return;
-    const state = CWGameState.get();
-    CWGameState.updateTypes(state.types.filter(t => t.id !== typeId));
-    _notify('🗑️ Type supprimé.');
-    switchTab('types');
-  }
-
-  function _clearTypeForm() {
-    ['type-id', 'type-name', 'type-icon'].forEach(id => _setVal(id, ''));
-    _setVal('type-color', '#FF4500');
-    _setVal('type-passive', '');
-  }
+  
 
   // ─── TAGS ───────────────────────────────────────────────────────────────────
 
@@ -2804,7 +2607,6 @@ const CWAdminPanel = (() => {
       { id: 'items',    label: '⚙️ Équipements' },
       { id: 'statpass', label: '💍 Passifs de Stat' },
       { id: 'accpass',  label: '🎁 Passifs d\'Accessoire' },
-      { id: 'sets',     label: '⚔️ Bonus d\'Ensemble' },
       { id: 'settings', label: '🔧 Réglages' },
     ];
     const tabsHtml = `
@@ -2816,7 +2618,6 @@ const CWAdminPanel = (() => {
     if (_equipAdminSubTab === 'items')         body = _renderEquipItemsSubTab();
     else if (_equipAdminSubTab === 'statpass') body = _renderEquipStatPassivesSubTab();
     else if (_equipAdminSubTab === 'accpass')  body = _renderEquipAccessoryPassivesSubTab();
-    else if (_equipAdminSubTab === 'sets')     body = _renderEquipSetBonusesSubTab();
     else if (_equipAdminSubTab === 'settings') body = _renderEquipSettingsSubTab();
 
     return `<div class="admin-section-title" style="margin-bottom:14px;">⚙️ Équipement</div>${tabsHtml}${body}`;
@@ -2980,62 +2781,9 @@ const CWAdminPanel = (() => {
     _showToast('Passifs d\'accessoire sauvegardés', 'success');
   }
 
-  function _renderEquipSetBonusesSubTab() {
-    const cfg = CWGameDatabase.EQUIPMENT_SET_BONUSES;
-    const state = CWGameState.get();
-    const live = state.config.equipmentSetBonuses || {};
-    const typeIcons = { Charme:'⚪',Passion:'🔥',Elegance:'👗',Diva:'👠',naturerelle:'🌿',Rebelle:'😈',Idole:'✨',Amazone:'🥊',Mystique:'🪄',Enchant:'🧚‍♀️',Legende:'👑' };
+  
 
-    const valueField = (id, def, val) => {
-      if (def.value !== undefined) return `<input type="number" id="${id}-value" value="${val?.value ?? def.value}" step="any" style="width:90px" title="Valeur (%)">`;
-      if (def.chance !== undefined) return `<input type="number" id="${id}-chance" value="${val?.chance ?? def.chance}" step="any" style="width:80px" title="Chance (%)"> ${def.mult !== undefined ? `<input type="number" id="${id}-mult" value="${val?.mult ?? def.mult}" step="any" style="width:70px" title="Multiplicateur">` : ''}`;
-      return '';
-    };
-
-    return `
-      <div class="admin-section">
-        <div class="admin-section-title">⚔️ Bonus d'ensemble par type (2 pièces / 4 pièces)</div>
-        <p style="font-size:.78rem;color:#888;margin-bottom:12px;">Libellé et valeur numérique modifiables ; la mécanique elle-même est fixe.</p>
-        ${Object.entries(cfg).map(([typeId, def]) => `
-          <div class="fw-scenario-subsection">
-            <div class="fw-scenario-subsection-title">${typeIcons[typeId] || ''} ${typeId}</div>
-            <div class="fw-simple-scenario-row">
-              <span style="width:30px;font-size:.7rem;color:#888;">2p</span>
-              <input type="text" id="eqp-set-${typeId}-2p-label" value="${(live[typeId]?.twoPiece?.label) || def.twoPiece.label}" style="flex:1;">
-              ${valueField(`eqp-set-${typeId}-2p`, def.twoPiece, live[typeId]?.twoPiece)}
-            </div>
-            <div class="fw-simple-scenario-row">
-              <span style="width:30px;font-size:.7rem;color:#888;">4p</span>
-              <input type="text" id="eqp-set-${typeId}-4p-label" value="${(live[typeId]?.fourPiece?.label) || def.fourPiece.label}" style="flex:1;">
-              ${valueField(`eqp-set-${typeId}-4p`, def.fourPiece, live[typeId]?.fourPiece)}
-            </div>
-          </div>
-        `).join('')}
-        <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveEquipSetBonuses()">💾 Sauver les bonus d'ensemble</button></div>
-      </div>`;
-  }
-
-  function _saveEquipSetBonuses() {
-    const state = CWGameState.get();
-    const cfg = CWGameDatabase.EQUIPMENT_SET_BONUSES;
-    const out = {};
-    Object.entries(cfg).forEach(([typeId, def]) => {
-      const readTier = (tier, base) => {
-        const o = { label: document.getElementById(`eqp-set-${typeId}-${tier}-label`)?.value || base.label };
-        const valueEl = document.getElementById(`eqp-set-${typeId}-${tier}-value`);
-        const chanceEl = document.getElementById(`eqp-set-${typeId}-${tier}-chance`);
-        const multEl = document.getElementById(`eqp-set-${typeId}-${tier}-mult`);
-        if (valueEl) o.value = parseFloat(valueEl.value);
-        if (chanceEl) o.chance = parseFloat(chanceEl.value);
-        if (multEl) o.mult = parseFloat(multEl.value);
-        return o;
-      };
-      out[typeId] = { twoPiece: readTier('2p', def.twoPiece), fourPiece: readTier('4p', def.fourPiece) };
-    });
-    state.config.equipmentSetBonuses = out;
-    _autoSave();
-    _showToast('Bonus d\'ensemble sauvegardés', 'success');
-  }
+  
 
   function _renderEquipSettingsSubTab() {
     const state = CWGameState.get();
@@ -4113,11 +3861,7 @@ const CWAdminPanel = (() => {
     const passives = state.passives;
     const EFFECT_TYPES = CWGameDatabase.PASSIVE_EFFECT_TYPES;
 
-    const usedByMap = {}; // passiveId -> [type names]
-    state.types.forEach(t => {
-      if (!t.passiveId) return;
-      (usedByMap[t.passiveId] = usedByMap[t.passiveId] || []).push(`${t.icon} ${t.name}`);
-    });
+    const usedByMap = {};
 
     const list = passives.map(p => `
       <div class="admin-list-item">
@@ -4365,7 +4109,7 @@ const CWAdminPanel = (() => {
           <div class="admin-field" id="banner-pool-type-field" style="display:none;">
             <label>Type du pool</label>
             <select id="banner-pool-type">
-              ${state.types.map(t => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join('')}
+              ${(window.CWCaracteres ? CWCaracteres.LIST : []).map(t => `<option value=\"${t.id}\">${t.name}</option>`).join('')}
             </select>
           </div>
           <div class="admin-field" id="banner-pool-tag-field" style="display:none;">
@@ -6689,67 +6433,7 @@ const CWAdminPanel = (() => {
   }
 
 
-  // ─── ONGLET NOUVEAUX PASSIFS (TALENTS DU DÉFILÉ) ──────────────────────────────
-
-  function _renderNewPassivesTab() {
-    const state = CWGameState.get();
-    const cfg   = state.config;
-    const cCfg  = cfg.combat || {};
-
-    return `
-      <div class="admin-section">
-        <div class="admin-section-title">⭐ Talents du Défilé</div>
-        <p style="font-size:.78rem;color:#888;margin-bottom:14px;">
-          Un Talent par type, activable une fois par duel. Laisse nom/description
-          vides pour garder la valeur par défaut.
-        </p>
-        ${(() => {
-          const TALENT_PARAM_FIELDS = {
-            Charme:   { field: 'defileTalentCharmeBonus',   label: '% de score bonus' },
-            naturerelle: { field: 'defileTalentNatureRegen', label: "% d'Endurance restaurée" },
-            Rebelle:  { field: 'defileTalentRebelleMalus',  label: '% de malus adverse' },
-            Passion:  { field: 'defileTalentPassionBoost',  label: '% de stats bonus' },
-            Idole:    { field: 'defileTalentIdoleTransfer', label: '% de stat transférée' },
-            Enchant:  { field: 'defileTalentEnchantSteal',  label: '% de stat volée' },
-          };
-          const typeOrder = ['Charme','Elegance','naturerelle','Rebelle','Diva','Passion','Idole','Amazone','Mystique','Enchant','Legende'];
-          return typeOrder.map(typeId => {
-            const t = CWGameDatabase.DEFILE_TALENTS[typeId];
-            const typeDef = state.types.find(x => x.id === typeId);
-            const param = TALENT_PARAM_FIELDS[typeId];
-            return `
-              <div class="admin-talent-row" style="border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px;margin-bottom:10px;">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-                  <span style="background:${typeDef?.color || '#888'};color:#1b1330;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:8px;">${typeDef?.icon || ''} ${typeDef?.name || typeId}</span>
-                  <span style="font-size:.72rem;color:#888;">(effet : ${t.effect})</span>
-                </div>
-                <div class="admin-grid">
-                  <div class="admin-field">
-                    <label>Nom (défaut : "${t.name}")</label>
-                    <input type="text" id="talent-name-${typeId}" value="${cCfg.defileTalentNameOverrides?.[typeId] || ''}" placeholder="${t.name}" />
-                  </div>
-                  ${param ? `
-                    <div class="admin-field">
-                      <label>${param.label}</label>
-                      <input type="number" id="talent-param-${typeId}" value="${cCfg[param.field] ?? 10}" min="0" step="1" />
-                    </div>
-                  ` : ''}
-                </div>
-                <div class="admin-field" style="margin-top:8px;">
-                  <label>Description (défaut : "${t.description}")</label>
-                  <textarea id="talent-desc-${typeId}" rows="2" placeholder="${t.description}">${cCfg.defileTalentDescOverrides?.[typeId] || ''}</textarea>
-                </div>
-              </div>
-            `;
-          }).join('');
-        })()}
-      </div>
-
-      <div class="admin-actions">
-        <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveCombatConfig()">💾 Sauver tous les paramètres</button>
-      </div>
-    `;
-  }
+  
 
   // ─── ONGLET NOUVEAUX MODES (DÉFILÉ / CASTING / PERFORMANCE) ───────────────────
 
@@ -8615,30 +8299,6 @@ const CWAdminPanel = (() => {
         defilePlayerXpPercent:   _getVal('defile-player-xp-pct', cCfg.defilePlayerXpPercent ?? 5, false),
         defileGoldPercent:       _getVal('defile-gold-pct', cCfg.defileGoldPercent ?? 1, false),
         affinityGainMultiplier:  _getVal('defile-affinity-mult', cCfg.affinityGainMultiplier ?? 1, false),
-        defileTalentNameOverrides: (() => {
-          if (!document.getElementById('talent-name-Charme')) return cCfg.defileTalentNameOverrides || {};
-          const out = {};
-          ['Charme','Elegance','naturerelle','Rebelle','Diva','Passion','Idole','Amazone','Mystique','Enchant','Legende'].forEach(typeId => {
-            const v = document.getElementById(`talent-name-${typeId}`)?.value.trim();
-            if (v) out[typeId] = v;
-          });
-          return out;
-        })(),
-        defileTalentDescOverrides: (() => {
-          if (!document.getElementById('talent-desc-Charme')) return cCfg.defileTalentDescOverrides || {};
-          const out = {};
-          ['Charme','Elegance','naturerelle','Rebelle','Diva','Passion','Idole','Amazone','Mystique','Enchant','Legende'].forEach(typeId => {
-            const v = document.getElementById(`talent-desc-${typeId}`)?.value.trim();
-            if (v) out[typeId] = v;
-          });
-          return out;
-        })(),
-        defileTalentCharmeBonus:   _getVal('talent-param-Charme',       cCfg.defileTalentCharmeBonus   ?? 50, false),
-        defileTalentNatureRegen:   _getVal('talent-param-naturerelle',  cCfg.defileTalentNatureRegen   ?? 10, false),
-        defileTalentRebelleMalus:  _getVal('talent-param-Rebelle',      cCfg.defileTalentRebelleMalus  ?? 50, false),
-        defileTalentPassionBoost:  _getVal('talent-param-Passion',      cCfg.defileTalentPassionBoost  ?? 20, false),
-        defileTalentIdoleTransfer: _getVal('talent-param-Idole',        cCfg.defileTalentIdoleTransfer ?? 20, false),
-        defileTalentEnchantSteal:  _getVal('talent-param-Enchant',      cCfg.defileTalentEnchantSteal  ?? 20, false),
         reputationPercentOfScore: _getVal('casting-rep-pct', cCfg.reputationPercentOfScore ?? 10, false),
         defileReputationWinBonusPct:  _getVal('casting-rep-win-bonus',  cCfg.defileReputationWinBonusPct  ?? 75, false),
         defileReputationLoseMalusPct: _getVal('casting-rep-lose-malus', cCfg.defileReputationLoseMalusPct ?? 30, false),
@@ -8992,11 +8652,11 @@ const CWAdminPanel = (() => {
     _toggleCharTag, _refreshCharPreview, _tn, _tnToggle, _tnAddExclusive, _toggleEvoList,
     _saveCharacter, _editCharacter, _deleteCharacter, _clearCharForm, _upgradeCharacter,
     _spriteGenerate, _spriteGenerateAll, _spriteFromFile, _spriteCreateManual, _spriteRemove, _spriteValidate, _spriteSet, _spriteFillForm,
-    _saveType, _editType, _deleteType, _clearTypeForm,
+       
     _saveTagCategory, _editTagCategory, _deleteTagCategory, _clearTagCategoryForm,
     _saveTag, _editTag, _deleteTag, _clearTagForm, _addTagToLine, _addTagToLineFromCategory, _removeTagFromLine,
     _addFeaturedByTag,
-    _matrixCellChanged, _saveMatrix,
+     
     _saveEquip, _editEquip, _deleteEquip, _clearEquipForm, _duplicateEquip,
     _saveItem, _editItem, _deleteItem, _clearItemForm, _updateItemEffectAmountLabel,
     _saveShopListing, _editShopListing, _deleteShopListing, _clearShopForm, _toggleShopListing, _updateShopRefOptions, _setShopSort, _autoPopulateShop,
@@ -9030,8 +8690,8 @@ const CWAdminPanel = (() => {
     _previewBackground, _saveBackground, _removeBackground,
     _runCloudImport,
     _openPlayerEditor, _savePlayerImpersonation, _cancelPlayerImpersonation, _confirmRestoreBackup,
-    _dragStart, _dragOver, _dragLeave, _dragEnd, _dragDropChar, _dragDropEquip, _dragDropEvoStage, _dragDropType,
+    _dragStart, _dragOver, _dragLeave, _dragEnd, _dragDropChar, _dragDropEquip, _dragDropEvoStage, 
     _sortCharList, _filterCharList, _sortEquipList,
-    _switchEquipAdminSubTab, _saveEquipStatPassives, _saveEquipAccessoryPassives, _saveEquipSetBonuses, _saveEquipSettings,
+    _switchEquipAdminSubTab, _saveEquipStatPassives, _saveEquipAccessoryPassives,  _saveEquipSettings,
   };
 })();

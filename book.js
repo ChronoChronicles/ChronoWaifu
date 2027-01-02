@@ -10,14 +10,14 @@ const CWBook = (() => {
   const RAR = { common: ['Commune', 1], uncommon: ['Peu commune', 2], rare: ['Rare', 3], epic: ['Épique', 4], legendary: ['Légendaire', 5], mythic: ['Mythique', 6] };
   const RAR_COL = { common: '#B9ADCB', uncommon: '#9CC9AE', rare: '#7FD0E0', epic: '#C69CF0', legendary: '#E3C58F', mythic: '#EE8A97' };
   const CC = () => window.CWCaracteres, A = () => window.CWAgence, S = () => CWGameState;
-  const TABS = ['Présentation', 'Talents', 'Garde-robe', 'Carrière'];
+  const TABS = ['Présentation', 'Talents', 'Garde-robe', 'Carrière', 'Vie privée'];
   let _id = null, _spreads = [], _i = 0, _busy = false;
 
   const CSS = `
   #cw-book{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(40,24,70,.82),rgba(8,4,18,.94));animation:bkIn .3s both;font-family:'Figtree',system-ui,sans-serif;color:#F5EFE6;--gold:#E3C58F;--dim:#B9ADCB;--line:#3B2D57;--card:#211736;--ok:#9CC9AE;--bad:#EE8A97}
   #cw-book *{box-sizing:border-box}
   #cw-book .bk-h{font-family:'Red Hat Display','Figtree',sans-serif;font-weight:700}
-  #cw-book .bk-wrap{position:relative;width:min(1080px,97vw);height:min(600px,94vh);display:flex;flex-direction:column;gap:8px}
+  #cw-book .bk-wrap{position:relative;width:min(1120px,97vw);height:min(800px,96vh);display:flex;flex-direction:column;gap:8px}
   #cw-book .bk-tabs{display:flex;gap:6px;justify-content:center;flex:none;height:34px}
   #cw-book .bk-tab{border:1px solid var(--line);background:rgba(33,23,54,.9);color:var(--dim);border-radius:99px;padding:0 18px;font:600 .85rem 'Figtree',sans-serif;cursor:pointer;transition:transform .12s,border-color .15s,color .15s}
   #cw-book .bk-tab:hover{transform:translateY(-1px);border-color:var(--dim)}
@@ -26,7 +26,7 @@ const CWBook = (() => {
   #cw-book .bk-x:hover{color:#fff;border-color:var(--gold)}
   #cw-book .bk-book{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;perspective:2400px;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.65),0 0 0 2px rgba(227,197,143,.55);background:#1a1030}
   #cw-book .bk-book::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:36px;margin-left:-18px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.45) 45%,rgba(227,197,143,.18) 50%,rgba(0,0,0,.45) 55%,transparent);pointer-events:none;z-index:4}
-  #cw-book .bk-pg{position:relative;min-width:0;min-height:0;overflow:hidden;padding:20px 24px;display:flex;flex-direction:column;gap:9px;background:linear-gradient(135deg,#251a3d,#1b1230)}
+  #cw-book .bk-pg{position:relative;min-width:0;min-height:0;overflow:hidden;padding:18px 24px;display:flex;flex-direction:column;gap:7px;background:linear-gradient(135deg,#251a3d,#1b1230)}
   #cw-book .bk-pg.L{border-radius:18px 0 0 18px}#cw-book .bk-pg.R{border-radius:0 18px 18px 0;background:linear-gradient(225deg,#251a3d,#1b1230)}
   #cw-book .bk-pg.photo{padding:0;background:#0f0a1d}
   #cw-book .bk-pn{position:absolute;bottom:8px;font-size:.68rem;color:#7d6f98;z-index:3}#cw-book .L .bk-pn{left:22px}#cw-book .R .bk-pn{right:22px}
@@ -152,8 +152,8 @@ const CWBook = (() => {
       ${d.inst.nickname && d.inst.nickname !== d.def.name ? `<div class="bk-dim">${esc(d.def.name)}</div>` : ''}</div>` };
   }
   /** Profil (admin) : pays de naissance, âge, taille, poids, bonnet. Rien n'est affiché si la fiche n'en renseigne aucun. */
-  function profilHtml(def) {
-    const p = (def && def.profil) || {}; const it = [['Naissance', p.paysNaissance], ['Âge', p.age ? p.age + ' ans' : ''], ['Taille', p.taille ? p.taille + ' cm' : ''], ['Poids', p.poids ? p.poids + ' kg' : ''], ['Bonnet', p.bonnet]].filter(x => x[1]);
+  function profilHtml(def, age) {
+    const p = (def && def.profil) || {}; const ag = age || p.age; const it = [['Naissance', p.paysNaissance], ['Âge', ag ? ag + ' ans' : ''], ['Taille', p.taille ? p.taille + ' cm' : ''], ['Poids', p.poids ? p.poids + ' kg' : ''], ['Bonnet', p.bonnet]].filter(x => x[1]);
     return it.length ? `<div class="bk-sec"><div class="bk-lbl">Profil</div><div class="bk-prof">${it.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>` : '';
   }
   // ── Aperçu d'une mannequin non recrutée (catalogue) : seul le Profil est lisible, le reste est flouté, sans aucune donnée réelle.
@@ -187,7 +187,7 @@ const CWBook = (() => {
       ${k ? `<div class="bk-kar">${CC().emblem(k.id, 52)}<div style="min-width:0"><div class="bk-h" style="font-size:1.15rem">${esc(k.name)}</div>
         <div class="bk-dim" style="font-size:.76rem">Aime <b style="color:${SC(k.aimee)}">${SL(k.aimee)}</b> (+20 %) · déteste <b style="color:${SC(k.detestee)}">${SL(k.detestee)}</b> (−10 %)</div>
         <div style="font-size:.78rem;margin-top:3px"><b style="color:var(--gold)">${esc(k.passif.nom)}</b> — <span class="bk-dim">${esc(k.passif.desc)}</span></div></div></div>` : '<div class="bk-dim">Aucun caractère défini.</div>'}
-      ${profilHtml(d.def)}
+      ${profilHtml(d.def, A().ageDe(d.inst.instanceId))}
       <div class="bk-sec"><div class="bk-row"><span class="bk-lbl">Niveau</span><span><b>${lvl}</b> / ${cap}</span></div>
         <div class="bk-bar"><i style="width:${lvl >= cap ? 100 : Math.min(100, Math.round(100 * xpCur / Math.max(1, need)))}%"></i></div>
         <div class="bk-dim" style="font-size:.7rem">${lvl >= cap ? 'Niveau maximal de sa rareté.' : `${fmt(xpCur)} / ${fmt(need)} XP`}</div></div>
@@ -214,17 +214,22 @@ const CWBook = (() => {
   function pStats(d) {
     const id = d.inst.instanceId; const st = A().stats(id), cap = A().statsCap(id); const k = d.k; const f = d.mq.formation || {};
     const tg = (d.def.tags || []).map(tagObj).map(t => CC().tagEffet(t)).filter(Boolean);
-    const pas = A().passifs(id);
+    const pas = A().passifs(id); const SB = A().sublInfo(id); const TP = A().tenuePerm(id);
     const rows = A().STAT_IDS.map(s => { const marks = [];
       if (k && k.aimee === s) marks.push('<span class="bk-chip up">caractère +20 %</span>'); if (k && k.detestee === s) marks.push('<span class="bk-chip dn">caractère −10 %</span>');
       tg.forEach(e => { if (e.plus === s) marks.push('<span class="bk-chip up">tag +5 %</span>'); if (e.moins === s) marks.push('<span class="bk-chip dn">tag −5 %</span>'); });
       if (f[s]) marks.push(`<span class="bk-chip up">formation +${f[s]}</span>`);
+      if (TP && TP.stats[s]) marks.push(`<span class="bk-chip up">tenues +${TP.stats[s]} %</span>`);
+      if (SB.niveau) marks.push(`<span class="bk-chip up">sublimation +${SB.statPct} %</span>`);
       return `<div class="bk-st"><div class="t"><span>${SI(s)} ${SL(s)}</span><b style="color:${SC(s)}">${st[s]} <small>/ ${cap[s]}</small></b></div>
         <div class="bk-bar"><i style="width:${Math.min(100, Math.round(100 * st[s] / (cap[s] || 1)))}%;background:${SC(s)}"></i></div>${marks.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${marks.join('')}</div>` : ''}</div>`; }).join('');
     const PS = { prestige: 'charme', frisson: 'sensualite', imagesage: 'candeur', coup: 'audace', carnet: 'malice', distance: 'endurance' };
     const ps = Object.entries(pas).map(([p, w]) => { const stt = PS[p]; const info = CC().PASSIFS[stt]; return `<div style="font-size:.76rem"><b style="color:${SC(stt)}">${esc(info.nom)}${w < 1 ? ' (½)' : ''}</b> <span class="bk-dim">${esc(info.desc)}</span></div>`; }).join('');
     return { html: `<div class="bk-lbl">Détail</div><div style="display:flex;flex-direction:column;gap:7px">${rows}</div>
-      <div class="bk-sec" style="margin-top:auto"><div class="bk-lbl">Passifs</div>${ps || '<div class="bk-dim">Aucun passif.</div>'}
+      <div class="bk-sec" style="margin-top:auto"><div class="bk-lbl">Sublimation <span style="color:var(--gold)">${'✦'.repeat(SB.niveau)}<span style="opacity:.25">${'✦'.repeat(SB.max - SB.niveau)}</span></span></div>
+        <div class="bk-dim" style="font-size:.72rem">${SB.niveau ? `Niveau <b style="color:var(--gold)">${SB.niveau}</b> / ${SB.max} · +${SB.statPct} % sur toutes ses stats.` : 'Remporte un doublon de cette mannequin au Grand Casting pour la sublimer (+2 % de stats par niveau).'} ${SB.paliers.map(p => `<span style="${p.ok ? 'color:#9CC9AE' : 'opacity:.55'}">${p.ok ? '✓' : '○'} niv. ${p.n} · ${esc(p.txt)}</span>`).join(' · ')}</div>
+        ${TP ? `<div class="bk-dim" style="font-size:.72rem;margin-top:4px">👗 Tenues débloquées : <b style="color:var(--gold)">+${TP.gain} % de gains</b> permanents${Object.keys(TP.stats).length ? ' et ' + Object.keys(TP.stats).map(s => `+${TP.stats[s]} % ${esc(SL(s))}`).join(', ') : ''}, quelle que soit la tenue équipée.</div>` : ''}
+        <div class="bk-lbl" style="margin-top:6px">Passifs</div>${ps || '<div class="bk-dim">Aucun passif.</div>'}
         <div class="bk-dim" style="font-size:.68rem">Salaire <b style="color:var(--gold)">${A().salaire(id)} / sem.</b> · Énergie max ${A().energieMax(id)} · plafond de travail ${A().CONFIG.maxHeuresJour} h/jour, ${A().CONFIG.maxHeuresSemaine} h/semaine.</div></div>`, pn: 3 };
   }
   function tenueCards(d) {
@@ -240,7 +245,7 @@ const CWBook = (() => {
       const gauges = t.prog.map(q => { const c = CAT[q.cat] || CAT.autre; const pct = Math.round(100 * q.cur / Math.max(1, q.req));
         return `<div class="gj ${q.ok ? 'ok' : ''}"><div class="gt"><span class="ci">${q.ok ? '✓' : c[0]}</span><span class="tx"><small>${esc(q.sub || c[1])}</small>${esc(q.short || q.label)}</span><span class="nm">${q.cur}/${q.req}</span></div><div class="gb"><i style="width:${pct}%"></i></div></div>`; }).join('');
       const inner = t.debloquee
-        ? `<div class="tg">Cibles : ${eff.cibles.map(c => esc(CC().cibleLabel(c))).join(', ')}.<br>À choisir pour la semaine dans le briefing, ou jour par jour dans le planning.</div>`
+        ? `<div class="tg">Cibles : ${eff.cibles.map(c => esc(CC().cibleLabel(c))).join(', ')}.<br><b style="color:var(--gold)">Bonus permanent</b> : +1 % ${t.id === 'sublimation' ? 'sur sa stat star' : eff.statBonus ? 'en ' + esc(SL(eff.statBonus.stat)) : ''} et +1 % de gains.<br>À choisir pour la semaine dans le briefing, ou jour par jour dans le planning.</div>`
         : `<div class="gl">${gauges}</div>`;
       return `<div class="bk-wd ${t.debloquee ? '' : 'lock'}" ${t.debloquee && img ? `data-zoom="${esc(img)}"` : ''} style="--tc:${t.def.color || '#E3C58F'};animation-delay:${n * 50}ms">
         <div class="pic">${img ? `<img src="${esc(img)}" alt="">` : (t.debloquee ? `<div class="ph">${esc(t.def.icon || '👗')}</div>` : (d.portrait ? `<img src="${esc(d.portrait)}" alt="">` : '<div class="ph">👗</div>'))}${t.debloquee ? '<span class="badge">✓ Débloquée</span>' : '<span class="lkb">🔒</span>'}</div>
@@ -250,6 +255,21 @@ const CWBook = (() => {
   function pTenues(cards, part, total, from) {
     const grid = cards.length ? `<div class="bk-grid">${cards.join('')}</div>` : '<div class="bk-dim" style="margin-top:20px">Pas d\'autre tenue à découvrir sur cette page.</div>';
     return { html: `<div class="bk-lbl">Garde-robe${total > 1 ? ` · ${part}/${total}` : ''}</div>${grid}`, pn: from };
+  }
+  /** Situation personnelle (couple, enfants) — s'enrichit au fil des évènements de vie privée. */
+  function situation(id) { const v = A().vieEtat(id); const c = v.couple === 'couple' ? (v.mariee ? '💍 Mariée' : '💞 En couple') : '🌸 Célibataire'; return c + (v.enfants ? ` · ${v.enfants} enfant${v.enfants > 1 ? 's' : ''}` : '') + (v.enceinte ? ' · 🤰' : ''); }
+  const _hasVie = () => !window.CWProg || CWProg.has('vie');
+  function pVieL(d) {
+    const id = d.inst.instanceId; const L = A().loyaute(id); const AF = A().affection(id); const v = A().vieEtat(id); const lc = L < 25 ? '#EE8A97' : L < 50 ? '#F0B27A' : '#9CC9AE';
+    const lt = L < 25 ? 'Prête à partir : une rivale pourrait la débaucher.' : L < 50 ? 'Distante : elle se sent peu attachée à l\'agence.' : L < 80 ? 'Attachée à l\'agence.' : 'Très fidèle : elle ne partira pas.';
+    return { html: `<div class="bk-lbl">Vie privée</div><h2 class="bk-title bk-h">Sa vie</h2>${profilHtml(d.def, A().ageDe(id)) || ''}
+      <div class="bk-sec"><div class="bk-row"><span class="bk-lbl">Affection · ${esc(AF.nom)}</span><span><b>${L}</b> / 100</span></div><div class="bk-bar"><i style="width:${L}%;background:${lc}"></i></div><div class="bk-dim" style="font-size:.74rem">${lt} ${AF.bonus ? `Bonus : <b style="color:var(--gold)">+${Math.round(AF.bonus * 100)} % de gains</b>.` : ''}${AF.suivant ? ` Prochain palier : ${esc(AF.suivant.nom)} (${AF.suivant.min}).` : ' Palier maximal atteint.'}</div></div>
+      <div class="bk-career"><div class="bk-big"><b style="font-size:1.05rem">${situation(id)}</b><span>situation</span></div><div class="bk-big"><b>${d.mq.vieN || 0}</b><span>moments de vie partagés</span></div></div>`, pn: 9 };
+  }
+  function pVieR(d) {
+    const j = (d.mq.journal || []).slice(0, 9);
+    const rows = j.map(x => `<div class="bk-row" style="align-items:flex-start;border-bottom:1px solid var(--line);padding:5px 0"><span style="min-width:46px;color:var(--dim);font-size:.72rem">Sem. ${x.sem}</span><span style="flex:1"><b style="${x.bon ? 'color:#9CC9AE' : ''}">${esc(x.titre)}</b><br><span class="bk-dim" style="font-size:.74rem">« ${esc(x.choix)} »</span></span></div>`).join('');
+    return { html: `<div class="bk-lbl">Vie privée</div><h2 class="bk-title bk-h">Son journal</h2>${rows ? `<div style="display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin">${rows}</div>` : '<div class="bk-dim">Rien à signaler pour l\'instant. Ses moments marquants s\'afficheront ici.</div>'}`, pn: 10 };
   }
   function pCareerL(d) {
     const id = d.inst.instanceId; const cpt = d.mq.compteurs || { metier: {}, fam: {} }; const fam = A().FAMILLES;
@@ -279,6 +299,7 @@ const CWBook = (() => {
     for (let p = 0; p < parts; p++) { const slice = cards.slice(p * per * 2, (p + 1) * per * 2);
       sp.push({ tab: 2, L: pTenues(slice.filter((_, n) => n % 2 === 0), p + 1, parts, 4 + p * 2), R: pTenues(slice.filter((_, n) => n % 2 === 1), p + 1, parts, 5 + p * 2) }); }
     sp.push({ tab: 3, L: pCareerL(d), R: pCareerR(d) });
+    if (_hasVie()) sp.push({ tab: 4, L: pVieL(d), R: pVieR(d) });
     return sp;
   }
   const page = (p, side) => `<div class="bk-pg ${side} ${p.cls || ''}">${p.html}${p.pn ? `<span class="bk-pn">${p.pn}</span>` : ''}</div>`;
@@ -293,7 +314,7 @@ const CWBook = (() => {
   function _render() {
     const el = document.getElementById('cw-book'); if (!el) return; const s = _spreads[_i];
     el.innerHTML = `<div class="bk-wrap"><button class="bk-x" id="bk-x" title="Fermer">✕</button>
-      <div class="bk-tabs">${TABS.map((t, n) => `<button class="bk-tab ${s.tab === n ? 'on' : ''}" data-tab="${n}">${t}</button>`).join('')}</div>
+      <div class="bk-tabs">${TABS.map((t, n) => _spreads.some(x => x.tab === n) ? `<button class="bk-tab ${s.tab === n ? 'on' : ''}" data-tab="${n}">${t}</button>` : '').join('')}</div>
       <div class="bk-book" id="bk-book">${page(s.L, 'L')}${page(s.R, 'R')}
         <button class="bk-arrow l" id="bk-prev" ${_i === 0 ? 'disabled' : ''}>‹</button><button class="bk-arrow r" id="bk-next" ${_i === _spreads.length - 1 ? 'disabled' : ''}>›</button></div></div>`;
     _bind(el);

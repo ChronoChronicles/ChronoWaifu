@@ -85,7 +85,22 @@ const CWGameDatabase = (() => {
         common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5, mythic: 6,
       },
       affinityStageMultiplier: [1, 2, 3, 4], // index = evolutionStage (0 à 3)
-      affinityGainMultiplier: 1, // multiplicateur global appliqué par-dessus le calcul ci-dessus
+      affinityGainMultiplier: 1.4, // multiplicateur global appliqué par-dessus le calcul ci-dessus
+      // Une part d'aléatoire par-dessus le calcul de base, pour casser le côté 100% mécanique —
+      // UNIQUEMENT vers le haut (jamais de malchance qui réduit le gain) :
+      affinityVarianceMin: 0.75,   // le gain réel oscille entre 75%...
+      affinityVarianceMax: 1.35,   // ...et 135% du gain de base calculé
+      affinityCritChance: 0.10,    // 10% de chance d'un "coup de cœur"
+      affinityCritMultiplier: 3,   // qui multiplie le gain (déjà affecté par la variance) par 3
+      // Réputation des Maisons de couture : à chaque tournage GAGNÉ, trois Maisons progressent —
+      // celle du type du tournage, celle(s) du type de la personnage du joueur, celle(s) du type
+      // de la personnage adverse (si une personnage a 2 types, chaque type reçoit ce montant, pas
+      // une moitié — un double-type fait donc davantage progresser sa Maison).
+      houseXpPerRoundWin: { tournageType: 3, playerCharType: 2, enemyCharType: 1 },
+      // Prix (en Or) des achats en Boutique de Maison — un tirage aléatoire de la rareté choisie
+      // (parmi celles déjà débloquées) pour l'équipement, un prix fixe pour l'élixir exclusif.
+      houseEquipmentPrices: { common: 150, uncommon: 400, rare: 900, epic: 2200, legendary: 5500, mythic: 14000 },
+      houseElixirPrice: 1200,
       // ── Talents du Défilé — nom/description personnalisables (vide = valeur
       // par défaut). Les pourcentages de chaque effet restent dans les champs
       // defileTalentXxx déjà présents plus haut/bas dans cette config.
@@ -101,7 +116,7 @@ const CWGameDatabase = (() => {
       castingThresholdMin: 25,      // Nb minimum de Défilés avant un nouveau Casting
       castingThresholdMax: 30,      // Nb maximum
       castingCandidateCount: 4,     // Nombre de candidates proposées par Casting
-      castingRivalCount: 3,         // Nombre d'agences rivales simulées
+      castingRivalCount: 4,         // Nombre d'agences rivales simulées (piochées parmi CASTING_RIVAL_ARCHETYPES) — 2 de chaque côté de la vedette
       // Prix de départ aux enchères, par rareté (en Réputation)
       castingBasePriceByRarity: {
         common: 50, uncommon: 120, rare: 300, epic: 700, legendary: 1500, mythic: 3500,
@@ -111,6 +126,10 @@ const CWGameDatabase = (() => {
       castingConvictionMaxPct: 80,  // plafond de sécurité (jamais gratuit)
       castingRivalAggressionMin: 0.6, // Agressivité simulée des rivales (tirée entre min et max à chaque Casting)
       castingRivalAggressionMax: 1.2,
+      // Une lignée DÉJÀ possédée peut, rarement, apparaître au Casting : la remporter
+      // ne donne pas de doublon mais +1 Sublimation (mécanique déjà existante d'addCharacterToCollection).
+      castingOwnedLineageChance: 0.15,     // probabilité, par candidate tirée, qu'elle vienne du pool "déjà possédé"
+      castingOwnedLineagePriceMult: 0.6,   // prix de départ réduit (une Sublimation vaut moins qu'une signature neuve)
       // ── Équilibrage joueur / ennemi ────────────────────────────────────────
       playerDmgBonus:  1.15, // Multiplicateur de dégâts joueur → ennemi (+15%)
       enemyDmgPenalty: 0.80, // Multiplicateur de dégâts ennemi → joueur (−20%)
@@ -407,14 +426,28 @@ const CWGameDatabase = (() => {
       // Cible indicative : ~10 niveaux gagnés par jour pour une run qui enchaîne les succès
 
       // ── Génération des paliers ───────────────────────────────────────────
-      encounterChance: 0.03,     // probabilité qu'un nœud Rencontre apparaisse dans un palier (rare, additif)
-      categoryWeights: { defile: 50, dialogue: 25, heal: 10, shop: 5, treasure: 3, evolve: 4 },
+      categoryWeights: { defile: 50, dialogue: 25, heal: 10, shop: 5, treasure: 3, evolve: 4, encounter: 3 },
 
       // ── Score & mise à l'échelle par jour ────────────────────────────────
       scoreRewards: { nodeCompleted: 10, defileWin: 40, bossWin: 150, treasureBonus: 15 },
-      difficultyScalingPerDay: 0.22, // +22% de stats ennemies par jour (Jour1=x1 → Jour5≈x1.88)
+      // Jetons de Backstage (monnaie DE RUN, dépensée en Boutique) — volontairement DÉCOUPLÉS
+      // du score ci-dessus : ce dernier alimente uniquement les Étoiles de Scène (monnaie finale).
+      // Calibrés pour qu'environ 2 Défilés gagnés + 1 Trésor au Jour 1 permettent déjà un premier
+      // achat (Évolution à 40, ou proche d'un Recrutement à 60).
+      ticketRewards: { defileWin: 20, bossWin: 70, treasureBonus: 25 },
+      difficultyScalingPerDay: 0.22, // conservé pour compatibilité des sauvegardes existantes, plus utilisé par la mise à l'échelle (voir difficultyScalingStart/End)
+      // Mise à l'échelle des stats ennemies : DÉMARRE sous la parité (repli en tout début de run,
+      // pile au moment où l'équipe du joueur est la plus faible — Niveau 1, forme de base), puis
+      // remonte progressivement pour finir AU-DESSUS de la parité en fin de semaine.
+      difficultyScalingStart: 0.85, // Jour 1 : ennemis à 85% de la force "normale"
+      difficultyScalingEnd: 1.30,   // Dernier jour : ennemis à 130%
       bossDifficultyMultiplier: 0.85, // multiplicateur SPÉCIFIQUE au Boss (0.85 = 15% plus doux que la mise à l'échelle du jour) — remonter si trop facile plus tard dans la semaine
       rewardScalingPerDay: 0.18,     // +18% de score/Jetons gagnés par jour
+      // Score de run : bonus additionnels calculés une seule fois, à l'arrêt de la run (volontaire,
+      // victoire ou défaite — traités à l'identique), reflétant l'état atteint par l'équipe.
+      scoreRunLevelPoints: 8,       // × somme des niveaux de TOUS les membres du roster
+      scoreRunEvolutionPoints: 54,  // × somme des stades d'évolution de TOUS les membres du roster
+      scoreWeekClearedBonus: 400,   // bonus forfaitaire, uniquement si la semaine est allée à son terme (Boss du dernier jour battu)
 
       // ── Buffs de run proposés après une victoire de Boss (3 au choix) ───
       bossBuffChoices: [
@@ -543,13 +576,6 @@ const CWGameDatabase = (() => {
       ],
 
       // ── Objets du Shop (achetés avec 🎫, pendant la run) ────────────────
-      shopItems: [
-        { id: 'fw_item_form_small',  label: 'Petit soin',     cost: 20, effect: 'form_restore', amount: 25 },
-        { id: 'fw_item_form_full',   label: 'Grand soin',     cost: 45, effect: 'form_restore', amount: 100 },
-        { id: 'fw_item_stat_boost',  label: 'Boost de stat',  cost: 35, effect: 'stat_boost_random_member', amount: 15 },
-        { id: 'fw_item_level',       label: 'Cours accéléré', cost: 40, effect: 'level_up_random_member', amount: 3 },
-      ],
-
       // ── Extensions de la Boutique : recrutement, évolution, bonus, vente ──
       shopRecruitCost: 60,
       shopEvolveCost: 50,
@@ -564,121 +590,44 @@ const CWGameDatabase = (() => {
     },
   };
 
-  // ─── TYPES ───────────────────────────────────────────────────────────────────
-  // Chaque type peut porter un passif (passiveId, optionnel) : tout personnage de
-  // ce type hérite automatiquement de son effet en combat. Un personnage à 2
-  // types (type1 + type2) cumule les 2 passifs s'ils existent.
+  
 
-  const DEFAULT_TYPES = [
-    { id: "Charme",       name: "Charme",        color: "#ffffff", icon: "⚪",   passiveId: "passive_adorable" },
-    { id: "Passion",      name: "Passion",       color: "#ff4500", icon: "🔥",   passiveId: "passive_ardente" },
-    { id: "Elegance",     name: "Elégance",      color: "#1e90ff", icon: "👗",   passiveId: "passive_garderobe" },
-    { id: "Diva",         name: "Diva",          color: "#926885", icon: "👠",   passiveId: "passive_presence" },
-    { id: "naturerelle",  name: "Naturelle",     color: "#32cd32", icon: "🌿",   passiveId: "passive_regeneration" },
-    { id: "Rebelle",      name: "Rebelle",       color: "#6a0dad", icon: "😈",   passiveId: "passive_caracterielle" },
-    { id: "Idole",        name: "Idole",         color: "#ffd700", icon: "✨",   passiveId: "passive_scenique" },
-    { id: "Amazone",      name: "Amazone",       color: "#ff0019", icon: "🥊",   passiveId: "passive_contre_attaque" },
-    { id: "Mystique",     name: "Mystique",      color: "#1affd9", icon: "🪄",   passiveId: "passive_hypnose" },
-    { id: "Enchant",      name: "Enchanteresse", color: "#f948a1", icon: "🧚‍♀", passiveId: "passive_fanatisme" },
-    { id: "Legende",      name: "Légende",       color: "#8c00ff", icon: "👑",   passiveId: "passive_mystere" },
-  ];
+  
+
+  
+   
+
+
 
   // ─── TALENTS DU MODE DÉFILÉ ─────────────────────────────────────────────────
   // Un Talent par type, activable UNE SEULE FOIS par duel, sur le passage où
   // la personnage de ce type est programmée. "effect" identifie la logique à
   // appliquer côté moteur (cf. CWDefileEngine) ; les montants exacts (%) sont
   // lus dans config.combat (defileTalent*), réglables depuis l'admin.
-  const DEFILE_TALENTS = {
-    Charme: {
-      name: 'Grand Sourire',
-      description: "Points garantis en plus sur ce passage.",
-      effect: 'self_score_bonus_flat',
-    },
-    Elegance: {
-      name: 'Rectification',
-      description: "Annule le Talent adverse programmé sur ce même passage.",
-      effect: 'cancel_enemy_talent_same_round',
-    },
-    naturerelle: {
-      name: 'Second Souffle',
-      description: "Restaure de l'Endurance à toute l'équipe.",
-      effect: 'team_endurance_restore',
-    },
-    Rebelle: {
-      name: 'Sale Rumeur',
-      description: "Réduit les points du prochain passage adverse.",
-      effect: 'enemy_next_round_malus',
-    },
-    Diva: {
-      name: 'Chaos de Casting',
-      description: "Change aléatoirement la catégorie du passage adverse du même numéro.",
-      effect: 'enemy_same_round_random_category',
-    },
-    Passion: {
-      name: 'Montée en Puissance',
-      description: "Augmente ses propres stats pour ce passage.",
-      effect: 'self_stats_boost',
-    },
-    Idole: {
-      name: 'Sous les Projecteurs',
-      description: "Transfère une partie de sa stat la plus haute dans le score de la stat demandée.",
-      effect: 'self_stat_transfer',
-    },
-    Amazone: {
-      name: 'Retournement',
-      description: "Le prochain Talent activé ce duel (n'importe lequel) voit sa cible inversée.",
-      effect: 'next_talent_reversal',
-    },
-    Mystique: {
-      name: 'Substitution',
-      description: "Échange les personnages de 2 passages adverses ultérieurs (choisis au déclenchement).",
-      effect: 'swap_enemy_future_rounds',
-    },
-    Enchant: {
-      name: 'Vol de Vedette',
-      description: "Vole une partie de la stat jugée du passage adverse du même numéro.",
-      effect: 'steal_enemy_same_round_stat',
-    },
-    Legende: {
-      name: 'Polyvalence',
-      description: "Copie un Talent adverse au choix, avant toute planification.",
-      effect: 'copy_enemy_talent_pre_planning',
-    },
-  };
-
   /**
-   * Résout le Talent d'un type en tenant compte des personnalisations admin
-   * (nom/description) — retombe sur DEFILE_TALENTS si rien n'a été modifié.
+   * Identités persistantes des agences rivales du Grand Casting. Chaque Casting en pioche
+   * `castingRivalCount` parmi ces 5 (sans remise) : le joueur peut apprendre à les reconnaître
+   * d'un Casting à l'autre plutôt que d'affronter 3 noms interchangeables à chaque fois.
+   *   - ceilingMult   : multiplie le prix de départ pour donner le plafond que la rivale tolère
+   *                     (au-delà, elle abandonne systématiquement, agressivité ou pas).
+   *   - capriceChance : à chaque tour, chance de faire l'INVERSE de sa décision "normale"
+   *                     (abandonne alors qu'elle aurait suivi, ou suit alors qu'elle aurait lâché).
+   *   - rarityFocus   : si vrai, son agressivité effective augmente avec la rareté de la candidate
+   *                     (indifférente aux communes, redoutable sur les mythiques).
    */
-  function getDefileTalentDisplay(typeId, cfg) {
-    const base = DEFILE_TALENTS[typeId];
-    if (!base) return null;
-    const nameOverride = cfg?.defileTalentNameOverrides?.[typeId];
-    const descOverride = cfg?.defileTalentDescOverrides?.[typeId];
-    return {
-      ...base,
-      name: nameOverride || base.name,
-      description: descOverride || base.description,
-    };
-  }
+  const CASTING_RIVAL_ARCHETYPES = [
+    { id: 'etoile',   name: 'Agence Étoile',    icon: '🌟', color: '#f472b6', tagline: 'Ambitieuse et bruyante',        ceilingMult: 3,   capriceChance: 0.10 },
+    { id: 'prestige', name: 'Maison Prestige',  icon: '👑', color: '#fbbf24', tagline: 'Riche, mais capricieuse',       ceilingMult: 4,   capriceChance: 0.18 },
+    { id: 'lumiere',  name: 'Studio Lumière',   icon: '💡', color: '#60a5fa', tagline: 'Toujours là, jamais téméraire', ceilingMult: 2.5, capriceChance: 0.04 },
+    { id: 'zenith',   name: 'Agence Zénith',    icon: '🌅', color: '#a78bfa', tagline: "Ne vise que l'exceptionnel",    ceilingMult: 3,   capriceChance: 0.08, rarityFocus: true },
+    { id: 'aurore',   name: 'Collectif Aurore', icon: '🌌', color: '#34d399', tagline: 'Totalement imprévisible',       ceilingMult: 3,   capriceChance: 0.25 },
+  ];
 
-  // ─── MATRICE DES TYPES ────────────────────────────────────────────────────────
-  // Format : typeMatrix[attacker][defender] = multiplicateur
-  // 2.0 = super efficace, 0.5 = peu efficace, 0 = immunité, 1.0 = normal
+  
 
-  const DEFAULT_TYPE_MATRIX = {
-    Charme:      { Charme:2,   Legende:1,   Enchant:1,   Passion:1,   Elegance:1,   Diva:1,   naturerelle:1,   Rebelle:1,   Idole:1,   Amazone:1,   Mystique:1 },
-    Legende:     { Charme:1,   Legende:1,   Enchant:0.5, Passion:2,   Elegance:1,   Diva:2,   naturerelle:1,   Rebelle:2,   Idole:2,   Amazone:1,   Mystique:1 },
-    Enchant:     { Charme:1,   Legende:2,   Enchant:1,   Passion:1,   Elegance:1,   Diva:1,   naturerelle:1,   Rebelle:1,   Idole:1,   Amazone:0.5, Mystique:1 },
-    Passion:     { Charme:1,   Legende:1,   Enchant:0.5, Passion:1,   Elegance:2,   Diva:1,   naturerelle:0.5, Rebelle:1,   Idole:2,   Amazone:0.5, Mystique:2 },
-    Elegance:    { Charme:1,   Legende:0.5, Enchant:1,   Passion:0.5, Elegance:1,   Diva:2,   naturerelle:2,   Rebelle:0.5, Idole:1,   Amazone:1,   Mystique:2 },
-    Diva:        { Charme:1,   Legende:1,   Enchant:1,   Passion:1,   Elegance:0.5, Diva:1,   naturerelle:2,   Rebelle:1,   Idole:0.5, Amazone:2,   Mystique:1 },
-    naturerelle: { Charme:1,   Legende:1,   Enchant:1,   Passion:2,   Elegance:1,   Diva:0.5, naturerelle:0.5, Rebelle:2,   Idole:1,   Amazone:1,   Mystique:0.5 },
-    Rebelle:     { Charme:1,   Legende:0.5, Enchant:1,   Passion:1,   Elegance:2,   Diva:1,   naturerelle:1,   Rebelle:1,   Idole:0.5, Amazone:2,   Mystique:1 },
-    Idole:       { Charme:1,   Legende:0.5, Enchant:0.5, Passion:0.5, Elegance:1,   Diva:2,   naturerelle:1,   Rebelle:2,   Idole:1,   Amazone:1,   Mystique:1 },
-    Amazone:     { Charme:1,   Legende:1,   Enchant:2,   Passion:2,   Elegance:1,   Diva:0.5, naturerelle:1,   Rebelle:0.5, Idole:1,   Amazone:1,   Mystique:1 },
-    Mystique:    { Charme:1,   Legende:1,   Enchant:2,   Passion:1,   Elegance:0.5, Diva:1,   naturerelle:2,   Rebelle:1,   Idole:1,   Amazone:1,   Mystique:0.5 },
-  };
+  
+
+  
 
   // ─── TAGS (créés manuellement depuis l'administration) ─────────────────────────
   const DEFAULT_TAG_CATEGORIES = [
@@ -816,7 +765,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_001", name: "Ignis", description: "Une actrice ardente, dont la flamme intérieure consume tout sur son passage.",
       portrait: null, rarity: "common", evolutionLine: "line_001", evolutionStage: 0,
-      type1: "Passion", type2: "Idole",
+      caractere: "passion", caractere2: null,
       baseStats: { hp: 350, atk: 65, def: 40, spd: 55 },
       evolutionCondition: { type: "level", value: 15 },
       evolvesTo: "char_002",
@@ -824,7 +773,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_002", name: "Pyria", description: "Sa beauté s'est embrasée, révélant une présence dévastatrice.",
       portrait: null, rarity: "uncommon", evolutionLine: "line_001", evolutionStage: 1,
-      type1: "Passion", type2: "Idole",
+      caractere: "passion", caractere2: null,
       baseStats: { hp: 550, atk: 95, def: 60, spd: 70 },
       evolutionCondition: { type: "level", value: 35 },
       evolvesTo: "char_003",
@@ -832,7 +781,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_003", name: "Inferna", description: "L'incarnation du désir absolu. Sa seule présence consume l'atmosphère.",
       portrait: null, rarity: "epic", evolutionLine: "line_001", evolutionStage: 2,
-      type1: "Passion", type2: "Idole",
+      caractere: "passion", caractere2: null,
       baseStats: { hp: 850, atk: 145, def: 90, spd: 90 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -841,7 +790,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_004", name: "Aqua", description: "Une actrice dont le regard limpide renferme des profondeurs insondables.",
       portrait: null, rarity: "common", evolutionLine: "line_002", evolutionStage: 0,
-      type1: "Elegance", type2: null,
+      caractere: "elegance", caractere2: null,
       baseStats: { hp: 400, atk: 55, def: 60, spd: 50 },
       evolutionCondition: { type: "level", value: 15 },
       evolvesTo: "char_005",
@@ -849,7 +798,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_005", name: "Marina", description: "Fluide et irrésistible, elle impose sa cadence à ceux qui l'approchent.",
       portrait: null, rarity: "rare", evolutionLine: "line_002", evolutionStage: 1,
-      type1: "Elegance", type2: null,
+      caractere: "elegance", caractere2: null,
       baseStats: { hp: 650, atk: 85, def: 90, spd: 65 },
       evolutionCondition: { type: "level", value: 40 },
       evolvesTo: "char_006",
@@ -857,7 +806,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_006", name: "Abyssara", description: "Souveraine des profondeurs. Sa beauté glacée engloutit les raisons.",
       portrait: null, rarity: "legendary", evolutionLine: "line_002", evolutionStage: 2,
-      type1: "Elegance", type2: null,
+      caractere: "elegance", caractere2: null,
       baseStats: { hp: 1100, atk: 130, def: 150, spd: 80 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -866,7 +815,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_007", name: "Sylva", description: "Une actrice au naturel envoûtant, accordée aux secrets de la nature.",
       portrait: null, rarity: "common", evolutionLine: "line_003", evolutionStage: 0,
-      type1: "naturerelle", type2: null,
+      caractere: "naturelle", caractere2: null,
       baseStats: { hp: 420, atk: 50, def: 55, spd: 60 },
       evolutionCondition: { type: "level", value: 12 },
       evolvesTo: "char_008",
@@ -874,7 +823,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_008", name: "Florica", description: "Les fleurs éclosent à son passage ; son parfum trouble les esprits les plus résistants.",
       portrait: null, rarity: "uncommon", evolutionLine: "line_003", evolutionStage: 1,
-      type1: "naturerelle", type2: null,
+      caractere: "naturelle", caractere2: null,
       baseStats: { hp: 650, atk: 75, def: 80, spd: 75 },
       evolutionCondition: { type: "level", value: 30 },
       evolvesTo: "char_009",
@@ -882,7 +831,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_009", name: "Verdania", description: "L'essence même de la nature. Son souffle fait naître des jardins secrets en un instant.",
       portrait: null, rarity: "epic", evolutionLine: "line_003", evolutionStage: 2,
-      type1: "naturerelle", type2: null,
+      caractere: "naturelle", caractere2: null,
       baseStats: { hp: 950, atk: 110, def: 130, spd: 95 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -891,7 +840,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_010", name: "Umbra", description: "Elle surgit de l'ombre avec la grâce d'un secret bien gardé.",
       portrait: null, rarity: "uncommon", evolutionLine: "line_004", evolutionStage: 0,
-      type1: "Mystique", type2: null,
+      caractere: "mystique", caractere2: null,
       baseStats: { hp: 330, atk: 80, def: 35, spd: 90 },
       evolutionCondition: { type: "level", value: 20 },
       evolvesTo: "char_011",
@@ -899,7 +848,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_011", name: "Noctis", description: "L'obscurité personnifiée. Son regard perçoit ce que les autres refusent de voir.",
       portrait: null, rarity: "rare", evolutionLine: "line_004", evolutionStage: 1,
-      type1: "Mystique", type2: null,
+      caractere: "mystique", caractere2: null,
       baseStats: { hp: 520, atk: 120, def: 55, spd: 130 },
       evolutionCondition: { type: "level", value: 45 },
       evolvesTo: "char_012",
@@ -907,7 +856,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_012", name: "Voidria", description: "Elle a transcendé le mystère lui-même. Elle est le silence fascinant entre les étoiles.",
       portrait: null, rarity: "mythic", evolutionLine: "line_004", evolutionStage: 2,
-      type1: "Mystique", type2: null,
+      caractere: "mystique", caractere2: null,
       baseStats: { hp: 800, atk: 200, def: 80, spd: 200 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -916,7 +865,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_013", name: "Luce", description: "Une actrice lumineuse, dont la pureté est aussi troublante que sa beauté.",
       portrait: null, rarity: "common", evolutionLine: "line_005", evolutionStage: 0,
-      type1: "Legende", type2: null,
+      caractere: "egerie", caractere2: null,
       baseStats: { hp: 380, atk: 55, def: 65, spd: 55 },
       evolutionCondition: { type: "level", value: 18 },
       evolvesTo: "char_014",
@@ -924,7 +873,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_014", name: "Aurea", description: "Bénie des dieux, sa grâce cache une puissance aussi tendre que fatale.",
       portrait: null, rarity: "rare", evolutionLine: "line_005", evolutionStage: 1,
-      type1: "Legende", type2: null,
+      caractere: "egerie", caractere2: null,
       baseStats: { hp: 600, atk: 90, def: 100, spd: 70 },
       evolutionCondition: { type: "level", value: 42 },
       evolvesTo: "char_015",
@@ -932,7 +881,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_015", name: "Solaria", description: "L'étoile incarnée. Son éclat peut sublimer ou réduire en cendres.",
       portrait: null, rarity: "legendary", evolutionLine: "line_005", evolutionStage: 2,
-      type1: "Legende", type2: null,
+      caractere: "egerie", caractere2: null,
       baseStats: { hp: 1000, atk: 140, def: 140, spd: 90 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -941,7 +890,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_016", name: "Volt", description: "Sa silhouette file comme un éclair — et laisse une impression durable.",
       portrait: null, rarity: "uncommon", evolutionLine: "line_006", evolutionStage: 0,
-      type1: "Amazone", type2: null,
+      caractere: "amazone", caractere2: null,
       baseStats: { hp: 310, atk: 75, def: 30, spd: 110 },
       evolutionCondition: { type: "level", value: 22 },
       evolvesTo: "char_017",
@@ -949,7 +898,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_017", name: "Strika", description: "Chaque mouvement dégage une énergie qui électrise ceux qui l'entourent.",
       portrait: null, rarity: "rare", evolutionLine: "line_006", evolutionStage: 1,
-      type1: "Amazone", type2: null,
+      caractere: "amazone", caractere2: null,
       baseStats: { hp: 490, atk: 110, def: 50, spd: 160 },
       evolutionCondition: { type: "level", value: 50 },
       evolvesTo: "char_018",
@@ -957,7 +906,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_018", name: "Thundara", description: "La tempête éternelle. Les cieux eux-mêmes plient devant son allure.",
       portrait: null, rarity: "legendary", evolutionLine: "line_006", evolutionStage: 2,
-      type1: "Amazone", type2: null,
+      caractere: "amazone", caractere2: null,
       baseStats: { hp: 750, atk: 175, def: 70, spd: 230 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -966,7 +915,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_019", name: "Frosta", description: "Son contact est glacial — et pourtant, inoubliable.",
       portrait: null, rarity: "common", evolutionLine: "line_007", evolutionStage: 0,
-      type1: "Diva", type2: null,
+      caractere: "diva", caractere2: null,
       baseStats: { hp: 360, atk: 60, def: 50, spd: 65 },
       evolutionCondition: { type: "level", value: 14 },
       evolvesTo: "char_020",
@@ -974,7 +923,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_020", name: "Crystallia", description: "Sculptée dans la glace la plus pure, chaque facette de son être tranche comme un diamant.",
       portrait: null, rarity: "rare", evolutionLine: "line_007", evolutionStage: 1,
-      type1: "Diva", type2: null,
+      caractere: "diva", caractere2: null,
       baseStats: { hp: 570, atk: 90, def: 80, spd: 80 },
       evolutionCondition: { type: "level", value: 38 },
       evolvesTo: "char_021",
@@ -982,7 +931,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_021", name: "Glaciara", description: "D'une beauté figée dans l'éternité, elle impose son tempo au temps lui-même.",
       portrait: null, rarity: "epic", evolutionLine: "line_007", evolutionStage: 2,
-      type1: "Diva", type2: null,
+      caractere: "diva", caractere2: null,
       baseStats: { hp: 880, atk: 135, def: 125, spd: 100 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -991,7 +940,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_022", name: "Ferroa", description: "Une rebelle blindée, dont l'apparente froideur dissimule un feu intérieur.",
       portrait: null, rarity: "uncommon", evolutionLine: "line_008", evolutionStage: 0,
-      type1: "Rebelle", type2: null,
+      caractere: "rebelle", caractere2: null,
       baseStats: { hp: 500, atk: 55, def: 90, spd: 35 },
       evolutionCondition: { type: "level", value: 25 },
       evolvesTo: "char_023",
@@ -999,7 +948,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_023", name: "Titanis", description: "Elle a fusionné avec sa carapace. Sa dureté est devenue sa plus grande séduction.",
       portrait: null, rarity: "rare", evolutionLine: "line_008", evolutionStage: 1,
-      type1: "Rebelle", type2: null,
+      caractere: "rebelle", caractere2: null,
       baseStats: { hp: 800, atk: 85, def: 145, spd: 45 },
       evolutionCondition: { type: "level", value: 55 },
       evolvesTo: "char_024",
@@ -1007,7 +956,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_024", name: "Adamantia", description: "Forgée dans l'absolu, son endurance fascine autant qu'elle terrife.",
       portrait: null, rarity: "legendary", evolutionLine: "line_008", evolutionStage: 2,
-      type1: "Rebelle", type2: null,
+      caractere: "rebelle", caractere2: null,
       baseStats: { hp: 1300, atk: 130, def: 220, spd: 55 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -1016,7 +965,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_025", name: "Mystara", description: "Une actrice aux dons imprévisibles, dont le charme échappe à toute définition.",
       portrait: null, rarity: "common", evolutionLine: "line_009", evolutionStage: 0,
-      type1: "Enchant", type2: null,
+      caractere: "enchanteresse", caractere2: null,
       baseStats: { hp: 340, atk: 70, def: 40, spd: 60 },
       evolutionCondition: { type: "level", value: 16 },
       evolvesTo: "char_026",
@@ -1024,7 +973,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_026", name: "Arcania", description: "Elle maîtrise 7 des 9 arts de la séduction ancienne.",
       portrait: null, rarity: "epic", evolutionLine: "line_009", evolutionStage: 1,
-      type1: "Enchant", type2: null,
+      caractere: "enchanteresse", caractere2: null,
       baseStats: { hp: 550, atk: 115, def: 65, spd: 85 },
       evolutionCondition: { type: "level", value: 45 },
       evolvesTo: "char_027",
@@ -1032,7 +981,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_027", name: "Omnimaga", description: "Le charme incarné. Elle remodèle la réalité selon ses désirs.",
       portrait: null, rarity: "mythic", evolutionLine: "line_009", evolutionStage: 2,
-      type1: "Enchant", type2: null,
+      caractere: "enchanteresse", caractere2: null,
       baseStats: { hp: 900, atk: 190, def: 100, spd: 120 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -1041,7 +990,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_028", name: "Chaora", description: "L'imprévisible. Son charme échappe à toute loi, à toute forme attendue.",
       portrait: null, rarity: "mythic", evolutionLine: "line_010", evolutionStage: 0,
-      type1: "Charme", type2: null,
+      caractere: "egerie", caractere2: null,
       baseStats: { hp: 999, atk: 180, def: 80, spd: 180 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -1050,7 +999,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_029", name: "Zara", description: "Une nomade libre dont le sourire est la seule arme dont elle ait besoin.",
       portrait: null, rarity: "rare", evolutionLine: "line_011", evolutionStage: 0,
-      type1: null, type2: null,
+      caractere: "naturelle", caractere2: null,
       baseStats: { hp: 450, atk: 90, def: 55, spd: 95 },
       evolutionCondition: { type: "level", value: 30 },
       evolvesTo: "char_030",
@@ -1058,7 +1007,7 @@ const CWGameDatabase = (() => {
     {
       id: "char_030", name: "Zephyra", description: "Elle chevauche les tempêtes avec l'élégance de celle qui n'a rien à prouver.",
       portrait: null, rarity: "epic", evolutionLine: "line_011", evolutionStage: 1,
-      type1: null, type2: null,
+      caractere: "naturelle", caractere2: null,
       baseStats: { hp: 720, atk: 140, def: 85, spd: 145 },
       evolutionCondition: null, evolvesTo: null,
     },
@@ -1067,13 +1016,15 @@ const CWGameDatabase = (() => {
   // ─── RARITÉS ──────────────────────────────────────────────────────────────────
 
   const RARITIES = {
-    common:    { name: "Figurante",    color: "#9CA3AF", stars: 1, gachaWeight: 50 },
-    uncommon:  { name: "Starlette",color: "#34D399", stars: 2, gachaWeight: 30 },
-    rare:      { name: "Vedette",       color: "#60A5FA", stars: 3, gachaWeight: 12.5 },
-    epic:      { name: "Star",     color: "#A78BFA", stars: 4, gachaWeight: 5  },
-    legendary: { name: "Icône", color: "#F59E0B", stars: 5, gachaWeight: 2  },
-    mythic:    { name: "Divine",    color: "#F43F5E", stars: 6, gachaWeight: 0.5},
+    common:    { name: "Figurante",    color: "#9CA3AF", stars: 1, gachaWeight: 50,   statMultiplier: 1    },
+    uncommon:  { name: "Starlette",color: "#34D399", stars: 2, gachaWeight: 30,   statMultiplier: 1.15 },
+    rare:      { name: "Vedette",       color: "#60A5FA", stars: 3, gachaWeight: 12.5, statMultiplier: 1.35 },
+    epic:      { name: "Star",     color: "#A78BFA", stars: 4, gachaWeight: 5,    statMultiplier: 1.6  },
+    legendary: { name: "Icône", color: "#F59E0B", stars: 5, gachaWeight: 2,    statMultiplier: 1.9  },
+    mythic:    { name: "Divine",    color: "#F43F5E", stars: 6, gachaWeight: 0.5,  statMultiplier: 2.25 },
   };
+
+  
 
   // ─── BANNIÈRES GACHA ─────────────────────────────────────────────────────────
 
@@ -1137,6 +1088,7 @@ const CWGameDatabase = (() => {
     recordBest: 0,          // Meilleur score jamais atteint en mode Performance
     recordClaimedTierCount: 0, // Nombre de paliers du totem déjà réclamés
     affinity: {},           // { [evolutionLine]: pourcentage 0-100 } — remplace le Gacha
+    houseReputation: {},    // { [typeId]: { xp, tier } } — réputation des Maisons de couture
     // ── Grand Casting ────────────────────────────────────────────────────
     reputation: 0,               // Ressource dédiée, cumulative entre les Castings
     defilesSinceLastCasting: 0,  // Compteur, remis à 0 à l'ouverture d'un nouveau Casting
@@ -1241,14 +1193,6 @@ const CWGameDatabase = (() => {
     { id: 'item_stat_prestance', name: 'Élixir de Prestance', icon: '🌹', description: "Ajoute +1 Prestance définitivement à l'actrice choisie.", stackable: true, effect: { type: 'stat_boost', stat: 'def', amount: 1 } },
     { id: 'item_stat_grace',     name: 'Élixir de Grâce',     icon: '🕊️', description: "Ajoute +1 Grâce définitivement à l'actrice choisie.",     stackable: true, effect: { type: 'stat_boost', stat: 'spd', amount: 1 } },
     { id: 'item_stat_endurance', name: 'Élixir d\'Endurance', icon: '💗', description: "Ajoute +10 Endurance définitivement à l'actrice choisie.", stackable: true, effect: { type: 'stat_boost', stat: 'hp', amount: 10 } },
-    // ── Objets d'Affinité — 3 paliers par type existant, générés automatiquement ──
-    // Toutes donnent le même montant de base pour l'instant (le typeId est
-    // conservé sur chaque objet pour un futur bonus selon le type ciblé).
-    ...DEFAULT_TYPES.flatMap(t => [
-      { id: `item_affinity_small_${t.id}`,  name: `Petit cadeau d'Affinité — ${t.name}`,  icon: t.icon, description: `Ajoute un peu d'Affinité avec une lignée non possédée (type ${t.name}).`,  stackable: true, effect: { type: 'affinity_boost', typeId: t.id, amount: 3 } },
-      { id: `item_affinity_medium_${t.id}`, name: `Cadeau moyen d'Affinité — ${t.name}`,   icon: t.icon, description: `Ajoute une quantité moyenne d'Affinité avec une lignée non possédée (type ${t.name}).`, stackable: true, effect: { type: 'affinity_boost', typeId: t.id, amount: 8 } },
-      { id: `item_affinity_large_${t.id}`,  name: `Grand cadeau d'Affinité — ${t.name}`,   icon: t.icon, description: `Ajoute beaucoup d'Affinité avec une lignée non possédée (type ${t.name}).`,  stackable: true, effect: { type: 'affinity_boost', typeId: t.id, amount: 15 } },
-    ]),
   ];
 
   // ─── BOUTIQUE ───────────────────────────────────────────────────────────────────
@@ -1263,12 +1207,6 @@ const CWGameDatabase = (() => {
     { id: 'shop_stat_prestance', kind: 'item', refId: 'item_stat_prestance', price: 800,  currency: 'gold', enabled: true },
     { id: 'shop_stat_grace',     kind: 'item', refId: 'item_stat_grace',     price: 800,  currency: 'gold', enabled: true },
     { id: 'shop_stat_endurance', kind: 'item', refId: 'item_stat_endurance', price: 800,  currency: 'gold', enabled: true },
-    // ── Objets d'Affinité — 3 paliers x 11 types, générés automatiquement ────────
-    ...DEFAULT_TYPES.flatMap(t => [
-      { id: `shop_affinity_small_${t.id}`,  kind: 'item', refId: `item_affinity_small_${t.id}`,  price: 300,  currency: 'gold', enabled: true },
-      { id: `shop_affinity_medium_${t.id}`, kind: 'item', refId: `item_affinity_medium_${t.id}`, price: 700,  currency: 'gold', enabled: true },
-      { id: `shop_affinity_large_${t.id}`,  kind: 'item', refId: `item_affinity_large_${t.id}`,  price: 1400, currency: 'gold', enabled: true },
-    ]),
   ];
 
   // ─── RÉCOMPENSE DE CONNEXION QUOTIDIENNE ────────────────────────────────────────
@@ -1386,10 +1324,12 @@ const CWGameDatabase = (() => {
 
   return {
     DEFAULT_CONFIG,
-    DEFAULT_TYPES,
-    DEFILE_TALENTS,
-    getDefileTalentDisplay,
-    DEFAULT_TYPE_MATRIX,
+    
+       
+    
+    CASTING_RIVAL_ARCHETYPES,
+    
+    
     DEFAULT_CHARACTERS,
     RARITIES,
     DEFAULT_BANNERS,
@@ -1410,8 +1350,119 @@ const CWGameDatabase = (() => {
     DEFAULT_PLAYER,
     FUTURE_STUBS,
 
-    /** Les 3 slots d'équipement valides, dans l'ordre (index 0, 1, 2) */
-    EQUIP_SLOTS: ['weapon', 'armor', 'accessory'],
+    /** Les 6 emplacements d'équipement valides : 4 liés à une stat (verrouillés
+     * par type), 2 accessoires (universels, pas de verrouillage de type). */
+    EQUIP_SLOTS: ['atk', 'def', 'spd', 'hp', 'accessory1', 'accessory2'],
+    /** Les 4 slots liés à une stat — un équipement sur ces slots n'est équipable
+     * que par une personnage possédant (type1 ou type2) le type de l'objet. */
+    EQUIP_STAT_SLOTS: ['atk', 'def', 'spd', 'hp'],
+    /** Sur un emplacement de stat, quelle stat est "principale" (bonus x2) — les 3 autres sont secondaires. */
+    EQUIP_SLOT_MAIN_STAT: { atk: 'atk', def: 'def', spd: 'spd', hp: 'hp' },
+
+    
+    /** Pourcentages appliqués aux base-stats du type pour un équipement de stat */
+    EQUIPMENT_STAT_PCT: { main: 0.20, secondary: 0.10 },
+    /** Même principe pour les 2 accessoires (universels) — pourcentage appliqué
+     * à la MOYENNE globale de toutes les base-stats de type (calculée automatiquement) */
+    EQUIPMENT_ACCESSORY_PCT: 0.10,
+
+    // ─── PASSIFS D'ÉQUIPEMENT ───────────────────────────────────────────────
+    // Ne s'appliquent QU'à la personnage qui porte l'objet, jamais à toute
+    // l'équipe. Chaque modèle a un "type" que le moteur de combat interprète
+    // (câblage prévu dans une passe ultérieure) — ici, on pose la structure et
+    // le tirage aléatoire pondéré par rareté.
+
+    /** Nombre de passifs tirés selon la rareté de l'objet à sa création */
+    EQUIPMENT_PASSIVE_COUNT_BY_RARITY: { common: 0, uncommon: 1, rare: 1, epic: 2, legendary: 2, mythic: 3 },
+
+    /** Plage de valeur (%) tirée pour CHAQUE passif, selon la rareté — un Mythique tend vers de plus gros chiffres, sans garantie */
+    EQUIPMENT_PASSIVE_VALUE_RANGES: {
+      common:    { min: 1,  max: 3  },
+      uncommon:  { min: 2,  max: 5  },
+      rare:      { min: 4,  max: 8  },
+      epic:      { min: 6,  max: 12 },
+      legendary: { min: 10, max: 18 },
+      mythic:    { min: 15, max: 25 },
+    },
+
+    /** Nouveaux passifs "+X% stat" sur une stat AUTRE que celle du slot : 1 à 10% au global, réparti par rareté */
+    EQUIPMENT_SECONDARY_STAT_PASSIVE_RANGES: {
+      common:    { min: 1,   max: 2   },
+      uncommon:  { min: 1.5, max: 3   },
+      rare:      { min: 2.5, max: 4.5 },
+      epic:      { min: 4,   max: 6   },
+      legendary: { min: 6,   max: 8   },
+      mythic:    { min: 8,   max: 10  },
+    },
+    /** Passif "+X% stat" sur la stat PRINCIPALE du slot : 5 à 20% au global, réparti par rareté */
+    EQUIPMENT_MAIN_STAT_PASSIVE_RANGES: {
+      common:    { min: 5,  max: 7  },
+      uncommon:  { min: 6,  max: 9  },
+      rare:      { min: 8,  max: 11 },
+      epic:      { min: 11, max: 14 },
+      legendary: { min: 14, max: 17 },
+      mythic:    { min: 17, max: 20 },
+    },
+
+    /** Passifs des 4 équipements de stat — un pool distinct par slot */
+    EQUIPMENT_STAT_PASSIVES: {
+      hp: [
+        { id: 'hp_flat_pct',      label: "+X% Endurance",                                          type: 'stat_pct_self', stat: 'hp', rangeType: 'main' },
+        { id: 'hp_start_pct',     label: "Commence le Défilé avec [50+X]% d'Endurance",              type: 'defile_start_endurance_pct' },
+        { id: 'hp_reduce_loss',   label: "Réduit de X% la perte d'Endurance par tournage",           type: 'endurance_loss_reduction_pct' },
+        { id: 'hp_sec_atk_pct',   label: "+X% Charisme",                                             type: 'stat_pct_self', stat: 'atk', rangeType: 'secondary' },
+        { id: 'hp_sec_def_pct',   label: "+X% Prestance",                                            type: 'stat_pct_self', stat: 'def', rangeType: 'secondary' },
+        { id: 'hp_sec_spd_pct',   label: "+X% Grâce",                                                type: 'stat_pct_self', stat: 'spd', rangeType: 'secondary' },
+      ],
+      atk: [
+        { id: 'atk_flat_pct',     label: "+X% Charisme",                                             type: 'stat_pct_self', stat: 'atk', rangeType: 'main' },
+        { id: 'atk_theme_score',  label: "+X% de score sur les tournages Thème Charisme",             type: 'score_bonus_on_theme', theme: 'atk' },
+        { id: 'atk_prev_win',     label: "+X% Charisme si le tournage précédent a été remporté",      type: 'stat_bonus_if_prev_round_won', stat: 'atk' },
+        { id: 'atk_sec_hp_pct',   label: "+X% Endurance",                                            type: 'stat_pct_self', stat: 'hp', rangeType: 'secondary' },
+        { id: 'atk_sec_def_pct',  label: "+X% Prestance",                                            type: 'stat_pct_self', stat: 'def', rangeType: 'secondary' },
+        { id: 'atk_sec_spd_pct',  label: "+X% Grâce",                                                type: 'stat_pct_self', stat: 'spd', rangeType: 'secondary' },
+      ],
+      def: [
+        { id: 'def_flat_pct',     label: "+X% Prestance",                                            type: 'stat_pct_self', stat: 'def', rangeType: 'main' },
+        { id: 'def_reduce_malus', label: "Réduit de X% le malus subi si le thème est défavorable",    type: 'malus_reduction_pct' },
+        { id: 'def_low_hp',       label: "+X% Prestance si l'Endurance restante est sous 70%",        type: 'stat_bonus_if_low_endurance', stat: 'def', threshold: 70 },
+        { id: 'def_sec_hp_pct',   label: "+X% Endurance",                                            type: 'stat_pct_self', stat: 'hp', rangeType: 'secondary' },
+        { id: 'def_sec_atk_pct',  label: "+X% Charisme",                                             type: 'stat_pct_self', stat: 'atk', rangeType: 'secondary' },
+        { id: 'def_sec_spd_pct',  label: "+X% Grâce",                                                type: 'stat_pct_self', stat: 'spd', rangeType: 'secondary' },
+      ],
+      spd: [
+        { id: 'spd_flat_pct',     label: "+X% Grâce",                                                type: 'stat_pct_self', stat: 'spd', rangeType: 'main' },
+        { id: 'spd_vs_enemy',     label: "Booste la stat demandée si sa Grâce dépasse celle de l'adversaire", type: 'stat_boost_if_spd_higher' },
+        { id: 'spd_early_boost',  label: "+X% Grâce (renforcé) sur les 3 premiers tournages",         type: 'stat_bonus_early_rounds', stat: 'spd', rounds: 3 },
+        { id: 'spd_sec_hp_pct',   label: "+X% Endurance",                                            type: 'stat_pct_self', stat: 'hp', rangeType: 'secondary' },
+        { id: 'spd_sec_atk_pct',  label: "+X% Charisme",                                             type: 'stat_pct_self', stat: 'atk', rangeType: 'secondary' },
+        { id: 'spd_sec_def_pct',  label: "+X% Prestance",                                            type: 'stat_pct_self', stat: 'def', rangeType: 'secondary' },
+      ],
+    },
+
+    /** Passifs des 2 accessoires — universels, un seul pool partagé */
+    EQUIPMENT_ACCESSORY_PASSIVES: [
+      { id: 'acc_final_score',      label: "+X% de score final du combat",                                    type: 'final_score_pct' },
+      { id: 'acc_endurance_regen',  label: "+X% d'Endurance régénérée à chaque tournage",                      type: 'endurance_regen_pct' },
+      { id: 'acc_first_round',      label: "+X% de bonus sur le tout premier tournage",                        type: 'round_bonus_pct', which: 'first' },
+      { id: 'acc_last_round',       label: "+X% de bonus sur le tout dernier tournage",                        type: 'round_bonus_pct', which: 'last' },
+      { id: 'acc_xp_gain',          label: "+X% d'XP gagnée en Défilé",                                        type: 'xp_gain_pct' },
+      { id: 'acc_gold_gain',        label: "+X% d'Or gagné",                                                   type: 'gold_gain_pct' },
+      { id: 'acc_reputation_gain',  label: "+X% de Réputation gagnée",                                         type: 'reputation_gain_pct' },
+      { id: 'acc_type_allstats',    label: "+X% à toutes les stats si la personnage est du type choisi",       type: 'allstats_if_type', configurableType: true },
+      { id: 'acc_no_talent',        label: "+X% de score si aucun Talent n'a été activé sur ce tournage",      type: 'score_bonus_if_no_talent' },
+      { id: 'acc_endurance_transfer', label: "Transfère X% de l'Endurance vers la stat demandée du tournage",  type: 'endurance_to_stat_transfer_pct' },
+      { id: 'acc_reduce_loss_defeat', label: "Réduit de X% la perte d'Endurance en cas de défaite d'un tournage", type: 'endurance_loss_on_defeat_reduction_pct' },
+      { id: 'acc_specialist',       label: "+X% de score si la personnage ne défile qu'une seule fois",        type: 'score_bonus_if_single_appearance' },
+      { id: 'acc_all_rewards',      label: "+X% de bonus sur toute récompense de fin de combat",               type: 'all_rewards_pct' },
+      { id: 'acc_versatile',       label: "+X% de score si la personnage défile les 3 fois",                   type: 'score_bonus_if_triple_appearance' },
+      { id: 'acc_finisher',        label: "+X% de score sur le dernier tournage si l'équipe est en tête",      type: 'score_bonus_last_round_if_leading' },
+      { id: 'acc_double_chance',   label: "X% de chance qu'un tournage remporté compte double au score",       type: 'double_score_chance_pct' },
+      { id: 'acc_endurance_convert', label: "+X% de score converti depuis l'Endurance restante en fin de combat", type: 'endurance_to_final_score_pct' },
+      { id: 'acc_underdog',        label: "+X% de score si la personnage affronte un thème qu'elle ne maîtrise pas", type: 'score_bonus_if_unfavorable_theme' },
+    ],
+
+    
 
     /**
      * Résout le slot d'un équipement, avec repli sur l'ancien champ "category"
@@ -1426,35 +1477,7 @@ const CWGameDatabase = (() => {
       return legacyMap[equipDef.category] || 'accessory';
     },
 
-    /**
-     * Calcule le total des bonus d'équipement pour un personnage, en résolvant
-     * les exemplaires d'inventaire référencés par inst.equipment (IDs d'exemplaire,
-     * pas IDs de définition — un exemplaire physique ne peut être équipé qu'une fois).
-     * @param {Array<string|null>} equipmentRefs - inst.equipment (3 slots)
-     * @param {Array<object>} equipInventory - player.equipInventory
-     * @param {Array<object>} equipmentDefs  - état.equipment (définitions)
-     * @returns {{hp:number, atk:number, def:number, spd:number}}
-     */
-    computeEquipBonus(equipmentRefs, equipInventory, equipmentDefs) {
-      const bonus = { hp: 0, atk: 0, def: 0, spd: 0 };
-      if (!equipmentRefs) return bonus;
-      // equipment peut être un objet {slot: instanceId} ou un tableau [instanceId]
-      const refs = Array.isArray(equipmentRefs)
-        ? equipmentRefs
-        : Object.values(equipmentRefs);
-      refs.forEach(refId => {
-        if (!refId) return;
-        const invEntry = (equipInventory || []).find(ei => ei.instanceId === refId);
-        const def = invEntry ? (equipmentDefs || []).find(e => e.id === invEntry.equipId) : null;
-        if (def?.bonuses) {
-          bonus.hp  += def.bonuses.hp  || 0;
-          bonus.atk += def.bonuses.atk || 0;
-          bonus.def += def.bonuses.def || 0;
-          bonus.spd += def.bonuses.spd || 0;
-        }
-      });
-      return bonus;
-    },
+    
 
     /**
      * Calcule le score de puissance "Aura" d'un personnage à partir de ses
@@ -1490,43 +1513,9 @@ const CWGameDatabase = (() => {
       return Math.round((atk + def + spd + (hp / 10)) * 5);
     },
 
-    /**
-     * Retourne le multiplicateur de type attaquant → défenseur
-     * @param {string} attackType - ID type attaquant
-     * @param {string} defType1   - ID type défenseur principal
-     * @param {string|null} defType2 - ID type défenseur secondaire
-     * @param {object} matrix - Matrice de types actuelle
-     * @returns {number} Multiplicateur final
-     */
-    getTypeEffectiveness(attackType, defType1, defType2, matrix) {
-      const m = matrix || DEFAULT_TYPE_MATRIX;
-      let mult = (m[attackType]?.[defType1]) ?? 1.0;
-      if (defType2 && defType2 !== defType1) {
-        mult *= (m[attackType]?.[defType2]) ?? 1.0;
-      }
-      return mult;
-    },
+    
 
-    /**
-     * Variante double-type côté attaquant : si l'attaquant a deux types, les
-     * effets des DEUX se CUMULENT (multiplication), exactement comme les deux
-     * types du défenseur se cumulent déjà entre eux. Équivaut à
-     * getTypeEffectiveness si atkType2 est null.
-     */
-    getBestTypeEffectiveness(atkType1, atkType2, defType1, defType2, matrix) {
-      const m = matrix || DEFAULT_TYPE_MATRIX;
-      const computeFor = (atkType) => {
-        let mult = (m[atkType]?.[defType1]) ?? 1.0;
-        if (defType2 && defType2 !== defType1) {
-          mult *= (m[atkType]?.[defType2]) ?? 1.0;
-        }
-        return mult;
-      };
-      const mult1 = computeFor(atkType1);
-      if (!atkType2 || atkType2 === atkType1) return mult1;
-      const mult2 = computeFor(atkType2);
-      return mult1 * mult2;
-    },
+    
 
     /**
      * Calcule l'XP requise pour atteindre un niveau donné
@@ -1584,6 +1573,67 @@ const CWGameDatabase = (() => {
         spd: Math.min(99999,  awBonus(grown.spd, 'spd')),
       };
     },
+
+    // ─── ÉQUIPEMENT VERROUILLÉ PAR TYPE ──────────────────────────────────────
+    // Un équipement de stat (atk/def/spd/hp) n'est calculé qu'à partir des
+    // base-stats FIXES de son TYPE (jamais celles du personnage) — 20% sur la
+    // stat qui correspond à son emplacement, 10% sur les 3 autres, multiplié
+    // par le même multiplicateur de rareté que les personnages.
+
+    /** Bonus de stats d'un équipement de type, pour un slot/type/rareté donnés */
+    /** Niveau 5 = neutre (x1). Chaque niveau EN DESSOUS réduit de 10%, chaque niveau AU-DESSUS augmente de 10%. */
+    EQUIP_LEVEL_MIN: 1,
+    EQUIP_LEVEL_MAX: 10,
+    EQUIP_LEVEL_NEUTRAL: 5,
+    getEquipLevelMultiplier(level) {
+      const lvl = Math.max(this.EQUIP_LEVEL_MIN, Math.min(this.EQUIP_LEVEL_MAX, level || this.EQUIP_LEVEL_NEUTRAL));
+      return 1 + (lvl - this.EQUIP_LEVEL_NEUTRAL) * 0.10;
+    },
+
+    
+
+    
+
+    
+
+    
+
+    generateEquipmentPassives(slot, rarity, liveConfig = null) {
+      const countByRarity = liveConfig?.equipmentPassiveCountByRarity || this.EQUIPMENT_PASSIVE_COUNT_BY_RARITY;
+      const count = countByRarity[rarity] ?? 0;
+      if (count <= 0) return [];
+
+      const isStatSlot = this.EQUIP_STAT_SLOTS.includes(slot);
+      const basePool = isStatSlot ? (this.EQUIPMENT_STAT_PASSIVES[slot] || []) : this.EQUIPMENT_ACCESSORY_PASSIVES;
+      // Fusionne le libellé/l'activation personnalisés par-dessus le modèle de base, exclut les passifs désactivés
+      const liveOverrides = isStatSlot ? liveConfig?.equipmentStatPassives?.[slot] : liveConfig?.equipmentAccessoryPassives;
+      const pool = basePool
+        .map((p, i) => ({ ...p, ...(liveOverrides?.[i] || {}) }))
+        .filter(p => p.enabled !== false);
+      if (!pool.length) return [];
+
+      const defaultRanges = liveConfig?.equipmentPassiveValueRanges || this.EQUIPMENT_PASSIVE_VALUE_RANGES;
+      const mainRanges = this.EQUIPMENT_MAIN_STAT_PASSIVE_RANGES;
+      const secondaryRanges = this.EQUIPMENT_SECONDARY_STAT_PASSIVE_RANGES;
+      const shuffled = [...pool].sort(() => Math.random() - 0.5);
+      const picked = shuffled.slice(0, Math.min(count, pool.length));
+
+      return picked.map(p => {
+        const ranges = p.rangeType === 'main' ? mainRanges : p.rangeType === 'secondary' ? secondaryRanges : defaultRanges;
+        const range = ranges[rarity] || { min: 1, max: 3 };
+        return {
+          id: p.id,
+          value: Math.round((range.min + Math.random() * (range.max - range.min)) * 10) / 10, // 1 décimale
+          // Le type choisi (ex: "quelle personnage-type ?") reste à null tant
+          // que l'admin ne l'a pas fixé manuellement à la création de l'objet.
+          configuredType: p.configurableType ? null : undefined,
+        };
+      });
+    },
+
+    
+
+    
 
     // ─── HELPERS RECADRAGE PORTRAITS ─────────────────────────────────────────
     // Valeurs par défaut et conversions CSS pour les trois zones de recadrage

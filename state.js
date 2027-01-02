@@ -109,8 +109,6 @@ const CWGameState = (() => {
   function _buildDefaultState() {
     return {
       config:       JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_CONFIG)),
-      types:        JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TYPES)),
-      typeMatrix:   JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TYPE_MATRIX)),
       tagCategories: JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TAG_CATEGORIES)),
       tags:         JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_TAGS)),
       tenues:       JSON.parse(JSON.stringify((typeof CWCaracteres !== 'undefined' && CWCaracteres.TENUES_DEFAUT) || [])),
@@ -165,11 +163,9 @@ const CWGameState = (() => {
     const defaults = _buildDefaultState();
     const result = {
       config:       _mergeConfig(defaults.config, saved.config),
-      types:        saved.types        || defaults.types,
-      typeMatrix:   saved.typeMatrix   || defaults.typeMatrix,
       tagCategories: saved.tagCategories || defaults.tagCategories,
       tags:         saved.tags         || defaults.tags,
-      tenues:       (saved.tenues && saved.tenues.length) ? saved.tenues : defaults.tenues,
+      tenues:       (() => { const L = (saved.tenues && saved.tenues.length) ? saved.tenues : defaults.tenues; if (!L.some(t => t.id === 'sublimation')) { const d = (defaults.tenues || []).find(t => t.id === 'sublimation'); if (d) return L.concat([JSON.parse(JSON.stringify(d))]); } return L; })(),
       passives:     saved.passives     || defaults.passives,
       characters:   saved.characters   || defaults.characters,
       equipment:    saved.equipment    || defaults.equipment,
@@ -191,6 +187,13 @@ const CWGameState = (() => {
     if (!result.config.level)          result.config.level          = { ...defaults.config.level };
     if (!result.config.awakening)      result.config.awakening      = { ...defaults.config.awakening };
     if (!result.config.playerLevel)    result.config.playerLevel    = { ...defaults.config.playerLevel };
+    // Migration : les anciens « types » deviennent des caractères, puis disparaissent des fiches.
+    const _LEG = { Charme: 'egerie', Passion: 'passion', Elegance: 'elegance', Diva: 'diva', naturerelle: 'naturelle', Rebelle: 'rebelle', Idole: 'idole', Amazone: 'amazone', Mystique: 'mystique', Enchant: 'enchanteresse', Legende: 'egerie' };
+    result.characters = (result.characters || []).map(c => {
+      if (!c || (c.type1 === undefined && c.type2 === undefined)) return c;
+      const n = { ...c }; if (!n.caractere) n.caractere = _LEG[n.type1] || 'naturelle'; delete n.type1; delete n.type2; return n;
+    });
+    delete result.types; delete result.typeMatrix;
     return result;
   }
 
@@ -309,8 +312,8 @@ const CWGameState = (() => {
   const getPlayer = () => _state.player;
 
   const getConfig  = () => _state.config;
-  const getTypes   = () => _state.types;
-  const getMatrix  = () => _state.typeMatrix;
+  
+  
   const getCharDefs  = () => _state.characters;
   const getEquipDefs = () => _state.equipment;
   const getBanners   = () => _state.banners;
@@ -353,9 +356,11 @@ const CWGameState = (() => {
       awakTarget.awakening = Math.min(oldAwk + 1, maxAwk);
       _state.player.stats = { ..._state.player.stats, totalAwakenings: (_state.player.stats.totalAwakenings || 0) + 1 };
       if (source !== 'admin' && source !== 'shop' && source !== 'reward') addXpToPlayer(_state.config.playerLevel.xpPerCapture);
+      let subl = null;
+      try { if (awakTarget.awakening > oldAwk && window.CWAgence) subl = CWAgence.apresSublimation(awakTarget.instanceId, awakTarget.awakening); } catch (e) { console.warn('[sublimation]', e); }
       _notify('awakening', { instanceId: awakTarget.instanceId });
       _autoSave();
-      return { isNew: false, awakening: true, instance: awakTarget };
+      return { isNew: false, awakening: true, instance: awakTarget, sublimation: subl, maxed: awakTarget.awakening === oldAwk };
     }
 
     // Nouveau créature
@@ -445,8 +450,6 @@ const CWGameState = (() => {
         portrait:    charDef.portrait,
         name:        charDef.name,
         rarity:      charDef.rarity,
-        type1:       charDef.type1,
-        type2:       charDef.type2,
         discoveredAt: Date.now(),
       };
     }
@@ -576,20 +579,6 @@ const CWGameState = (() => {
         return { success: false, reason: 'already_equipped', equippedBy: entry.equippedBy };
       }
 
-      // Verrouillage par type : un équipement de stat (atk/def/spd/hp) ne peut
-      // être équipé QUE par une personnage possédant (type1 ou type2) le
-      // même type que l'objet. Les 2 accessoires restent universels.
-      if (CWGameDatabase.EQUIP_STAT_SLOTS.includes(slot) && entry.typeId) {
-        const def = getCharDef(inst.charId);
-        if (!def || (def.type1 !== entry.typeId && def.type2 !== entry.typeId)) {
-          if (prevInvId) {
-            const prevEntry = inv.find(ei => ei.instanceId === prevInvId);
-            if (prevEntry) prevEntry.equippedBy = instanceId;
-          }
-          return { success: false, reason: 'wrong_type', requiredType: entry.typeId };
-        }
-      }
-
       entry.equippedBy = instanceId;
       inst.equipment[slot] = invInstanceId;
 
@@ -704,19 +693,9 @@ const CWGameState = (() => {
     _autoSave();
   }
 
-  /** Met à jour la matrice de types */
-  function updateTypeMatrix(matrix) {
-    _state.typeMatrix = JSON.parse(JSON.stringify(matrix));
-    _notify('matrixChanged');
-    _autoSave();
-  }
+  
 
-  /** Met à jour les types */
-  function updateTypes(types) {
-    _state.types = JSON.parse(JSON.stringify(types));
-    _notify('typesChanged');
-    _autoSave();
-  }
+  
 
   // ─── PASSIFS ────────────────────────────────────────────────────────────────────
 
@@ -738,28 +717,11 @@ const CWGameState = (() => {
   function removePassive(id) {
     _state.passives = _state.passives.filter(p => p.id !== id);
     // Détacher des types qui le référençaient
-    _state.types.forEach(t => { if (t.passiveId === id) t.passiveId = null; });
     _notify('passiveRemoved');
     _autoSave();
   }
 
-  /**
-   * Résout la liste des passifs (définitions complètes) d'un personnage à partir
-   * de ses types élémentaires (type1/type2). Dédoublonne si les deux types
-   * pointent vers le même passif.
-   * @param {object} charDef - définition de personnage (avec type1/type2)
-   * @returns {Array<object>} définitions de passifs (peut être vide)
-   */
-  function getPassivesForCharacter(charDef) {
-    if (!charDef) return [];
-    const typeIds = [charDef.type1, charDef.type2].filter(Boolean);
-    const passiveIds = new Set();
-    typeIds.forEach(tid => {
-      const typeDef = _state.types.find(t => t.id === tid);
-      if (typeDef?.passiveId) passiveIds.add(typeDef.passiveId);
-    });
-    return [..._state.passives.filter(p => passiveIds.has(p.id))];
-  }
+  
 
   /** Ajoute un équipement à la DB */
   function addEquipDef(data) {
@@ -1434,9 +1396,7 @@ const CWGameState = (() => {
     const computed = CWGameDatabase.computeStats(
       def, inst.level, inst.awakening || 0, _state.config.awakening, def.rarity, _state.config.level
     );
-    const eqBonus = CWGameDatabase.computeEquipBonus(
-      inst.equipment, _state.player.equipInventory, _state.equipment, _state.config
-    );
+    const eqBonus = { hp: 0, atk: 0, def: 0, spd: 0 };
     const playerBonus = getPlayerStatBonus(['scoreTotal', 'scoreTeam']).bonus;
     // Bonus d'HISTORIQUE (Défilés gagnés, Tournages Remportés, Popularité) :
     // +1 à CHACUNE des 4 stats par palier atteint — pas de répartition.
@@ -2409,178 +2369,23 @@ const CWGameState = (() => {
     return result;
   }
 
-  // ═══ MAISONS DE COUTURE — réputation, paliers, gains d'équipement ═══════════════════════════════
-
-  /** Config du palier N (1-index) : les 10 premiers sont explicites, au-delà l'XP requise
-   *  augmente indéfiniment de FASHION_HOUSE_TIER_BEYOND.xpStep, avec sa table de raretés fixe. */
-  function _houseTierConfig(tier) {
-    const tiers = CWGameDatabase.FASHION_HOUSE_TIERS;
-    if (tier <= tiers.length) return tiers[tier - 1];
-    const beyond = CWGameDatabase.FASHION_HOUSE_TIER_BEYOND;
-    const lastXp = tiers[tiers.length - 1].xpRequired;
-    return { xpRequired: lastXp + beyond.xpStep * (tier - tiers.length), dropRates: beyond.dropRates };
-  }
+  
 
   const HOUSE_RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 
-  /**
-   * Crée une VRAIE instance d'équipement (le système à 6 emplacements déjà en place dans
-   * database.js/l'écran Parures — computeTypeEquipmentBonus, generateEquipmentPassives — n'avait
-   * encore jamais servi : rien ne créait d'exemplaire). 70% de chances de tomber sur une pièce de
-   * STAT verrouillée sur le type de LA maison qui l'accorde (renforce son identité), 30% sur l'un
-   * des 2 accessoires universels. Niveau neutre (5) par défaut — les niveaux se montent ensuite
-   * à la Boutique/l'atelier, hors du champ de cette mécanique de gain.
-   */
-  function _createHouseEquipmentInstance(houseTypeId, rarity, forcedSlot = null) {
-    const statSlots = CWGameDatabase.EQUIP_STAT_SLOTS; // ['atk','def','spd','hp']
-    // Les accessoires ne se gagnent PAS via les Maisons (débloqués autrement) : uniquement les 4 pièces de stat.
-    const slot = (forcedSlot && statSlots.includes(forcedSlot)) ? forcedSlot
-      : statSlots[Math.floor(Math.random() * statSlots.length)];
-    const typeId = houseTypeId;
-    const passives = CWGameDatabase.generateEquipmentPassives(slot, rarity, _state.config);
-    const instance = {
-      instanceId: `einst_${Date.now()}_${Math.floor(Math.random() * 1e6)}`,
-      slot, typeId, rarity, level: 5, passives,
-      obtainedAt: Date.now(), equippedBy: null,
-    };
-    _state.player.equipInventory = [...(_state.player.equipInventory || []), instance];
-    return instance;
-  }
+  
 
-  /** Tire une rareté selon la table du palier, puis crée un VRAI équipement (verrouillé sur le
-   *  type de la Maison la plupart du temps) et l'ajoute au stock du joueur. */
-  function _rollHouseEquipment(dropRates, houseTypeId) {
-    let roll = Math.random() * 100;
-    let rarity = HOUSE_RARITY_ORDER[0];
-    for (let i = 0; i < dropRates.length; i++) {
-      roll -= dropRates[i];
-      if (roll <= 0) { rarity = HOUSE_RARITY_ORDER[i]; break; }
-      rarity = HOUSE_RARITY_ORDER[i]; // repli : la dernière rareté couverte par la table si l'arrondi déborde
-    }
-    const instance = _createHouseEquipmentInstance(houseTypeId, rarity);
-    return { instance, rarity, slot: instance.slot, typeId: instance.typeId };
-  }
+  
 
-  /**
-   * Ajoute de l'XP à la réputation d'UNE Maison, fait monter autant de paliers que nécessaire
-   * (une grosse victoire peut en franchir plusieurs d'un coup), tire un équipement à CHAQUE
-   * palier franchi. Renvoie la liste des paliers franchis avec ce qu'ils ont rapporté/débloqué.
-   */
-  function grantHouseXp(typeId, amount) {
-    if (!typeId || amount <= 0) return [];
-    const rep = _state.player.houseReputation[typeId] || { xp: 0, tier: 0 };
-    rep.xp += amount;
-    const events = [];
-    let tierCfg = _houseTierConfig(rep.tier + 1);
-    while (rep.xp >= tierCfg.xpRequired) {
-      rep.tier += 1;
-      const won = _rollHouseEquipment(tierCfg.dropRates, typeId);
-      events.push({
-        typeId, tier: rep.tier,
-        equipment: won,
-        unlocksShop: !!tierCfg.unlocksShop,
-        unlocksRarity: tierCfg.unlocksRarity || null,
-        unlocksElixir: !!tierCfg.unlocksElixir,
-      });
-      tierCfg = _houseTierConfig(rep.tier + 1);
-    }
-    _state.player.houseReputation = { ..._state.player.houseReputation, [typeId]: rep };
-    if (events.length) { _notify('houseReputationChanged'); _autoSave(); }
-    return events;
-  }
+  
 
-  /**
-   * À l'issue d'un Défilé : pour CHAQUE tournage GAGNÉ (jamais en cas de défaite ou d'égalité),
-   * fait progresser trois Maisons — celle du type du tournage, celle(s) du type de la personnage
-   * du joueur, celle(s) du type de la personnage adverse. Renvoie tous les événements de palier
-   * franchi (toutes Maisons confondues), dans l'ordre où ils se sont produits.
-   */
-  function processDefileHouseGains(result, playerAssignment) {
-    const cfg = _state.config.combat;
-    const perRound = cfg.houseXpPerRoundWin || { tournageType: 3, playerCharType: 2, enemyCharType: 1 };
-    const xpByType = {};
-    const add = (typeId, amount) => { if (typeId) xpByType[typeId] = (xpByType[typeId] || 0) + amount; };
+  
 
-    result.log.forEach((l, idx) => {
-      if (l.playerScore <= l.enemyScore) return; // uniquement les tournages GAGNÉS
-      add(l.typeId, perRound.tournageType);
-      const slot = playerAssignment[idx];
-      const playerDef = slot ? getCharDef(_state.player.collection.find(c => c.instanceId === slot.instanceId)?.charId) : null;
-      if (playerDef) { add(playerDef.type1, perRound.playerCharType); add(playerDef.type2, perRound.playerCharType); }
-      const enemyDef = l.enemyCharId ? getCharDef(l.enemyCharId) : null;
-      if (enemyDef) { add(enemyDef.type1, perRound.enemyCharType); add(enemyDef.type2, perRound.enemyCharType); }
-    });
+  
 
-    // Une entrée PAR MAISON TOUCHÉE (même sans franchir de palier — l'écran de récompenses doit
-    // pouvoir montrer "cette Maison a progressé" à chaque Défilé, pas seulement au palier franchi).
-    const houseGains = [];
-    Object.entries(xpByType).forEach(([typeId, amount]) => {
-      const tierBefore = _state.player.houseReputation[typeId]?.tier || 0;
-      const tierEvents = grantHouseXp(typeId, amount);
-      const progress = getAllHouseProgress().find(p => p.house.id === typeId);
-      if (!progress) return;
-      houseGains.push({
-        house: progress.house, xpGained: amount, tierBefore, tierAfter: progress.tier, tierEvents,
-        xp: progress.xp, prevTierXp: progress.prevTierXp, nextTierXp: progress.nextTierXp,
-      });
-    });
-    return houseGains;
-  }
+  
 
-  /** Vue d'ensemble de toutes les Maisons pour l'écran dédié — palier, XP courante, XP requise
-   *  pour le prochain, et ce qui est déjà débloqué (Boutique / raretés / élixir). */
-  function getAllHouseProgress() {
-    return CWGameDatabase.FASHION_HOUSES.map(house => {
-      const rep = _state.player.houseReputation[house.id] || { xp: 0, tier: 0 };
-      const nextTierCfg = _houseTierConfig(rep.tier + 1);
-      const prevXp = rep.tier > 0 ? _houseTierConfig(rep.tier).xpRequired : 0;
-      const unlockedRarities = ['common']; // toujours au moins la commune une fois le palier 1 franchi
-      let shopUnlocked = false, elixirUnlocked = false;
-      for (let t = 1; t <= rep.tier; t++) {
-        const c = _houseTierConfig(t);
-        if (c.unlocksShop) shopUnlocked = true;
-        if (c.unlocksElixir) elixirUnlocked = true;
-        if (c.unlocksRarity && !unlockedRarities.includes(c.unlocksRarity)) unlockedRarities.push(c.unlocksRarity);
-      }
-      return {
-        house, tier: rep.tier, xp: rep.xp, prevTierXp: prevXp, nextTierXp: nextTierCfg.xpRequired,
-        shopUnlocked, elixirUnlocked, unlockedRarities,
-      };
-    });
-  }
-
-  /** Achète, en Boutique de Maison, un équipement de la rareté choisie (déjà débloquée) —
-   *  crée un VRAI exemplaire (cf. _createHouseEquipmentInstance), verrouillé sur le type de la
-   *  Maison la plupart du temps, exactement comme un gain de palier. */
-  function buyHouseEquipment(typeId, rarity, slot = null) {
-    const progress = getAllHouseProgress().find(p => p.house.id === typeId);
-    if (!progress?.shopUnlocked) return { success: false, reason: 'shop_locked' };
-    if (!progress.unlockedRarities.includes(rarity)) return { success: false, reason: 'rarity_locked' };
-    if (slot && !CWGameDatabase.EQUIP_STAT_SLOTS.includes(slot)) return { success: false, reason: 'slot_not_sold' };
-    const price = _state.config.combat.houseEquipmentPrices?.[rarity] ?? 999999;
-    if ((_state.player.currency.gold || 0) < price) return { success: false, reason: 'insufficient_funds' };
-    modifyResources({ gold: -price });
-    const instance = _createHouseEquipmentInstance(typeId, rarity, slot);
-    _autoSave();
-    return { success: true, instance, price };
-  }
-
-  /** Achète l'élixir exclusif d'une Maison (débloqué au palier 4) — un exemplaire de
-   *  `item_house_elixir_${typeId}`, ajouté à l'inventaire comme n'importe quel objet. */
-  function buyHouseElixir(typeId) {
-    const progress = getAllHouseProgress().find(p => p.house.id === typeId);
-    if (!progress?.elixirUnlocked) return { success: false, reason: 'elixir_locked' };
-    const price = _state.config.combat.houseElixirPrice ?? 999999;
-    if ((_state.player.currency.gold || 0) < price) return { success: false, reason: 'insufficient_funds' };
-    const itemId = `item_house_elixir_${typeId}`;
-    if (!_state.items.find(i => i.id === itemId)) return { success: false, reason: 'item_missing' };
-    modifyResources({ gold: -price });
-    const inv = { ...(_state.player.inventory || {}) };
-    inv[itemId] = (inv[itemId] || 0) + 1;
-    _state.player.inventory = inv;
-    _autoSave();
-    return { success: true, itemId, price };
-  }
+  
 
   /**
    * [TEST] Retire TOUS les équipements de l'inventaire (Boutique + Maisons) — et déséquipe
@@ -3380,18 +3185,7 @@ const CWGameState = (() => {
     return { success: true, reward: questDef.reward };
   }
 
-  /**
-   * Réordonne la liste des types selon l'ordre d'IDs fourni (drag & drop admin).
-   * @param {Array<string>} orderedIds
-   */
-  function reorderTypes(orderedIds) {
-    const byId = new Map(_state.types.map(t => [t.id, t]));
-    const reordered = orderedIds.map(id => byId.get(id)).filter(Boolean);
-    _state.types.forEach(t => { if (!orderedIds.includes(t.id)) reordered.push(t); });
-    _state.types = reordered;
-    _notify('typesReordered');
-    _autoSave();
-  }
+  
 
   // ─── CATÉGORIES DE TAGS ─────────────────────────────────────────────────────
 
@@ -3582,13 +3376,13 @@ const CWGameState = (() => {
 
   return {
     init, get,
-    getPlayer, getConfig, getTypes, getMatrix,
+    getPlayer, getConfig,  
     getCharDefs, getEquipDefs, getBanners, getCharDef, getPlayerChar, getTeam, revertEvolutions,
     addCharacterToCollection, addXpToCharacter, addXpToPlayer, setTeam, equipItem,
     modifyResources, regenEnergy,
     updateConfig, updateCharDef, addCharDef, removeCharDef, reorderCharDefs,
-    updateTypeMatrix, updateTypes, reorderTypes, addEquipDef, updateEquipDef, removeEquipDef, reorderEquipDefs,
-    addPassive, updatePassive, removePassive, getPassivesForCharacter,
+       addEquipDef, updateEquipDef, removeEquipDef, reorderEquipDefs,
+    addPassive, updatePassive, removePassive, 
     addTagCategory, updateTagCategory, removeTagCategory,
     getTenues, setTenues,
     addTag, updateTag, removeTag, addTagToLine, removeTagFromLine,
@@ -3611,7 +3405,7 @@ const CWGameState = (() => {
     getTourneeProgress, getLeaderboardSnapshot, registerRecordScore,
     getRecordTotemState, claimNextRecordTier, claimAllRecordTiers,
     getAffinityPercent, registerAffinityGain, addAffinityDirect, getAllAffinityProgress, getAllSublimationProgress, getOwnedLineageCount,
-    grantHouseXp, processDefileHouseGains, getAllHouseProgress, buyHouseEquipment, buyHouseElixir, clearAllEquipment,
+         clearAllEquipment,
     registerReputationGain, openMonthlyCasting, placeCastingBid, getCastingConvictionBonus: _getCastingConvictionBonus, getCastingRivalInterest, debugForceCasting,
     getStoryChapterProgress, completeStoryStage, isFeatureUnlocked,
     addDailyLoginCycle, updateDailyLoginCycle, removeDailyLoginCycle, getDailyLoginClaimable, claimDailyLoginReward,

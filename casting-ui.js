@@ -135,7 +135,7 @@ const CWCastingUI = (() => {
     return `<aside class="ct-fm"><div class="pt" key="${c.id}">${def.portrait ? `<img src="${esc(def.portrait)}" alt="">` : '<div class="ph">👤</div>'}
       <div class="nm"><span class="ct-rib" style="background:${RAR_COL[c.rarity] || '#E3C58F'}">${'★'.repeat(r[1])} ${r[0]}</span><div class="ag-h" style="font-size:1.45rem;line-height:1.1;margin-top:2px">${esc(def.name)}</div></div></div>
       <div class="bd"><div class="ct-k">${k ? `<span class="c">${CWCaracteres.emblem(k.id, 18)} ${esc(k.name)}</span>` : ''}<span>Niveau max ${maxLvl}</span></div>
-      ${c.isOwnedLineage ? '<div class="ct-note" style="color:var(--gold)">✦ Sublimation : tu connais déjà cette lignée.</div>' : ''}
+      ${c.isOwnedLineage ? '<div class="ct-note" style="color:var(--gold)">✦ Sublimation : tu la connais déjà. La remporter la rend plus forte (+2 % de stats par niveau, paliers de bonus).</div>' : ''}
       <div class="ct-lbl">Potentiel (niveau max)</div><div class="ct-st">${stats}</div>
       ${tg.length ? `<div class="ct-chips">${tg.slice(0, 5).map(t => `<span>${esc(t.name)}</span>`).join('')}</div>` : ''}</div></aside>`;
   }
@@ -169,10 +169,12 @@ const CWCastingUI = (() => {
     const c = _res.candidate; const d = defOf(c); const won = c.status === 'won_player';
     const riv = !won && _cur.rivals.find(r => r.id === c.currentLeader);
     const last = _cur.candidates.every(x => x.status !== 'active');
+    const U = _res.unlocked || {}; const subl = won && U.awakening; const SB = U.sublimation;
+    const sbTxt = subl ? (U.maxed ? 'Elle est déjà <b>sublimée au maximum</b> : la réputation investie est un hommage.' : `<b style="color:var(--gold)">Sublimation ✦ niveau ${SB ? SB.niveau : ''}</b> : +${SB ? SB.statPct : ''} % sur toutes ses stats.${SB && SB.paliers.length ? ' Palier : ' + esc(SB.paliers.join(', ')) + '.' : ''}${SB && SB.tenue ? ' 🎁 Tenue offerte : <b>' + esc(SB.tenue.nom) + '</b>.' : ''}`) : '';
     return `<div class="ct-ovl">${won ? _sparks() : ''}<div class="ct-card">
-      <div class="ct-lbl">${won ? 'Adjugé !' : 'Enchère perdue'}</div><h3 class="ag-h">${won ? esc(d.name) + ' rejoint ton agence' : esc(d.name) + ' part ailleurs'}</h3>
+      <div class="ct-lbl">${won ? 'Adjugé !' : 'Enchère perdue'}</div><h3 class="ag-h">${won ? (subl ? esc(d.name) + ' est sublimée ✦' : esc(d.name) + ' rejoint ton agence') : esc(d.name) + ' part ailleurs'}</h3>
       <div class="ct-sq ${won ? 'won' : 'lost'}" style="width:170px">${sqImg(d)}</div>
-      <div class="ct-note" style="font-size:.88rem">${won ? `Remportée pour <b>${fmt(c.finalCost || c.currentBid)}</b> de Réputation.${c.rejointEquipe ? ' <b>Elle rejoint ton équipe active.</b>' : ' Équipe complète : tu pourras l\'ajouter au prochain briefing.'}` : (c.playerPassed ? 'Tu as passé : une rivale la récupère.' : `${riv ? esc(riv.name) : 'Une rivale'} l'emporte à ${fmt(c.currentBid)}.`)}</div>
+      <div class="ct-note" style="font-size:.88rem">${sbTxt ? sbTxt + '<br>' : ''}${won ? `Remportée pour <b>${fmt(c.finalCost || c.currentBid)}</b> de Réputation.${c.rejointEquipe ? ' <b>Elle rejoint ton équipe active.</b>' : ' Équipe complète : tu pourras l\'ajouter au prochain briefing.'}` : (c.playerPassed ? 'Tu as passé : une rivale la récupère.' : `${riv ? esc(riv.name) : 'Une rivale'} l'emporte à ${fmt(c.currentBid)}.`)}</div>
       <div style="display:flex;gap:10px;width:100%;justify-content:center">${won ? '<button class="ct-btn gold" id="ct-book">📖 Voir son book</button>' : ''}<button class="ct-go" id="ct-next" style="min-width:210px">${last ? 'Terminer le casting' : 'Candidate suivante →'}</button></div></div></div>`;
   }
   function _finalHtml() {
@@ -197,7 +199,7 @@ const CWCastingUI = (() => {
       const before = c.currentBid; const r = CWGameState.placeCastingBid(c.id, bids); _busy = false;
       if (!r || r.error) { render(); return; }
       _log = evt(r.log || []); _cur.candidates = _cur.candidates; // même objet : mis à jour par l'état
-      if (c.status === 'won_player' && r.unlocked && r.unlocked.instance) {   // la recrue rejoint l'équipe active s'il reste une place
+      if (c.status === 'won_player' && r.unlocked && r.unlocked.instance && r.unlocked.isNew) {   // la recrue rejoint l'équipe active s'il reste une place
         try { const ag = window.CWAgence && CWAgence.ensure(); const iid = r.unlocked.instance.instanceId; if (ag && iid && !ag.actifs.includes(iid) && ag.actifs.length < CWAgence.emplacements()) { ag.actifs.push(iid); c.rejointEquipe = true; CWAgence.ensure(); } } catch (e) { console.error('[Casting équipe]', e); }
       }
       if (_cur.tuto && c.status === 'won_player') {                       // tuto scripté : les autres candidates partent chez les rivales

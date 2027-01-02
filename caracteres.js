@@ -32,9 +32,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
   }));
   const BY_ID = Object.fromEntries(LIST.map(c => [c.id, c]));
 
-  // Ancien « type » → caractère (pour les personnages qui n'ont pas encore de caractère choisi)
-  const LEGACY = { Charme: 'egerie', Passion: 'passion', Elegance: 'elegance', Diva: 'diva', naturerelle: 'naturelle', Rebelle: 'rebelle', Idole: 'idole', Amazone: 'amazone', Mystique: 'mystique', Enchant: 'enchanteresse' };
-  const of = (c) => c ? (BY_ID[c.caractere] || BY_ID[LEGACY[c.type1]] || null) : null;
+  const of = (c) => c ? (BY_ID[c.caractere] || null) : null;
 
   // Tags : +5 % sur une stat, −5 % sur une autre (clé = nom normalisé)
   const _norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -103,6 +101,8 @@ window.CWCaracteres = window.CWCaracteres || (() => {
       conditions: [{ type: 'metier', cible: 'fam:spectacle', n: 25 }, { type: 'stat', stat: 'charme', valeur: 70, unite: 'pct' }, { type: 'affinite', valeur: 3 }] },
     { id: 'fantasy',  name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'legendary', cibles: ['fam:video', 'live'],         gainPct: 15, statBonus: { stat: 'audace', pct: 5 },
       conditions: [{ type: 'metier', cible: 'fam:video', n: 30 }, { type: 'stat', stat: 'audace', valeur: 70, unite: 'pct' }, { type: 'agence', valeur: 6 }] },
+    { id: 'sublimation', name: 'Sublimation', icon: '✦', color: '#F2D58A', minRarity: 'common', noTirage: true, cibles: ['fam:photo', 'fam:video', 'fam:spectacle', 'fam:digital'], gainPct: 20, statBonus: { stat: 'charme', pct: 8 },
+      conditions: [{ type: 'subl', valeur: 12 }] },
   ];
   const _clone = o => JSON.parse(JSON.stringify(o));
   const rarIdx = r => Math.max(0, RAR_ORDER.indexOf(r));
@@ -139,6 +139,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
       case 'niveau':   return `Niveau ${k.valeur}`;
       case 'affinite': return `Affinité niveau ${k.valeur}`;
       case 'agence':   return `Agence niveau ${k.valeur}`;
+      case 'subl':     return `Sublimation niveau ${k.valeur}`;
       default: return '?';
     }
   }
@@ -191,5 +192,5 @@ window.CWCaracteres = window.CWCaracteres || (() => {
 </svg>`;
   }
 
-  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, LEGACY, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
+  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();
