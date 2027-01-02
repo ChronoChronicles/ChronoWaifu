@@ -103,34 +103,20 @@ const CWGameUI = (() => {
     const tutorialDone = player.tutorialDone;
 
     if (!tutorialDone) {
-      // Première ouverture : écran titre → tutoriel → récompenses connexion
+      // Première ouverture : écran titre → prologue → agence
       (window.CWTitle ? (cb => cb()) : _showTitleScreen)(() => {
         if (window.CWPrologue) {
           // Nouvelle intro : histoire → nom → lettre → premières mannequins → agence
-          CWPrologue.start(() => { showScreen('agence'); _updateHUD(); _launchDailyRewards(); });
+          CWPrologue.start(() => { showScreen('agence'); _updateHUD(); });
         } else {
-          showScreen('agence'); _launchDailyRewards();
+          showScreen('agence');
         }
       });
-    } else {
-      // Joueur connu : récompenses de connexion directement
-      _launchDailyRewards();
     }
 
     CWGameState.subscribe((event, data) => {
       _onStateChange(event, data);
     });
-  }
-
-  function _launchDailyRewards() {
-    const claimableCycles = CWGameState.getDailyLoginClaimable?.() || [];
-    if (claimableCycles.length > 0) {
-      setTimeout(() => {
-        claimableCycles.forEach(info => {
-          _enqueueAnimation(() => new Promise(resolve => _showDailyLoginClaimPopup(info, resolve)));
-        });
-      }, 400);
-    }
   }
 
   // ─── ÉCRAN TITRE ─────────────────────────────────────────────────────────────
@@ -920,7 +906,6 @@ Les objets s'utilisent depuis la fiche de l'actrice ou directement ici.`,
     quests: {
       title: '📅 Escapades',
       text: `<b>✨ Missions Event</b> (bloc violet) — Quêtes liées au Tag Event. Remises à zéro à chaque nouvel Event. Récompenses en Diamants.<br><br>
-<b>🗓️ Rituels Event</b> — Connexion quotidienne sur 10 jours. Le Jour 10 offre une actrice <b>Épique</b> du Tag !<br><br>
 <b>📅 Rendez-vous du jour</b> — Quêtes quotidiennes classiques : vaincre, capturer, invoquer...`,
     },
     catalogue: {
@@ -1157,7 +1142,7 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
     return '?';
   }
 
-  /** Affiche l'écran Quêtes : récompenses de connexion (cycles actifs) + 3 quêtes du jour */
+  /** Affiche l'écran Quêtes : les 3 quêtes du jour */
   // ─── CLASSEMENTS ──────────────────────────────────────────────────────────────
 
   let _leaderboardTab = 'aura_total'; // 'aura_total' | 'tournee_progress' | 'gallery_entries'
@@ -1438,93 +1423,6 @@ Le Catalogue affiche aussi les <b>lignées d'évolution</b> — une actrice peut
   
   
   
-  /**
-   * Affiche le popup de réclamation d'un cycle de connexion quotidienne : vue
-   * de TOUS les jours du cycle (faits / jour du jour / verrouillés), bouton
-   * "🎁 Récompense" pour le jour courant. La récompense n'est accordée QUE
-   * lorsque le joueur clique sur ce bouton. Une animation "✓ Validé" se joue
-   * alors entièrement avant que le popup ne se ferme et que onDone() ne soit
-   * appelé (ce qui laisse la file d'animations enchaîner le cycle suivant, le
-   * cas échéant, ou revenir simplement à l'écran principal).
-   * @param {{cycleId, cycleName, currentDay, cycle}} info
-   * @param {Function} onDone - appelé une fois le popup fermé (réclamé ou non)
-   */
-  function _showDailyLoginClaimPopup(info, onDone) {
-    const modal = document.getElementById('modal');
-    if (!modal) { onDone?.(); return; }
-    const state = CWGameState.get();
-    const { cycleId, cycleName, currentDay, cycle } = info;
-    const length = cycle.length || (cycle.rewards || []).length || 1;
-
-    let closed = false;
-    const finish = () => {
-      if (closed) return;
-      closed = true;
-      _closeModal();
-      onDone?.();
-    };
-
-    const buildDaysHtml = () => Array.from({ length }, (_, i) => {
-      const day = i + 1;
-      const entry = (cycle.rewards || []).find(r => r.day === day);
-      const status = day < currentDay ? 'done' : day === currentDay ? 'current' : 'locked';
-      return `
-        <div class="login-day-chip ${status}">
-          <div class="login-day-num">J${day}</div>
-          <div class="login-day-reward">${entry ? _formatRewardLabel(entry.reward, state, true) : '—'}</div>
-          ${status === 'done' ? '<div class="login-day-check">✓</div>' : ''}
-          ${status === 'locked' ? '<div class="login-day-lock">🔒</div>' : ''}
-        </div>
-      `;
-    }).join('');
-
-    modal.style.display = 'block';
-    modal.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop">
-        <div class="modal-box daily-login-popup">
-          <button class="modal-close" id="modal-close">✕</button>
-          <h3 style="font-family:var(--font-display);margin:0 0 4px;text-align:center">🎁 ${cycleName}</h3>
-          <p style="font-size:.8rem;color:var(--text-dim);margin:0 0 14px;text-align:center">Jour ${currentDay} sur ${length}</p>
-          <div class="login-cycle-days login-cycle-days-popup">${buildDaysHtml()}</div>
-          <div class="daily-claim-zone" id="daily-claim-zone">
-            <button class="btn-primary btn-claim-daily-reward" id="btn-claim-daily-reward">🎁 Récompense</button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    document.getElementById('modal-close')?.addEventListener('click', finish);
-    document.getElementById('modal-backdrop')?.addEventListener('click', e => { if (e.target === e.currentTarget) finish(); });
-
-    document.getElementById('btn-claim-daily-reward')?.addEventListener('click', () => {
-      const result = CWGameState.claimDailyLoginReward(cycleId);
-      const zone = document.getElementById('daily-claim-zone');
-      if (!zone) { finish(); return; }
-
-      if (!result.success) {
-        _showToast('Cette récompense a déjà été réclamée.', 'error');
-        finish();
-        return;
-      }
-
-      CWAudioSystem.playSfx(CWAudioSystem.SFX_KEYS.levelUp);
-      // Empêcher toute fermeture anticipée (clic backdrop / croix) pendant l'animation
-      document.getElementById('modal-close')?.remove();
-
-      zone.innerHTML = `
-        <div class="daily-claim-validated" id="daily-claim-validated">
-          <div class="validated-checkmark">✓</div>
-          <div class="validated-text">Validé !</div>
-          <div class="validated-reward-label">${_formatRewardLabel(result.reward, state)}</div>
-        </div>
-      `;
-      requestAnimationFrame(() => document.getElementById('daily-claim-validated')?.classList.add('visible'));
-
-      // L'animation doit se jouer ENTIÈREMENT avant de fermer / passer au cycle suivant
-      setTimeout(finish, 1600);
-    });
-  }
-
   // ─── CATALOGUE ─────────────────────────────────────────────────────────────────
 
   function renderCatalogue() {

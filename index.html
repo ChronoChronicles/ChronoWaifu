@@ -2495,11 +2495,6 @@
     background:linear-gradient(135deg,rgba(124,58,237,.5),rgba(219,39,119,.4)) !important;
     border:1px solid rgba(167,139,250,.5) !important;
   }
-  .event-login-cycle{
-    border:1px solid rgba(167,139,250,.25) !important;
-    background:rgba(167,139,250,.04) !important;
-  }
-
   /* ── Admin sous-sections event ── */
   .admin-subsection-title{
     font-size:.78rem; font-weight:800; text-transform:uppercase; letter-spacing:.07em;
@@ -4282,37 +4277,8 @@
   .btn-shop-buy:disabled{ opacity:.35; cursor:not-allowed; background:var(--surface-3); }
 
   /* ============================================================
-     QUÊTES QUOTIDIENNES & RÉCOMPENSE DE CONNEXION
+     QUÊTES QUOTIDIENNES
      ============================================================ */
-  .login-cycles-list{ display:flex; flex-direction:column; gap:10px; margin-top:10px; }
-  .login-cycle-card{
-    background:var(--surface); border:1.5px solid var(--border-soft);
-    border-radius:var(--radius); padding:10px 12px;
-  }
-  .login-cycle-title{ font-family:var(--font-display); font-weight:700; font-size:.85rem; margin-bottom:8px; }
-  .login-cycle-days{ display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
-  .login-day-chip{
-    flex-shrink:0; width:56px; text-align:center;
-    background:var(--surface-2); border:1.5px solid var(--border-soft);
-    border-radius:var(--radius-sm); padding:6px 4px; position:relative;
-  }
-  .login-day-chip.current{ border-color:var(--accent); background:rgba(244,194,103,.1); }
-  .login-day-chip.done{ opacity:.55; }
-  .login-day-chip.locked{ opacity:.4; }
-  .login-day-num{ font-size:.62rem; font-weight:800; color:var(--text-faint); font-family:var(--font-mono); }
-  .login-day-reward{ font-size:.66rem; font-weight:700; margin-top:3px; }
-  .login-day-check{
-    position:absolute; top:-6px; right:-6px;
-    background:var(--success); color:#fff; border-radius:50%;
-    width:16px; height:16px; font-size:.6rem;
-    display:flex; align-items:center; justify-content:center;
-  }
-  .login-day-lock{
-    position:absolute; top:-6px; right:-6px;
-    font-size:.62rem; background:var(--surface-3); border-radius:50%;
-    width:16px; height:16px; display:flex; align-items:center; justify-content:center;
-  }
-
   .quest-cards-list{ display:flex; flex-direction:column; gap:10px; margin-top:10px; }
   .quest-card{
     background:var(--surface); border:1.5px solid var(--border-soft);
@@ -4344,39 +4310,6 @@
     font-weight:800; font-size:.78rem; font-family:var(--font-mono); padding:8px 10px; cursor:pointer;
   }
   .btn-quest-claim:disabled{ opacity:.4; cursor:not-allowed; background:var(--surface-3); }
-
-  /* Popup de réclamation de connexion quotidienne */
-  .daily-login-popup{ max-width:380px; }
-  .login-cycle-days-popup{ margin:12px 0 16px; flex-wrap:wrap; justify-content:center; }
-  .daily-claim-zone{ margin-top:14px; min-height:74px; display:flex; align-items:center; justify-content:center; }
-  .btn-claim-daily-reward, .btn-claim-daily-inline{
-    width:100%;
-    background:linear-gradient(135deg, var(--rose), var(--accent), #f0b840);
-    border:none; border-radius:999px; color:#1a0818;
-    font-weight:800; font-size:.85rem; font-family:var(--font-display); padding:12px 14px; cursor:pointer;
-    box-shadow:0 4px 18px -4px rgba(232,85,122,.5);
-  }
-  .btn-claim-daily-inline{ font-size:.76rem; padding:9px 12px; }
-
-  /* Animation "Validé" : doit se jouer entièrement avant disparition */
-  .daily-claim-validated{
-    text-align:center; opacity:0; transform:scale(.7);
-    transition:opacity .3s ease, transform .3s cubic-bezier(.3,1.6,.4,1);
-  }
-  .daily-claim-validated.visible{ opacity:1; transform:scale(1); }
-  .validated-checkmark{
-    width:52px; height:52px; border-radius:50%; margin:0 auto 6px;
-    background:var(--success); color:#fff; font-size:1.6rem; font-weight:900;
-    display:flex; align-items:center; justify-content:center;
-    animation:validatedPulse 1.6s ease-in-out;
-  }
-  @keyframes validatedPulse{
-    0%{ box-shadow:0 0 0 0 rgba(74,222,128,.6); }
-    40%{ box-shadow:0 0 0 14px rgba(74,222,128,0); }
-    100%{ box-shadow:0 0 0 0 rgba(74,222,128,0); }
-  }
-  .validated-text{ font-family:var(--font-display); font-weight:800; font-size:1rem; color:var(--success); }
-  .validated-reward-label{ font-size:.78rem; color:var(--text-dim); margin-top:4px; }
 
   /* ============================================================
      GACHA ÉQUIPEMENTS — Résultats
@@ -4412,7 +4345,7 @@
     .app-shell{
       max-width:none;
       display:grid;
-      grid-template-columns:96px 1fr;
+      grid-template-columns:112px 1fr;
       grid-template-rows:auto 1fr;
       grid-template-areas:
         "header header"
@@ -4421,14 +4354,15 @@
     .app-header{ grid-area:header; }
     .main-content{ grid-area:content; }
     .app-nav-new{
-      grid-area:nav; flex-direction:column; height:auto; width:96px;
+      grid-area:nav; flex-direction:column; height:auto; width:112px;
       justify-content:flex-start; align-items:stretch;
-      padding:20px 10px; gap:12px; background:linear-gradient(180deg,rgba(8,3,18,.85),rgba(8,3,18,.97));
+      padding:20px 10px; gap:12px; box-sizing:border-box; background:linear-gradient(180deg,rgba(8,3,18,.85),rgba(8,3,18,.97));
       border-right:1px solid rgba(255,255,255,.06);
     }
-    .nav-new-btn{ flex:0 0 auto; padding:10px 4px; }
+    .nav-new-btn{ flex:0 0 auto; padding:10px 4px; overflow:hidden; }
+    .nav-new-btn .nav-lbl{ font-size:.58rem; letter-spacing:.02em; max-width:100%; overflow:hidden; text-overflow:clip; }
     .nav-combat-btn{ margin:4px auto; }
-    #plus-menu{ bottom:auto; top:16px; left:100px; right:auto; }
+    #plus-menu{ bottom:auto; top:16px; left:116px; right:auto; }
   }
   /* ═══════════════════════════════════════════════════════
      SEMAINE DE MODE

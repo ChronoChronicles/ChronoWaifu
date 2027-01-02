@@ -571,12 +571,6 @@ const CWAdminPanel = (() => {
       .reward-editor .reward-type-select{ flex:1 1 140px; }
       .reward-editor .reward-amount-input{ width:80px; }
       .reward-editor .reward-ref-select{ flex:1 1 160px; }
-      .cycle-day-row{
-        display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-        padding:8px 10px; background:#0e0c1a; border-radius:6px; margin-bottom:6px;
-        border:1px solid #2a2540;
-      }
-      .cycle-day-label{ font-size:.74rem; font-weight:700; color:#665; flex:0 0 56px; }
       /* ── BADGES ── */
       .badge {
         display:inline-block; padding:2px 7px; border-radius:10px;
@@ -903,7 +897,7 @@ const CWAdminPanel = (() => {
           case 'fashion-week':    content.innerHTML = _renderFashionWeekTab();    break;
           case 'items':      content.innerHTML = _renderItemsTab();      break;
           case 'shop':       content.innerHTML = _renderShopTab();       break;
-          case 'daily':      content.innerHTML = _renderDailyTab();      _rebuildCycleDayRows();      break;
+          case 'daily':      content.innerHTML = _renderDailyTab();      break;
           case 'attacks':    content.innerHTML = _renderAttacksTab();    break;
           case 'audio':      content.innerHTML = _renderAudioTab();      break;
           case 'backgrounds':content.innerHTML = _renderBackgroundsTab();break;
@@ -3391,7 +3385,6 @@ const CWAdminPanel = (() => {
 
   function _renderDailyTab() {
     const state  = CWGameState.get();
-    const cycles = state.dailyLoginCycles;
     const quests = state.dailyQuests;
     const wQuests = state.weeklyQuests || [];
     const QUEST_TYPES = CWGameDatabase.QUEST_TYPES;
@@ -3410,22 +3403,6 @@ const CWAdminPanel = (() => {
     }
 
     // ── Section Quotidien ──
-    const cycleList = cycles.map(c => `
-      <div class="admin-list-item">
-        <div class="admin-list-item-info">
-          <div class="admin-list-item-name">
-            ${c.name}
-            ${c.enabled === false ? '<span class="badge" style="background:#555;color:#ccc;">Désactivé</span>' : ''}
-          </div>
-          <div class="admin-list-item-sub">${c.length} jours, ${c.loop !== false ? 'boucle' : 'une fois'} — ID: ${c.id}</div>
-        </div>
-        <div class="admin-list-item-actions">
-          <button class="admin-btn admin-btn-primary admin-btn-sm" onclick="CWAdminPanel._editCycle('${c.id}')">✏️</button>
-          <button class="admin-btn admin-btn-secondary admin-btn-sm" onclick="CWAdminPanel._toggleCycle('${c.id}')">${c.enabled === false ? '✅' : '🚫'}</button>
-          <button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._deleteCycle('${c.id}')">🗑️</button>
-        </div>
-      </div>`).join('');
-
     const questList = quests.map(q => `
       <div class="admin-list-item">
         <div class="admin-list-item-info">
@@ -3441,31 +3418,6 @@ const CWAdminPanel = (() => {
 
     return `
       ${subTabHtml}
-      <div class="admin-section">
-        <div class="admin-section-title">🎁 Cycle de connexion quotidienne</div>
-        <div class="admin-grid">
-          <div class="admin-field"><label>ID</label><input type="text" id="cycle-id" placeholder="cycle_xxx" /></div>
-          <div class="admin-field"><label>Nom</label><input type="text" id="cycle-name" placeholder="Connexion 7 jours" /></div>
-          <div class="admin-field"><label>Nombre de jours</label><input type="number" id="cycle-length" value="7" min="1" max="31" onchange="CWAdminPanel._rebuildCycleDayRows()" /></div>
-          <div class="admin-field"><label>Boucle après le dernier jour</label>
-            <select id="cycle-loop"><option value="1">Oui</option><option value="0">Non</option></select>
-          </div>
-          <div class="admin-field"><label>Actif</label>
-            <select id="cycle-enabled"><option value="1">Oui</option><option value="0">Non</option></select>
-          </div>
-        </div>
-        <div id="cycle-day-rows" style="margin-top:10px;"></div>
-        <div class="admin-actions">
-          <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveCycle()">💾 Enregistrer</button>
-          <button class="admin-btn admin-btn-primary" onclick="CWAdminPanel._clearCycleForm()">🗑️ Vider</button>
-        </div>
-      </div>
-      <hr class="admin-sep" />
-      <div class="admin-section">
-        <div class="admin-section-title">Cycles existants (${cycles.length})</div>
-        <div class="admin-list">${cycleList || '<p style="color:#888;font-size:.85rem;">Aucun cycle.</p>'}</div>
-      </div>
-      <hr class="admin-sep" />
       <div class="admin-section">
         <div class="admin-section-title">📜 Quête quotidienne</div>
         <div class="admin-grid">
@@ -3546,151 +3498,6 @@ const CWAdminPanel = (() => {
         <div class="admin-section-title">Quêtes hebdomadaires (${wQuests.length})</div>
         <div class="admin-list">${questList || '<p style="color:#888;font-size:.85rem;">Aucune quête hebdomadaire.</p>'}</div>
       </div>`;
-  }
-
-  // ── Cycles de connexion quotidienne ──
-
-  let _cycleEditingId = null;
-  let _cycleDayRewards = {}; // mémoire tampon { day: reward } pendant l'édition (survit au redimensionnement)
-
-  function _captureCycleDayRowsIntoCache() {
-    document.querySelectorAll('#cycle-day-rows .cycle-day-row').forEach(row => {
-      const day = parseInt(row.dataset.day);
-      const prefix1 = `cycle-day-${day}-r1`;
-      const prefix2 = `cycle-day-${day}-r2`;
-      const zone2 = document.getElementById(`cycle-day-${day}-r2-zone`);
-      if (document.getElementById(`${prefix1}-type`)) {
-        const r1 = _readRewardFromEditor(prefix1);
-        const has2 = zone2 && zone2.style.display !== 'none' && document.getElementById(`${prefix2}-type`);
-        const r2 = has2 ? _readRewardFromEditor(prefix2) : null;
-        _cycleDayRewards[day] = r2 ? [r1, r2] : [r1];
-      }
-    });
-  }
-
-  /** Reconstruit les rangées "Jour N" selon le nombre de jours saisi, en préservant ce qui était déjà rempli */
-  function _rebuildCycleDayRows() {
-    _captureCycleDayRowsIntoCache();
-    const length = Math.max(1, Math.min(31, parseInt(document.getElementById('cycle-length')?.value || '7')));
-    const container = document.getElementById('cycle-day-rows');
-    if (!container) return;
-
-    let html = '';
-    for (let day = 1; day <= length; day++) {
-      const rewards = _cycleDayRewards[day];
-      // Supporte ancien format (objet simple) et nouveau (tableau)
-      const r1 = Array.isArray(rewards) ? (rewards[0] || { type: 'gold', amount: 100 * day }) : (rewards || { type: 'gold', amount: 100 * day });
-      const r2 = Array.isArray(rewards) ? (rewards[1] || null) : null;
-      const has2 = !!r2;
-      html += `
-        <div class="cycle-day-row" data-day="${day}" style="margin-bottom:8px;padding:8px;background:#1a1630;border-radius:6px">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span class="cycle-day-label" style="min-width:50px;font-weight:700">Jour ${day}</span>
-            ${_buildRewardEditorHtml(`cycle-day-${day}-r1`, r1)}
-            <button class="admin-btn admin-btn-secondary admin-btn-sm" title="Ajouter une 2e récompense"
-              onclick="CWAdminPanel._toggleSecondReward(${day}, ${has2})" id="cycle-day-${day}-toggle2">
-              ${has2 ? '➖ 2e récompense' : '➕ 2e récompense'}
-            </button>
-          </div>
-          <div id="cycle-day-${day}-r2-zone" style="${has2 ? '' : 'display:none'}; margin-top:6px; margin-left:58px">
-            ${_buildRewardEditorHtml(`cycle-day-${day}-r2`, r2 || { type: 'crystals', amount: 10 })}
-          </div>
-        </div>
-      `;
-    }
-    container.innerHTML = html;
-  }
-
-  function _toggleSecondReward(day, currentlyVisible) {
-    _captureCycleDayRowsIntoCache();
-    const zone = document.getElementById(`cycle-day-${day}-r2-zone`);
-    const btn  = document.getElementById(`cycle-day-${day}-toggle2`);
-    if (currentlyVisible) {
-      zone.style.display = 'none';
-      if (btn) btn.textContent = '➕ 2e récompense';
-      // Supprimer la 2e récompense du cache
-      if (Array.isArray(_cycleDayRewards[day])) _cycleDayRewards[day] = [_cycleDayRewards[day][0]];
-    } else {
-      zone.style.display = 'block';
-      if (btn) btn.textContent = '➖ 2e récompense';
-    }
-  }
-
-  function _saveCycle() {
-    const id = document.getElementById('cycle-id')?.value.trim() || `cycle_${Date.now()}`;
-    const name = document.getElementById('cycle-name')?.value.trim();
-    if (!name) { _notify('❌ Le nom est obligatoire.', 'error'); return; }
-
-    const length  = Math.max(1, Math.min(31, parseInt(document.getElementById('cycle-length')?.value || '7')));
-    const loop    = document.getElementById('cycle-loop')?.value === '1';
-    const enabled = document.getElementById('cycle-enabled')?.value === '1';
-
-    _captureCycleDayRowsIntoCache();
-    const rewards = [];
-    for (let day = 1; day <= length; day++) {
-      const dayRewards = _cycleDayRewards[day];
-      if (dayRewards) {
-        // Normaliser en tableau (compat ancien format)
-        const arr = Array.isArray(dayRewards) ? dayRewards : [dayRewards];
-        rewards.push({ day, reward: arr[0], reward2: arr[1] || null });
-      }
-    }
-
-    const data = { id, name, length, loop, enabled, rewards };
-    const state = CWGameState.get();
-    if (state.dailyLoginCycles.find(c => c.id === id)) {
-      CWGameState.updateDailyLoginCycle(id, data);
-      _notify(`✅ Cycle "${name}" mis à jour.`);
-    } else {
-      CWGameState.addDailyLoginCycle(data);
-      _notify(`✅ Cycle "${name}" créé.`);
-    }
-    _clearCycleForm();
-    switchTab('daily');
-  }
-
-  function _editCycle(id) {
-    const state = CWGameState.get();
-    const c = state.dailyLoginCycles.find(x => x.id === id);
-    if (!c) return;
-    _cycleEditingId = id;
-    _setVal('cycle-id', c.id);
-    _setVal('cycle-name', c.name);
-    _setVal('cycle-length', c.length);
-    _setVal('cycle-loop', c.loop !== false ? '1' : '0');
-    _setVal('cycle-enabled', c.enabled !== false ? '1' : '0');
-    _cycleDayRewards = {};
-    (c.rewards || []).forEach(r => {
-      // Supporte ancien format (reward seul) et nouveau (reward + reward2)
-      _cycleDayRewards[r.day] = r.reward2 ? [r.reward, r.reward2] : [r.reward];
-    });
-    _rebuildCycleDayRows();
-    document.getElementById('admin-content')?.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function _toggleCycle(id) {
-    const state = CWGameState.get();
-    const c = state.dailyLoginCycles.find(x => x.id === id);
-    if (!c) return;
-    CWGameState.updateDailyLoginCycle(id, { enabled: c.enabled === false });
-    switchTab('daily');
-  }
-
-  function _deleteCycle(id) {
-    if (!confirm('Supprimer ce cycle de connexion quotidienne ?')) return;
-    CWGameState.removeDailyLoginCycle(id);
-    _notify('🗑️ Cycle supprimé.');
-    switchTab('daily');
-  }
-
-  function _clearCycleForm() {
-    _cycleEditingId = null;
-    _cycleDayRewards = {};
-    ['cycle-id', 'cycle-name'].forEach(id => _setVal(id, ''));
-    _setVal('cycle-length', '7');
-    _setVal('cycle-loop', '1');
-    _setVal('cycle-enabled', '1');
-    _rebuildCycleDayRows();
   }
 
   // ── Quêtes hebdomadaires ──
@@ -6877,31 +6684,6 @@ const CWAdminPanel = (() => {
         </div>
         <button class="admin-btn admin-btn-success admin-btn-sm" style="margin-top:6px" onclick="CWAdminPanel._addEventTplQuest()">+ Ajouter une quête</button>
 
-        <!-- Cycle de connexion Event -->
-        <div class="admin-subsection-title" style="margin-top:14px">🗓️ Cycle de connexion (10 jours)</div>
-        <div id="ev-tpl-cycle">
-          ${(tpl.loginCycle?.rewards||[]).map((r,i) => {
-            const day = r.day||i+1;
-            const isLast = i === (tpl.loginCycle?.rewards?.length||10)-1;
-            const chars  = (state.characters||[]).filter(c=>c.evolutionStage===0);
-            return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;padding:3px 6px;background:${isLast?'rgba(251,191,36,.05)':'transparent'};border-radius:4px">
-              <span style="font-size:.75rem;color:${isLast?'#fcd34d':'#aaa'};min-width:30px">J${day}${isLast?' ⭐':''}</span>
-              <select id="ev-tpl-day${day}-type" style="width:110px;font-size:.72rem" onchange="CWAdminPanel._onTplDayTypeChange(${day})">
-                <option value="gold"      ${r.reward?.type==='gold'     ?'selected':''}>💵 Or</option>
-                <option value="crystals"  ${r.reward?.type==='crystals' ?'selected':''}>💎 Diamants</option>
-                <option value="character" ${r.reward?.type==='character'?'selected':''}>🎭 Personnage</option>
-              </select>
-              <input id="ev-tpl-day${day}-amount" type="number" min="1" value="${r.reward?.amount||1}" style="width:60px;font-size:.72rem">
-              <span id="ev-tpl-day${day}-charwrap" style="display:${r.reward?.type==='character'?'flex':'none'}">
-                <select id="ev-tpl-day${day}-charId" style="font-size:.72rem;min-width:130px">
-                  <option value="">— Perso épique du Tag (auto) —</option>
-                  ${chars.map(c=>{const rd=CWGameDatabase.RARITIES[c.rarity]||{};return `<option value="${c.id}" ${c.id===r.reward?.refId?'selected':''}>${c.name} (${rd.name||c.rarity})</option>`;}).join('')}
-                </select>
-              </span>
-            </div>`;
-          }).join('')}
-        </div>
-
         <!-- Bouton de sauvegarde global -->
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
           <button class="admin-btn admin-btn-success" onclick="CWAdminPanel._saveEventTemplate()">💾 Sauvegarder le template</button>
@@ -6910,12 +6692,6 @@ const CWAdminPanel = (() => {
       </div>`;
 
     return `<div class="admin-form">${statusHtml}${durHtml}</div>`;
-  }
-
-  function _onTplDayTypeChange(day) {
-    const wrap = document.getElementById(`ev-tpl-day${day}-charwrap`);
-    const type = document.getElementById(`ev-tpl-day${day}-type`)?.value;
-    if (wrap) wrap.style.display = type === 'character' ? 'flex' : 'none';
   }
 
   function _saveEventTemplate() {
@@ -6956,29 +6732,12 @@ const CWAdminPanel = (() => {
     }));
     tpl.questTemplates = quests;
 
-    // Cycle de connexion
-    const existingRewards = tpl.loginCycle?.rewards || [];
-    const rewards = existingRewards.map(r => {
-      const day  = r.day;
-      const type = document.getElementById(`ev-tpl-day${day}-type`)?.value || r.reward?.type;
-      const amt  = parseInt(document.getElementById(`ev-tpl-day${day}-amount`)?.value) || r.reward?.amount || 0;
-      const charId = type === 'character'
-        ? (document.getElementById(`ev-tpl-day${day}-charId`)?.value || null)
-        : null;
-      const reward = { type, amount: amt };
-      if (charId) reward.refId = charId;
-      return { day, reward };
-    });
-    if (!tpl.loginCycle) tpl.loginCycle = { name: 'Rituel Event', length: 10, loop: false };
-    tpl.loginCycle.rewards = rewards;
-
     // Sauvegarder via setEventConfig qui propage à l'event en cours
     CWGameState.setEventConfig({
       shopDiscount:   tpl.shopDiscount,
       bannerRates:    tpl.bannerRates,
       combatConfig:   tpl.combatConfig,
       questTemplates: tpl.questTemplates,
-      loginCycle:     tpl.loginCycle,
       durationDays:   tpl.durationDays,
       breakDays:      tpl.breakDays,
     });
@@ -7154,15 +6913,6 @@ const CWAdminPanel = (() => {
     const dur = (isNaN(customDur) ? (tpl.durationDays ?? 10) : customDur) - 1;
     const end = new Date(startDate); end.setDate(end.getDate() + dur); end.setHours(23,59,59,999);
 
-    const epicChar = CWGameState.get().characters.find(c =>
-      c.evolutionStage===0 && c.rarity==='epic' && c.tags?.includes(tagId)
-    ) || null;
-    const cycleTpl = tpl.loginCycle || CWGameDatabase.DEFAULT_CONFIG.event.loginCycle;
-    const loginCycle = JSON.parse(JSON.stringify(cycleTpl));
-    loginCycle.id = `ev_login_${tagId}_${Date.now()}`; loginCycle.enabled = true;
-    const lastR = loginCycle.rewards[loginCycle.rewards.length-1];
-    if (lastR?.reward?.type==='character' && epicChar) lastR.reward.refId = epicChar.id;
-
     const evObj = {
       tagId, startDate: startDate.getTime(), endDate: end.getTime(),
       shopDiscount:  tpl.shopDiscount  ?? 20,
@@ -7170,7 +6920,6 @@ const CWAdminPanel = (() => {
       bannerBoost:   tpl.bannerBoost   ?? 2.0,
       questConfig:   { quests: JSON.parse(JSON.stringify(tpl.questTemplates || [])) },
       combatConfig:  JSON.parse(JSON.stringify(tpl.combatConfig  || {})),
-      loginCycles:   [loginCycle],
       active: true, questProgress: {}, questClaimed: {},
     };
     const ev = CWGameState.get().player.event || { current: null, next: null };
@@ -8661,11 +8410,10 @@ const CWAdminPanel = (() => {
     _saveItem, _editItem, _deleteItem, _clearItemForm, _updateItemEffectAmountLabel,
     _saveShopListing, _editShopListing, _deleteShopListing, _clearShopForm, _toggleShopListing, _updateShopRefOptions, _setShopSort, _autoPopulateShop,
     _updateRewardRefVisibility,
-    _saveCycle, _editCycle, _toggleCycle, _deleteCycle, _clearCycleForm, _rebuildCycleDayRows, _toggleSecondReward,
     _saveWeeklyQuest, _editWeeklyQuest, _toggleWeeklyQuest, _deleteWeeklyQuest, _clearWeeklyQuestForm,
     _setDailySubTab,
     _saveEventTemplate, _resetEventTemplate, _addEventTplQuest, _deleteEventTplQuest,
-    _saveCurrentTag, _saveNextTag, _onTplDayTypeChange, _forceStartEvent, _stopEvent,
+    _saveCurrentTag, _saveNextTag, _forceStartEvent, _stopEvent,
     _randomCurrentTag, _randomNextTag, _randomStartTag, _planifyNextEvent, _randomNextTagNew,
     _saveNextEventEdit, _cancelNextEvent,
     _saveQuest, _editQuest, _toggleQuest, _deleteQuest, _clearQuestForm,
@@ -8684,7 +8432,7 @@ const CWAdminPanel = (() => {
     _fwOnBuffTypeChange, _fwAddBossBuff, _fwRemoveBossBuff,
     _fwSwitchAdminSubTab, _fwAddShopRunBuff, _fwRemoveShopRunBuff, _fwAddSimpleScenario, _fwRemoveSimpleScenario,
     _saveEventTemplate, _resetEventTemplate, _addEventTplQuest, _deleteEventTplQuest,
-    _saveCurrentTag, _saveNextTag, _onTplDayTypeChange,
+    _saveCurrentTag, _saveNextTag,
     _previewEvolvedFormWeight, _saveEvolvedFormWeightFactor,
     _uploadAudioFile, _removeAudioFile, _saveAudioEnabled,
     _previewBackground, _saveBackground, _removeBackground,

@@ -117,7 +117,6 @@ const CWGameState = (() => {
       equipment:    JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_EQUIPMENT)),
       items:        JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_ITEMS)),
       shopListings: JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_SHOP_LISTINGS)),
-      dailyLoginCycles: JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_DAILY_LOGIN_CYCLES)),
       dailyQuests:      JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_DAILY_QUESTS)),
       equipBanners: JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_EQUIP_BANNERS)),
       banners:      JSON.parse(JSON.stringify(CWGameDatabase.DEFAULT_BANNERS)),
@@ -171,7 +170,6 @@ const CWGameState = (() => {
       equipment:    saved.equipment    || defaults.equipment,
       items:        _mergeItems(defaults.items, saved.items),
       shopListings: saved.shopListings || defaults.shopListings,
-      dailyLoginCycles: saved.dailyLoginCycles || defaults.dailyLoginCycles,
       dailyQuests:      _mergeDailyQuests(defaults.dailyQuests, saved.dailyQuests),
       equipBanners: saved.equipBanners || defaults.equipBanners,
       banners:      saved.banners      || defaults.banners,
@@ -276,14 +274,12 @@ const CWGameState = (() => {
     return {
       ...defaults,
       ...saved,
+      dailyLogin: undefined,   // ancien système (récompenses de connexion) retiré : jamais ré-enregistré
       currency:  { ...defaults.currency,  ...(saved.currency  || {}) },
       energy:    { ...defaults.energy,     ...(saved.energy    || {}) },
       stats:     { ...defaults.stats,      ...(saved.stats     || {}) },
       catalogue: catalogue,   // ← clé unifiée ; les anciennes clés ne sont plus utilisées
       story:     { ...defaults.story,      ...(saved.story     || {}) },
-      dailyLogin: {
-        progress: { ...(saved.dailyLogin?.progress || {}) },
-      },
       dailyQuestState: {
         ...defaults.dailyQuestState,
         ...(saved.dailyQuestState || {}),
@@ -959,7 +955,7 @@ const CWGameState = (() => {
   }
 
   // ─── UTILITAIRE COMMUN : OCTROI DE RÉCOMPENSE GÉNÉRIQUE ─────────────────────────
-  // Utilisé par les récompenses de connexion quotidienne ET les quêtes quotidiennes.
+  // Utilisé par les quêtes quotidiennes.
   // Forme : { type:'gold'|'crystals'|'item'|'equipment'|'character', amount, refId? }
 
   function _grantReward(reward) {
@@ -1067,22 +1063,6 @@ const CWGameState = (() => {
     end.setDate(end.getDate() + (tpl.durationDays ?? 10) - 1);
     end.setHours(23, 59, 59, 999);
 
-    // Perso Épique du tag pour le J10 (dernier jour du cycle de connexion)
-    const epicChar = (_state.characters || []).find(c =>
-      c.evolutionStage === 0 && c.rarity === 'epic' && c.tags?.includes(tagId)
-    ) || null;
-
-    // Cycle de connexion issu du template
-    const cycleTpl = tpl.loginCycle || CWGameDatabase.DEFAULT_CONFIG.event.loginCycle;
-    const loginCycle = JSON.parse(JSON.stringify(cycleTpl));
-    loginCycle.id      = `ev_login_${tagId}_${Date.now()}`;
-    loginCycle.enabled = true;
-    // Remplacer le refId du dernier jour par le perso épique du tag
-    const lastReward = loginCycle.rewards[loginCycle.rewards.length - 1];
-    if (lastReward?.reward?.type === 'character' && epicChar) {
-      lastReward.reward.refId = epicChar.id;
-    }
-
     return {
       tagId,
       startDate:     start.getTime(),
@@ -1094,7 +1074,6 @@ const CWGameState = (() => {
         quests: JSON.parse(JSON.stringify(tpl.questTemplates ?? CWGameDatabase.DEFAULT_CONFIG.event.questTemplates)),
       },
       combatConfig:  JSON.parse(JSON.stringify(tpl.combatConfig ?? CWGameDatabase.DEFAULT_CONFIG.event.combatConfig)),
-      loginCycles:   [loginCycle],
       active:        false,
       questProgress: {},   // remis à 0 à chaque nouvel Event
       questClaimed:  {},
@@ -2743,18 +2722,6 @@ const CWGameState = (() => {
         cur.questProgress = {};
         cur.questClaimed  = {};
       }
-      if (cleanPatch.loginCycle != null) {
-        // Rebuilder le cycle de connexion
-        const epicChar = (_state.characters || []).find(c =>
-          c.evolutionStage === 0 && c.rarity === 'epic' && c.tags?.includes(cur.tagId)
-        ) || null;
-        const lc = JSON.parse(JSON.stringify(cleanPatch.loginCycle));
-        lc.id = `ev_login_${cur.tagId}_${Date.now()}`;
-        lc.enabled = true;
-        const lastR = lc.rewards[lc.rewards.length - 1];
-        if (lastR?.reward?.type === 'character' && epicChar) lastR.reward.refId = epicChar.id;
-        cur.loginCycles = [lc];
-      }
       if (cleanPatch.durationDays != null) {
         const start = new Date(cur.startDate);
         const end   = new Date(start);
@@ -2917,108 +2884,6 @@ const CWGameState = (() => {
     return ids
       .map(id => (_state.shopListings || []).find(l => l.id === id))
       .filter(Boolean);
-  }
-
-  // ─── RÉCOMPENSE DE CONNEXION QUOTIDIENNE ────────────────────────────────────────
-
-  function addDailyLoginCycle(data) {
-    _state.dailyLoginCycles.push(data);
-    _notify('dailyLoginCycleAdded');
-    _autoSave();
-  }
-
-  function updateDailyLoginCycle(id, data) {
-    const idx = _state.dailyLoginCycles.findIndex(c => c.id === id);
-    if (idx === -1) return false;
-    _state.dailyLoginCycles[idx] = { ..._state.dailyLoginCycles[idx], ...data };
-    _notify('dailyLoginCycleChanged');
-    _autoSave();
-    return true;
-  }
-
-  function removeDailyLoginCycle(id) {
-    _state.dailyLoginCycles = _state.dailyLoginCycles.filter(c => c.id !== id);
-    if (_state.player.dailyLogin?.progress) delete _state.player.dailyLogin.progress[id];
-    _notify('dailyLoginCycleRemoved');
-    _autoSave();
-  }
-
-  /**
-   * Vérifie tous les cycles de connexion ACTIFS et accorde la récompense du jour
-   * pour chacun d'eux si pas déjà réclamée aujourd'hui. À appeler une fois au
-   * démarrage de l'application (ou à la première interaction de la journée).
-   * Gère la rupture de série : si un jour est sauté, le cycle redémarre au jour 1.
-   * @returns {Array<{cycleName, day, reward}>} Liste de ce qui vient d'être accordé
-   */
-  /**
-   * Calcule, SANS RIEN ACCORDER, la liste des cycles de connexion réclamables
-   * aujourd'hui (actifs, pas encore réclamés aujourd'hui). Corrige aussi une
-   * éventuelle rupture de série (jour sauté → retour au jour 1) AVANT affichage,
-   * pour que le jour montré au joueur soit toujours le bon.
-   * @returns {Array<{cycleId, cycleName, currentDay, cycle}>}
-   */
-  function getDailyLoginClaimable() {
-    if (!_state.player.dailyLogin) _state.player.dailyLogin = { progress: {} };
-    if (!_state.player.dailyLogin.progress) _state.player.dailyLogin.progress = {};
-
-    const today     = _todayString();
-    const yesterday = _yesterdayString();
-    const claimable = [];
-
-    (_state.dailyLoginCycles || []).filter(c => c.enabled !== false).forEach(cycle => {
-      const progMap = _state.player.dailyLogin.progress;
-      if (!progMap[cycle.id]) progMap[cycle.id] = { currentDay: 1, lastClaimDate: null };
-      const prog = progMap[cycle.id];
-
-      if (prog.lastClaimDate === today) return; // déjà réclamé aujourd'hui pour ce cycle
-
-      // Rupture de série : recalculer AVANT affichage pour montrer le bon jour
-      if (prog.lastClaimDate !== null && prog.lastClaimDate !== yesterday) {
-        prog.currentDay = 1;
-      }
-
-      claimable.push({ cycleId: cycle.id, cycleName: cycle.name, currentDay: prog.currentDay, cycle });
-    });
-
-    return claimable;
-  }
-
-  /**
-   * Réclame réellement la récompense du jour courant d'un cycle de connexion
-   * (appelé uniquement quand le joueur clique sur le bouton "Récompense").
-   * Fait progresser le cycle au jour suivant (ou le fait boucler / le bloque
-   * au dernier jour selon sa configuration).
-   * @param {string} cycleId
-   * @returns {{success:boolean, reason?:string, reward?:object, day?:number, cycleName?:string}}
-   */
-  function claimDailyLoginReward(cycleId) {
-    const cycle = _state.dailyLoginCycles.find(c => c.id === cycleId);
-    if (!cycle || cycle.enabled === false) return { success: false, reason: 'unavailable' };
-
-    if (!_state.player.dailyLogin) _state.player.dailyLogin = { progress: {} };
-    if (!_state.player.dailyLogin.progress[cycleId]) {
-      _state.player.dailyLogin.progress[cycleId] = { currentDay: 1, lastClaimDate: null };
-    }
-    const prog  = _state.player.dailyLogin.progress[cycleId];
-    const today = _todayString();
-
-    if (prog.lastClaimDate === today) return { success: false, reason: 'already_claimed' };
-
-    const dayEntry = (cycle.rewards || []).find(r => r.day === prog.currentDay);
-    if (dayEntry?.reward) _grantReward(dayEntry.reward);
-
-    const claimedDay = prog.currentDay;
-    prog.lastClaimDate = today;
-    const length = cycle.length || (cycle.rewards || []).length || 1;
-    if (prog.currentDay >= length) {
-      prog.currentDay = cycle.loop !== false ? 1 : length; // boucle par défaut ; reste bloqué au dernier jour sinon
-    } else {
-      prog.currentDay++;
-    }
-
-    _notify('dailyLoginClaimed', { cycleId });
-    _autoSave();
-    return { success: true, reward: dayEntry?.reward || null, day: claimedDay, cycleName: cycle.name };
   }
 
   // ─── QUÊTES QUOTIDIENNES ─────────────────────────────────────────────────────────
@@ -3408,7 +3273,6 @@ const CWGameState = (() => {
          clearAllEquipment,
     registerReputationGain, openMonthlyCasting, placeCastingBid, getCastingConvictionBonus: _getCastingConvictionBonus, getCastingRivalInterest, debugForceCasting,
     getStoryChapterProgress, completeStoryStage, isFeatureUnlocked,
-    addDailyLoginCycle, updateDailyLoginCycle, removeDailyLoginCycle, getDailyLoginClaimable, claimDailyLoginReward,
     addDailyQuest, updateDailyQuest, removeDailyQuest, checkDailyQuests, trackQuestProgress, claimDailyQuest,
     checkWeeklyQuests, claimWeeklyQuest,
     updateBanners, updatePlayer,

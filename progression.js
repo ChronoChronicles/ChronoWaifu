@@ -95,6 +95,11 @@
         { h: 'Composer l\'équipe', t: 'Mélange les caractères : une équipe variée résiste mieux aux imprévus.' }] },
 
     { id: 'vie', level: 6, icon: '💬', title: 'Vie privée', pitch: 'Tes mannequins ont une vie en dehors des shootings. Leurs imprévus te demandent des décisions.', reward: { or: 200, rep: 10 },
+      steps: [
+        { sel: () => [...document.querySelectorAll('#screen-agence [data-book]')].find(e => e.offsetParent), text: 'Clique sur le portrait d\'une mannequin pour ouvrir son book.', wait: 'click', fallback: 'Ouvre le book d\'une mannequin en cliquant sur son portrait.' },
+        { sel: '#cw-book .bk-tab[data-tab="4"]', text: 'Ouvre l\'onglet « Vie privée » : sa situation, son affection pour l\'agence et son journal.', wait: 'click', fallback: 'Ouvre l\'onglet « Vie privée » du book.' },
+        { sel: '#cw-book .bk-sec', text: 'L\'affection monte quand tu prends soin d\'elle et baisse si elle est délaissée. Plus elle est haute, plus elle te rapporte et moins elle songe à partir.', wait: 'next' },
+        { sel: '#bk-x', text: 'Ferme le book. Les imprévus de leur vie te demanderont des choix pendant les semaines.', wait: 'click', fallback: 'Ferme le book avec la croix.' }],
       guide: [
         { h: 'Des évènements marquants', t: 'Une ou deux fois par semaine, il arrive quelque chose à l\'une de tes mannequins : une rupture, une fête, un coup de fatigue… L\'évènement se déroule pendant la semaine et tu choisis comment réagir.' },
         { h: 'La loyauté', t: 'Chaque mannequin a une loyauté envers ton agence (visible dans son book, onglet Carrière). Tes choix la font monter ou baisser. Une loyauté très basse la rend vulnérable aux offres des agences rivales.' },
@@ -253,7 +258,7 @@
     .cwp-it.lock{opacity:.5;cursor:default}.cwp-it .i{font-size:1.6rem}.cwp-it small{display:block;color:#A79CC0;font-size:.74rem;margin-top:2px}
     .cwp-new{display:inline-block;white-space:nowrap;background:#EE8A97;color:#150E24;border-radius:99px;padding:1px 8px;font:800 .62rem 'Figtree';margin-left:6px}
     /* tutoriel */
-    .cwt{position:fixed;inset:0;z-index:9500;pointer-events:none;font-family:'Figtree',sans-serif}
+    .cwt{position:fixed;inset:0;z-index:9600;pointer-events:none;font-family:'Figtree',sans-serif}
     .cwt .bl{position:fixed;background:rgba(8,4,18,.72);pointer-events:auto;transition:all .25s;z-index:1}
     .cwt .ring{z-index:2;position:fixed;border:2px solid #F0D9A4;border-radius:12px;box-shadow:0 0 0 4px rgba(227,197,143,.25),0 0 28px rgba(227,197,143,.7);pointer-events:none;animation:cwtP 1.3s ease-in-out infinite;transition:all .25s}
     @keyframes cwtP{50%{box-shadow:0 0 0 9px rgba(227,197,143,.12),0 0 40px rgba(227,197,143,.9)}}
@@ -350,6 +355,7 @@
   let T = null;
   function startTuto(id, replay) {
     const f = BY[id]; if (!f || T) return; css();
+    if (!((replay && f.stepsReplay) || f.steps || []).length) { try { showGuide(id, false); } catch (e) {} return; }
     T = { f, i: -1, steps: (replay && f.stepsReplay) ? f.stepsReplay : f.steps, replay: !!replay, root: document.createElement('div'), poll: 0, cleanup: [] }; T.root.className = 'cwt';
     T.root.innerHTML = '<div class="bl" data-b="t"></div><div class="bl" data-b="l"></div><div class="bl" data-b="r"></div><div class="bl" data-b="b"></div><div class="ring"></div><div class="tip"></div>';
     document.body.appendChild(T.root);

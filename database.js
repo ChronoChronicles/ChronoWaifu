@@ -301,21 +301,6 @@ const CWGameDatabase = (() => {
         { type: 'event_win_with_tag', target: 10, reward: { type: 'crystals', amount: 450 } },
         { type: 'event_summon',       target: 10, reward: { type: 'gold',     amount: 500 } },
       ],
-      loginCycle: {
-        name: 'Rituel Event', length: 10, loop: false,
-        rewards: [
-          { day: 1,  reward: { type: 'gold',      amount: 500  } },
-          { day: 2,  reward: { type: 'crystals',  amount: 100  } },
-          { day: 3,  reward: { type: 'gold',      amount: 800  } },
-          { day: 4,  reward: { type: 'crystals',  amount: 150  } },
-          { day: 5,  reward: { type: 'gold',      amount: 1000 } },
-          { day: 6,  reward: { type: 'crystals',  amount: 200  } },
-          { day: 7,  reward: { type: 'gold',      amount: 1200 } },
-          { day: 8,  reward: { type: 'crystals',  amount: 300  } },
-          { day: 9,  reward: { type: 'gold',      amount: 1500 } },
-          { day: 10, reward: { type: 'character',  refId: null, amount: 1 } },
-        ],
-      },
     },
 
     // ─── BONUS JOUEUR ─────────────────────────────────────────────────────────
@@ -736,30 +721,6 @@ const CWGameDatabase = (() => {
     },
   };
 
-  /**
-   * Cycle de connexion Event par défaut (10 jours, perso Épique au jour 10).
-   * Utilisé pour pré-remplir lors de la création d'un Event.
-   */
-  const DEFAULT_EVENT_LOGIN_CYCLE = {
-    id:      'ev_login_default',
-    name:    'Rituel Event',
-    length:  10,
-    loop:    false,
-    enabled: true,
-    rewards: [
-      { day: 1,  reward: { type: 'gold',     amount: 500 } },
-      { day: 2,  reward: { type: 'crystals', amount: 100 } },
-      { day: 3,  reward: { type: 'gold',     amount: 800 } },
-      { day: 4,  reward: { type: 'crystals', amount: 150 } },
-      { day: 5,  reward: { type: 'gold',     amount: 1000 } },
-      { day: 6,  reward: { type: 'crystals', amount: 200 } },
-      { day: 7,  reward: { type: 'gold',     amount: 1200 } },
-      { day: 8,  reward: { type: 'crystals', amount: 300 } },
-      { day: 9,  reward: { type: 'gold',     amount: 1500 } },
-      { day: 10, reward: { type: 'character', refId: null, amount: 1 } }, // perso Épique du tag au J10
-    ],
-  };
-
   const DEFAULT_CHARACTERS = [
     // ── LIGNÉE 1 : Ignis → Pyria → Inferna ──
     {
@@ -1097,9 +1058,6 @@ const CWGameDatabase = (() => {
     storyMode: {           // Progression Mode Histoire
       // { [chapterIdx]: { completedStages: [1,2,...], highestStage: 3 } }
     },
-    dailyLogin: {           // Progression des cycles de récompense de connexion quotidienne
-      progress: {},         // { [cycleId]: { currentDay: 1, lastClaimDate: 'YYYY-MM-DD'|null } }
-    },
     dailyQuestState: {       // Les 3 quêtes quotidiennes tirées pour aujourd'hui
       date: null,            // 'YYYY-MM-DD' du tirage en cours
       activeQuestIds: [],    // Les 3 IDs de quêtes tirées aujourd'hui
@@ -1207,19 +1165,6 @@ const CWGameDatabase = (() => {
     { id: 'shop_stat_prestance', kind: 'item', refId: 'item_stat_prestance', price: 800,  currency: 'gold', enabled: true },
     { id: 'shop_stat_grace',     kind: 'item', refId: 'item_stat_grace',     price: 800,  currency: 'gold', enabled: true },
     { id: 'shop_stat_endurance', kind: 'item', refId: 'item_stat_endurance', price: 800,  currency: 'gold', enabled: true },
-  ];
-
-  // ─── RÉCOMPENSE DE CONNEXION QUOTIDIENNE ────────────────────────────────────────
-  // Aucun cycle par défaut : l'administrateur en crée autant qu'il le souhaite
-  // (ex: un cycle de 7 jours en pièces, un cycle de 3 jours en potions...), chacun
-  // activable/désactivable indépendamment. Forme d'un cycle :
-  // { id, name, length, loop, enabled, rewards: [{ day, reward }] }
-  // où "reward" suit la même forme générique que les articles de boutique :
-  // { type:'gold'|'crystals'|'item'|'equipment'|'character', amount, refId? }
-  const DEFAULT_DAILY_LOGIN_CYCLES = [
-    { id: "CyclePièces", name: "Cycle Or", length: 7, loop: true, enabled: true, rewards: [{ day: 1, reward: { type: "gold", amount: 100 } }, { day: 2, reward: { type: "gold", amount: 200 } }, { day: 3, reward: { type: "gold", amount: 300 } }, { day: 4, reward: { type: "gold", amount: 400 } }, { day: 5, reward: { type: "gold", amount: 500 } }, { day: 6, reward: { type: "gold", amount: 600 } }, { day: 7, reward: { type: "gold", amount: 700 } }] },
-    { id: "Cycle Diamants", name: "Cycle Diamants", length: 7, loop: true, enabled: true, rewards: [{ day: 1, reward: { type: "crystals", amount: 20 } }, { day: 2, reward: { type: "crystals", amount: 40 } }, { day: 3, reward: { type: "crystals", amount: 60 } }, { day: 4, reward: { type: "crystals", amount: 80 } }, { day: 5, reward: { type: "crystals", amount: 100 } }, { day: 6, reward: { type: "crystals", amount: 120 } }, { day: 7, reward: { type: "crystals", amount: 150 } }] },
-    { id: "Cycle Cadeaux", name: "Cycle Cadeaux", length: 5, loop: true, enabled: true, rewards: [{ day: 1, reward: { type: "item", amount: 1, refId: "item_energy_potion" } }, { day: 2, reward: { type: "item", amount: 1, refId: "item_energy_potion" } }, { day: 3, reward: { type: "item", amount: 1, refId: "item_energy_potion" } }, { day: 4, reward: { type: "item", amount: 2, refId: "item_energy_potion" } }, { day: 5, reward: { type: "item", amount: 1, refId: "item_power_pill" } }] },
   ];
 
   // ─── QUÊTES QUOTIDIENNES ─────────────────────────────────────────────────────────
@@ -1337,7 +1282,6 @@ const CWGameDatabase = (() => {
     DEFAULT_ITEMS,
     ITEM_EFFECT_TYPES,
     DEFAULT_SHOP_LISTINGS,
-    DEFAULT_DAILY_LOGIN_CYCLES,
     QUEST_TYPES,
     DEFAULT_DAILY_QUESTS,
     DEFAULT_WEEKLY_QUESTS,
@@ -1346,7 +1290,7 @@ const CWGameDatabase = (() => {
     PASSIVE_EFFECT_TYPES,
     DEFAULT_PASSIVES,
     DEFAULT_EQUIP_BANNERS,
-    DEFAULT_EVENT_QUEST_TEMPLATES, DEFAULT_EVENT_COMBAT_CONFIG, DEFAULT_EVENT_LOGIN_CYCLE,
+    DEFAULT_EVENT_QUEST_TEMPLATES, DEFAULT_EVENT_COMBAT_CONFIG,
     DEFAULT_PLAYER,
     FUTURE_STUBS,
 

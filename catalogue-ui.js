@@ -15,6 +15,11 @@ const CWCatalogueUI = (() => {
   let _prevPct = null, _vue = 'mq', _typ = 'base', _onlyOk = false, _tab = 'cat';
 
   const CSS = `
+  #screen-catalogue{min-width:0;max-width:100%;overflow-x:hidden;box-sizing:border-box}
+  #screen-catalogue .cg-hero>*,#screen-catalogue .cg-mid,#screen-catalogue .cg-cnt,#screen-catalogue .cg-c{min-width:0}
+  #screen-catalogue .cg-mid{min-width:min(260px,100%)}
+  #screen-catalogue .cg-cnt .cg-c{flex:1 1 110px}
+  #screen-catalogue .cg-bar>*{max-width:100%}
   #screen-catalogue .cg-hero{display:flex;gap:22px;align-items:center;flex-wrap:wrap;padding:16px 20px;border-radius:18px;border:1px solid rgba(227,197,143,.4);background:linear-gradient(135deg,rgba(46,33,72,.95),rgba(21,14,36,.98));box-shadow:0 12px 36px rgba(0,0,0,.4);margin-bottom:14px}
   #screen-catalogue .cg-ring{position:relative;width:112px;height:112px;flex:none}
   #screen-catalogue .cg-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -154,7 +159,7 @@ const CWCatalogueUI = (() => {
     return `<div class="cx-tabs">${T.map(([k, l, n]) => `<button class="cx-tab ${_tab === k ? 'on' : ''}" data-tab="${k}">${l}${n ? `<i>${n}</i>` : ''}</button>`).join('')}</div>`;
   }
   function render(keep) {
-    const el = document.getElementById('screen-catalogue'); if (!el || !A()) return; _css();
+    const el = document.getElementById('screen-catalogue'); if (!el || !A()) return; _css(); if (window.CWCollection && CWCollection.css) CWCollection.css();
     if (_tab !== 'cat' && !window.CWCollection) _tab = 'cat';
     const head = `<div class="screen-header"><h2>🗂️ Collection</h2></div>${_tabs()}<div id="cx-main"></div>`;
     el.innerHTML = head;

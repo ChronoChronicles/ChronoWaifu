@@ -309,6 +309,6 @@ const CWCollection = (() => {
     m.querySelectorAll('.ct').forEach(t => t.onclick = () => { const r = reclamer(at.id, +t.dataset.i); if (r && r.ok) { if (window.gsap) gsap.to(t, { scale: 1.06, duration: .2, yoyo: true, repeat: 1 }); setTimeout(() => { close(); if (st().att.length) _pick(done); }, 380); } });
   }
 
-  return { st, apresSemaine, onResolu, verifier, catalogueImages, cleJour, voir, draw, badges, reclamer, choixDe, TR, BUILD: 'collection-b' };
+  return { st, apresSemaine, onResolu, verifier, catalogueImages, cleJour, voir, draw, badges, css: _css, reclamer, choixDe, TR, BUILD: 'collection-b' };
 })();
 if (typeof window !== 'undefined') window.CWCollection = CWCollection;
