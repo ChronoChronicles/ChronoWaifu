@@ -33,7 +33,6 @@ window.CWCaracteres = window.CWCaracteres || (() => {
   }));
   const BY_ID = Object.fromEntries(LIST.map(c => [c.id, c]));
 
-  // Ancien « type » → caractère (pour les personnages qui n'ont pas encore de caractère choisi)
   const of = (c) => c ? (BY_ID[c.caractere] || null) : null;
 
   // Tags : +5 % sur une stat, −5 % sur une autre (clé = nom normalisé)
@@ -90,46 +89,71 @@ window.CWCaracteres = window.CWCaracteres || (() => {
   // Condition : { type:'metier', cible:'maillot' | 'fam:photo', n } · { type:'stat', stat, valeur, unite:'pct'|'pts' } · { type:'niveau'|'affinite'|'agence', valeur }
   const RAR_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
   const RAR_LABEL = { common: 'Commune', uncommon: 'Peu commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique' };
+  // Système de tenues (v2) : une tenue par stat + Lingerie (stat aimée, pour toutes) + Sublimation (niveau 12).
+  //  · cibles : 'stat:X' = tous les métiers qui font intervenir la stat X · 'stat:@aimee' = celle de la mannequin · '*' = tous les métiers
+  //  · statBonus.stat : une stat, ou '@aimee' / '@detestee' (selon le caractère de la mannequin) · statBonus2 : second bonus éventuel
+  //  · theme : métiers de la 3ᵉ condition de déblocage (objectifs générés par mannequin : stat de la tenue, caractère, thème)
+  //  · base : donnée à toutes les mannequins · toujours : toujours disponible (hors quota de rareté) · diff : difficulté des objectifs (0-3)
   const TENUES_DEFAUT = [
-    { id: 'lingerie', name: 'Lingerie',        icon: '🎀', color: '#E58BB3', minRarity: 'common',    cibles: ['pinup', 'boudoir'],          gainPct: 12, statBonus: { stat: 'sensualite', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'fam:photo', n: 15 }, { type: 'stat', stat: 'sensualite', valeur: 50, unite: 'pct' }] },
-    { id: 'maillot',  name: 'Maillot de bain', icon: '🏖️', color: '#5BB5C9', minRarity: 'common',    cibles: ['maillot', 'pinup'],          gainPct: 15, statBonus: { stat: 'charme', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'maillot', n: 50 }, { type: 'stat', stat: 'charme', valeur: 60, unite: 'pct' }, { type: 'affinite', valeur: 2 }] },
-    { id: 'sport',    name: 'Tenue de sport',  icon: '🏃', color: '#8FD0B0', minRarity: 'uncommon',  cibles: ['clip', 'live'],              gainPct: 10, statBonus: { stat: 'endurance', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'clip', n: 20 }, { type: 'stat', stat: 'endurance', valeur: 50, unite: 'pct' }] },
-    { id: 'business', name: 'Tailleur chic',   icon: '💼', color: '#A9BCC6', minRarity: 'rare',      cibles: ['repas', 'parfum', 'interview', 'egerie'], gainPct: 12, statBonus: { stat: 'malice', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'repas', n: 10 }, { type: 'agence', valeur: 3 }] },
-    { id: 'soiree',   name: 'Robe de soirée',  icon: '👗', color: '#D2564F', minRarity: 'epic',      cibles: ['fam:spectacle'],             gainPct: 12, statBonus: { stat: 'charme', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'fam:spectacle', n: 25 }, { type: 'stat', stat: 'charme', valeur: 70, unite: 'pct' }, { type: 'affinite', valeur: 3 }] },
-    { id: 'fantasy',  name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'legendary', cibles: ['fam:video', 'live'],         gainPct: 15, statBonus: { stat: 'audace', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'fam:video', n: 30 }, { type: 'stat', stat: 'audace', valeur: 70, unite: 'pct' }, { type: 'agence', valeur: 6 }] },
-    { id: 'sublimation', name: 'Sublimation', icon: '✦', color: '#F2D58A', minRarity: 'common', noTirage: true, cibles: ['fam:photo', 'fam:video', 'fam:spectacle', 'fam:digital'], gainPct: 20, statBonus: { stat: 'charme', pct: 8 },
+    { id: 'lingerie', gen: 2, name: 'Lingerie',        icon: '🎀', color: '#E58BB3', minRarity: 'common', base: true, diff: 1, cibles: ['stat:@aimee'], gainPct: 15, statBonus: { stat: '@aimee', pct: 12 },
+      theme: ['pinup', 'boudoir'], conditions: [] },
+    { id: 'robe-ete', gen: 2, name: "Robe d'été",      icon: '🌸', color: '#F3A6C8', minRarity: 'common', diff: 0, cibles: ['stat:charme'],     gainPct: 15, statBonus: { stat: 'charme', pct: 10 },
+      theme: ['shooting', 'court'], conditions: [] },
+    { id: 'maillot',  gen: 2, name: 'Maillot de bain', icon: '🏖️', color: '#5BB5C9', minRarity: 'common', diff: 1, cibles: ['stat:sensualite'], gainPct: 15, statBonus: { stat: 'sensualite', pct: 10 },
+      theme: ['maillot', 'pinup'], conditions: [] },
+    { id: 'etudiante', gen: 2, name: "Tenue d'étudiante", icon: '🎒', color: '#9CC7F2', minRarity: 'common', diff: 0, cibles: ['stat:candeur'], gainPct: 15, statBonus: { stat: 'candeur', pct: 10 },
+      theme: ['defile', 'parfum'], conditions: [] },
+    { id: 'fantasy',  gen: 2, name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'common', diff: 2, cibles: ['stat:audace'],     gainPct: 15, statBonus: { stat: 'audace', pct: 10 },
+      theme: ['suspense', 'burlesque', 'cascade'], conditions: [] },
+    { id: 'business', gen: 2, name: 'Tailleur chic',   icon: '💼', color: '#A9BCC6', minRarity: 'common', diff: 2, cibles: ['stat:malice'],     gainPct: 15, statBonus: { stat: 'malice', pct: 10 },
+      theme: ['repas', 'interview', 'vip'], conditions: [] },
+    { id: 'sport',    gen: 2, name: 'Tenue de sport',  icon: '🏃', color: '#8FD0B0', minRarity: 'common', diff: 1, cibles: ['stat:endurance'],  gainPct: 15, statBonus: { stat: 'endurance', pct: 10 },
+      theme: ['fitness', 'clip', 'cabaret'], conditions: [] },
+    { id: 'sublimation', gen: 2, name: 'Sublimation', icon: '✦', color: '#F2D58A', minRarity: 'common', noTirage: true, toujours: true, cibles: ['*'], gainPct: 20,
+      statBonus: { stat: '@aimee', pct: 15 }, statBonus2: { stat: '@detestee', pct: 15 },
       conditions: [{ type: 'subl', valeur: 12 }] },
   ];
+  /** Nombre maximum de tenues « tirées » (hors Sublimation) selon la rareté de la mannequin. Ajustable mannequin par mannequin (fiche admin). */
+  const TENUES_MAX = { common: 2, uncommon: 3, rare: 4, epic: 5, legendary: 6, mythic: 7 };
   const _clone = o => JSON.parse(JSON.stringify(o));
   const rarIdx = r => Math.max(0, RAR_ORDER.indexOf(r));
   /** Disponibilité de base d'une tenue selon la rareté */
   const tenueAuto = (rarity, t) => rarIdx(rarity) >= rarIdx(t.minRarity);
-  /** Configuration effective d'une tenue pour un personnage (rareté + surcharges de la fiche). */
-  function tenueEff(char, t) {
+  /** Configuration effective d'une tenue pour un personnage (quota de rareté + surcharges de la fiche). */
+  function tenueEff(char, t, auto) {
     const o = (char && char.tenues && char.tenues[t.id]) || {};
     const mode = t.exclusive ? 'on' : (o.mode || 'auto');
+    const dAuto = t.toujours ? true : (auto ? auto.has(t.id) : tenueAuto(char && char.rarity, t));
     return {
       def: t, mode,
-      dispo: mode === 'on' || (mode === 'auto' && tenueAuto(char && char.rarity, t)),
+      dispo: mode === 'on' || (mode === 'auto' && dAuto),
       image: (t.exclusive ? t.image : o.image) || '',
       gainPct: o.gainPct != null ? o.gainPct : t.gainPct,
       statBonus: o.statBonus !== undefined ? o.statBonus : (t.statBonus || null),
+      statBonus2: t.statBonus2 || null,
       conditions: o.conditions || t.conditions || [],
       cibles: t.cibles || [],
       surcharge: { gain: o.gainPct != null, stat: o.statBonus !== undefined, cond: !!o.conditions },
     };
   }
-  /** Toutes les tenues (globales + exclusives) d'un personnage, avec leur config effective */
+  const _hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const _statDe = (s, k) => s === '@aimee' ? (k ? k.aimee : 'charme') : s === '@detestee' ? (k ? k.detestee : 'charme') : s;
+  /** Tenues « de base » d'une mannequin : Lingerie + la tenue de sa stat aimée, puis au hasard (stable) jusqu'au quota de sa rareté. */
+  function tenuesAuto(char, globales) {
+    const set = new Set(); const max = TENUES_MAX[char && char.rarity] || 2; const k = char ? of(char) : null;
+    const pool = (globales || []).filter(t => !t.exclusive && !t.toujours && tenueAuto(char && char.rarity, t));
+    pool.filter(t => t.base).forEach(t => { if (set.size < max) set.add(t.id); });
+    const aim = k && pool.find(t => !t.base && t.statBonus && t.statBonus.stat === k.aimee); if (aim && set.size < max) set.add(aim.id);
+    pool.filter(t => !set.has(t.id)).sort((x, y) => _hash((char && char.id) + ':' + x.id) - _hash((char && char.id) + ':' + y.id)).forEach(t => { if (set.size < max) set.add(t.id); });
+    return set;
+  }
   function tenuesDe(char, globales) {
-    return (globales || []).concat((char && char.tenuesExclusives) || []).map(t => tenueEff(char, t));
+    const auto = tenuesAuto(char, globales);
+    return (globales || []).concat((char && char.tenuesExclusives) || []).map(t => tenueEff(char, t, auto));
   }
   const _cibleLabel = (cb) => {
+    if (cb === '*') return 'Tous les métiers';
+    if (String(cb).startsWith('stat:')) { const x = cb.slice(5); return x === '@aimee' ? 'Métiers de sa stat aimée' : 'Métiers de ' + (STAT_LABEL[x] || x); }
     const A = window.CWAgence;
     if (String(cb).startsWith('fam:')) { const f = A && A.FAMILLES[cb.slice(4)]; return f ? `${f.icon} ${f.name}` : cb; }
     const m = A && A.METIER_BY_ID && A.METIER_BY_ID[cb]; return m ? m.name : cb;
@@ -194,7 +218,7 @@ window.CWCaracteres = window.CWCaracteres || (() => {
 </svg>`;
   }
 
-  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
+  return { TENUES_DEFAUT, TENUES_MAX, tenuesAuto, statDe: _statDe, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();
 
 /* ── fin caracteres ── */
@@ -1265,15 +1289,16 @@ const CWAdminPanel = (() => {
     if (CWGameState.setTenues) CWGameState.setTenues(l);
   }
   const _numIn = (v, w = 56) => `style="width:${w}px;text-align:center"`;
-  function _statOpts(sel, none) {
+  function _statOpts(sel, none, tokens) {
     const C = CWCaracteres;
-    return (none ? `<option value="">${none}</option>` : '') + C.STATS.map(s => `<option value="${s}" ${s === sel ? 'selected' : ''}>${C.STAT_ICON[s]} ${C.STAT_LABEL[s]}</option>`).join('');
+    return (none ? `<option value="">${none}</option>` : '') + (tokens ? [['@aimee', '❤️ Sa stat aimée'], ['@detestee', '💔 Sa stat détestée']].map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('') : '') + C.STATS.map(s => `<option value="${s}" ${s === sel ? 'selected' : ''}>${C.STAT_ICON[s]} ${C.STAT_LABEL[s]}</option>`).join('');
   }
   function _cibleOpts() {
     const A = window.CWAgence; if (!A) return '';
     const fam = Object.entries(A.FAMILLES).map(([k, f]) => `<option value="fam:${k}">${f.icon} Toute la famille ${f.name}</option>`).join('');
     const met = A.METIERS.concat([A.METIER_BY_ID.repas]).filter(Boolean).map(m => `<option value="${m.id}">${m.name}</option>`).join('');
-    return `<optgroup label="Familles">${fam}</optgroup><optgroup label="Métiers">${met}</optgroup>`;
+    const st = `<option value="*">🌐 Tous les métiers</option><option value="stat:@aimee">❤️ Métiers de sa stat aimée</option>` + CWCaracteres.STATS.map(x => `<option value="stat:${x}">${CWCaracteres.STAT_ICON[x]} Métiers de ${CWCaracteres.STAT_LABEL[x]}</option>`).join('');
+    return `<optgroup label="Selon la stat">${st}</optgroup><optgroup label="Familles">${fam}</optgroup><optgroup label="Métiers">${met}</optgroup>`;
   }
   function _condRow(scope, id, k, i) {
     const C = CWCaracteres, A = window.CWAgence;
@@ -1301,10 +1326,11 @@ const CWAdminPanel = (() => {
       <div class="tn-row"><label>Métiers concernés</label><div class="tn-chips">${cibles}</div>
         ${full ? `<select onchange="if(this.value){CWAdminPanel._tn('${scope}','${id}','addCible',this.value)}"><option value="">➕ Ajouter…</option>${_cibleOpts()}</select>` : ''}</div>
       <div class="tn-row"><label>Bonus de gain</label><input type="number" value="${v.gainPct}" ${_numIn()} onchange="CWAdminPanel._tn('${scope}','${id}','gainPct',this.value)"> % ${rs(sur.gain, 'resetGain')}
-        <label style="margin-left:14px">Bonus de stat</label><select onchange="CWAdminPanel._tn('${scope}','${id}','statStat',this.value)">${_statOpts(sb && sb.stat, '— aucun —')}</select>
+        <label style="margin-left:14px">Bonus de stat</label><select onchange="CWAdminPanel._tn('${scope}','${id}','statStat',this.value)">${_statOpts(sb && sb.stat, '— aucun —', true)}</select>
         ${sb ? `<input type="number" value="${sb.pct}" ${_numIn()} onchange="CWAdminPanel._tn('${scope}','${id}','statPct',this.value)"> %` : ''} ${rs(sur.stat, 'resetStat')}</div>
+      ${full ? `<div class="tn-row"><label>2ᵉ bonus de stat</label><select onchange="CWAdminPanel._tn('${scope}','${id}','stat2Stat',this.value)">${_statOpts(v.statBonus2 && v.statBonus2.stat, '— aucun —', true)}</select>${v.statBonus2 ? `<input type="number" value="${v.statBonus2.pct}" ${_numIn()} onchange="CWAdminPanel._tn('${scope}','${id}','stat2Pct',this.value)"> %` : ''}</div>` : ''}
       <div class="tn-row" style="align-items:flex-start"><label>Conditions <span style="color:#665;font-weight:400">(toutes requises)</span></label>
-        <div style="flex:1">${(v.conditions || []).map((k, i) => _condRow(scope, id, k, i)).join('') || '<div style="color:#665;font-size:.74rem">Aucune condition : débloquée d\u2019emblée.</div>'}
+        <div style="flex:1">${(v.conditions || []).map((k, i) => _condRow(scope, id, k, i)).join('') || (scope === 'g' ? '<div style="color:#8b99a3;font-size:.74rem">Objectifs générés par mannequin : 1 sur la stat de la tenue, 1 sur son caractère, 1 thématique. Tu peux les remplacer sur la fiche d\u2019une mannequin.</div>' : '<div style="color:#665;font-size:.74rem">Aucune condition : débloquée d\u2019emblée.</div>')}
           <select class="tn-add" onchange="if(this.value){CWAdminPanel._tn('${scope}','${id}','addCond',this.value);}">
             <option value="">➕ Ajouter une condition…</option><option value="metier">🎬 Réussir un métier N fois</option><option value="stat">📊 Stat ≥</option><option value="niveau">⬆️ Niveau du modèle</option><option value="affinite">💞 Affinité</option><option value="agence">🏢 Niveau d\u2019agence</option></select>
           ${scope === 'c' && sur.cond ? `<button type="button" class="tn-reset" onclick="CWAdminPanel._tn('c','${id}','resetCond')">↺ Conditions de la tenue</button>` : ''}</div></div>
@@ -1337,27 +1363,28 @@ const CWAdminPanel = (() => {
   }
 
   function _tenuesMatrixHtml() {
-    const C = CWCaracteres, T = _gT();
-    return `<table class="tn-matrix" id="tn-matrix"><tr><th>Rareté</th>${T.map(t => `<th>${t.icon} ${t.name}</th>`).join('')}<th>Total</th></tr>
-      ${C.RAR_ORDER.map(r => `<tr><th style="text-align:left">${C.RAR_LABEL[r]}</th>${T.map(t => C.tenueAuto(r, t) ? '<td class="tn-ok">✓</td>' : '<td class="tn-no">—</td>').join('')}<td><strong>${T.filter(t => C.tenueAuto(r, t)).length}</strong></td></tr>`).join('')}</table>`;
+    const C = CWCaracteres;
+    return `<table class="tn-matrix" id="tn-matrix"><tr><th>Rareté</th>${C.RAR_ORDER.map(r => `<th>${C.RAR_LABEL[r]}</th>`).join('')}</tr>
+      <tr><th style="text-align:left">Tenues max (hors Sublimation)</th>${C.RAR_ORDER.map(r => `<td><strong>${C.TENUES_MAX[r]}</strong></td>`).join('')}</tr></table>`;
   }
   function _tenueCardInner(t) {
     const v = CWCaracteres.tenueEff({ rarity: 'mythic' }, t);
     return `<div class="tn-head" style="background:linear-gradient(90deg,${t.color}22,transparent)">
         <span style="font-size:1.5rem">${t.icon}</span><strong style="color:${t.color};font-size:1rem">${t.name}</strong>
-        <span style="font-size:.72rem;color:#8b99a3">dès la rareté <strong>${CWCaracteres.RAR_LABEL[t.minRarity]}</strong> · ${t.gainPct ? '+' + t.gainPct + ' % gain' : ''} ${t.statBonus ? '· +' + t.statBonus.pct + ' % ' + CWCaracteres.STAT_LABEL[t.statBonus.stat] : ''}</span>
+        <span style="font-size:.72rem;color:#8b99a3">${t.gainPct ? '+' + t.gainPct + ' % gain' : ''} ${t.statBonus ? '· +' + t.statBonus.pct + ' % ' + _stLbl(t.statBonus.stat) : ''}${t.statBonus2 ? ' · +' + t.statBonus2.pct + ' % ' + _stLbl(t.statBonus2.stat) : ''}</span>
         <span style="flex:1"></span><button class="admin-btn admin-btn-danger admin-btn-sm" onclick="CWAdminPanel._tn('g','${t.id}','delete')">🗑️</button></div>${_tenuePanel('g', t.id, v)}`;
   }
+  const _stLbl = s => s === '@aimee' ? 'stat aimée' : s === '@detestee' ? 'stat détestée' : (CWCaracteres.STAT_LABEL[s] || s);
   function _renderTenuesTab() {
     _tnStyle();
     const T = _gT();
     return `<div class="admin-section">
       <div class="admin-section-title">👗 Tenues <span class="count-badge">${T.length}</span></div>
-      <p style="font-size:.8rem;color:#888;margin-bottom:6px">Les tenues remplacent les évolutions. Chaque tenue donne un bonus sur certains métiers, se débloque sous conditions, et devient disponible à partir d'une rareté. Chaque fiche personnage peut ensuite adapter les bonus, les conditions, l'image, ou ajouter des tenues exclusives.</p>
+      <p style="font-size:.8rem;color:#888;margin-bottom:6px">Une tenue par stat, plus la Lingerie (stat aimée) et la Sublimation (niveau 12). Chaque tenue donne un gain sur les métiers de sa stat. Chaque mannequin reçoit la Lingerie, la tenue de sa stat aimée, puis des tenues au hasard jusqu'à son quota de rareté (tableau ci-dessous). Les conditions de déblocage sont générées par mannequin : 1 sur la stat de la tenue, 1 sur son caractère, 1 thématique (champ « thème » de la tenue). Chaque fiche personnage peut ensuite adapter les bonus, les conditions, l'image, ou ajouter des tenues exclusives.</p>
       ${_tenuesMatrixHtml()}
       ${T.map(t => `<div class="tn-card" id="tn-card-${t.id}">${_tenueCardInner(t)}</div>`).join('')}
       <div class="admin-actions"><button class="admin-btn admin-btn-success" onclick="CWAdminPanel._tn('g','','add')">➕ Nouvelle tenue</button>
-        <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._tn('g','','reset')">↺ Rétablir les 6 tenues par défaut</button></div>
+        <button class="admin-btn admin-btn-secondary" onclick="CWAdminPanel._tn('g','','reset')">↺ Rétablir les tenues par défaut</button></div>
     </div>`;
   }
 
@@ -1376,7 +1403,7 @@ const CWAdminPanel = (() => {
     if (scope === 'g') {
       let list = _gT();
       if (field === 'add') { list.push({ id: 'tenue_' + Date.now().toString(36), name: 'Nouvelle tenue', icon: '✨', color: '#E2C078', minRarity: 'common', cibles: [], gainPct: 10, statBonus: null, conditions: [] }); _persistTenues(); switchTab('tenues'); return; }
-      if (field === 'reset') { if (!confirm('Rétablir les 6 tenues par défaut ? Les réglages actuels seront perdus.')) return; CWGameState.setTenues ? CWGameState.setTenues(_cl(C.TENUES_DEFAUT)) : (CWGameState.get().tenues = _cl(C.TENUES_DEFAUT)); switchTab('tenues'); return; }
+      if (field === 'reset') { if (!confirm('Rétablir les tenues par défaut ? Les réglages actuels seront perdus.')) return; CWGameState.setTenues ? CWGameState.setTenues(_cl(C.TENUES_DEFAUT)) : (CWGameState.get().tenues = _cl(C.TENUES_DEFAUT)); switchTab('tenues'); return; }
       if (field === 'delete') { if (!confirm('Supprimer cette tenue ?')) return; const l = list.filter(t => t.id !== id); CWGameState.setTenues ? CWGameState.setTenues(l) : (CWGameState.get().tenues = l); switchTab('tenues'); return; }
     }
     if (scope === 'x' && field === 'delete') { _editExclusives = _editExclusives.filter(t => t.id !== id); _renderCharTenues(); return; }
@@ -1393,6 +1420,8 @@ const CWAdminPanel = (() => {
       else t.statBonus = cur ? { ...cur, pct: num(value) } : null;
     }
     else if (field === 'resetStat') delete t.statBonus;
+    else if (field === 'stat2Stat') t.statBonus2 = value ? { stat: value, pct: (t.statBonus2 && t.statBonus2.pct) || 10 } : null;
+    else if (field === 'stat2Pct') { if (t.statBonus2) t.statBonus2.pct = num(value); }
     else if (field === 'addCible') { t.cibles = t.cibles || []; if (!t.cibles.includes(value)) t.cibles.push(value); }
     else if (field === 'delCible') t.cibles = (t.cibles || []).filter(c => c !== value);
     else if (field === 'addCond') condList().push(_condDefault(value));
@@ -1420,17 +1449,18 @@ const CWAdminPanel = (() => {
     _tnStyle();
     const C = CWCaracteres;
     const rarity = document.getElementById('char-rarity')?.value || 'common';
-    const pseudo = { rarity, tenues: _editTenues, tenuesExclusives: _editExclusives };
+    const pseudo = { id: document.getElementById('char-id')?.value.trim() || '', rarity, caractere: document.getElementById('char-caractere')?.value || '', tenues: _editTenues, tenuesExclusives: _editExclusives };
+    const autoSet = C.tenuesAuto(pseudo, _gT());
     const list = C.tenuesDe(pseudo, _gT());
     const nb = list.filter(v => v.dispo).length;
     const head = document.getElementById('char-tenues-count'); if (head) head.textContent = `${nb} / ${list.length} disponibles`;
     box.innerHTML = list.map(v => {
       const t = v.def, ex = !!t.exclusive, scope = ex ? 'x' : 'c', open = _openTn.has(t.id);
       const sb = v.statBonus;
-      const sum = [v.gainPct ? `+${v.gainPct} % gain` : '', sb ? `+${sb.pct} % ${C.STAT_LABEL[sb.stat]}` : '', `${v.conditions.length} condition${v.conditions.length > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
-      const auto = C.tenueAuto(rarity, t);
+      const sum = [v.gainPct ? `+${v.gainPct} % gain` : '', sb ? `+${sb.pct} % ${_stLbl(sb.stat)}` : '', `${v.conditions.length} condition${v.conditions.length > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+      const auto = t.toujours || autoSet.has(t.id);
       const status = ex ? '<span style="font-size:.72rem;color:#E2C078">⭐ Exclusive</span>' : `<select onchange="CWAdminPanel._tn('c','${t.id}','mode',this.value)" style="${v.dispo ? '' : 'opacity:.7'}">
-        <option value="auto" ${v.mode === 'auto' ? 'selected' : ''}>Auto — ${auto ? '✅ dispo' : '🔒 dès ' + C.RAR_LABEL[t.minRarity]}</option>
+        <option value="auto" ${v.mode === 'auto' ? 'selected' : ''}>Auto — ${auto ? '✅ dispo' : '🔒 hors quota de rareté'}</option>
         <option value="on" ${v.mode === 'on' ? 'selected' : ''}>✅ Forcée (disponible)</option><option value="off" ${v.mode === 'off' ? 'selected' : ''}>🚫 Désactivée</option></select>`;
       const surch = (v.surcharge.gain || v.surcharge.stat || v.surcharge.cond) ? ' <span title="Réglages propres à ce personnage" style="color:#E2C078">●</span>' : '';
       return `<div style="${v.dispo ? '' : 'opacity:.5'}">

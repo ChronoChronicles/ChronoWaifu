@@ -164,7 +164,10 @@ const CWGameState = (() => {
       config:       _mergeConfig(defaults.config, saved.config),
       tagCategories: saved.tagCategories || defaults.tagCategories,
       tags:         saved.tags         || defaults.tags,
-      tenues:       (() => { const L = (saved.tenues && saved.tenues.length) ? saved.tenues : defaults.tenues; if (!L.some(t => t.id === 'sublimation')) { const d = (defaults.tenues || []).find(t => t.id === 'sublimation'); if (d) return L.concat([JSON.parse(JSON.stringify(d))]); } return L; })(),
+      tenues:       (() => { const L = (saved.tenues && saved.tenues.length) ? saved.tenues : defaults.tenues;
+        // Migration v2 : ancien système (tenues sans « gen ») → nouveau jeu de tenues par défaut, les tenues exclusives créées en admin sont conservées.
+        if (L.some(t => !t.exclusive && !t.gen)) return JSON.parse(JSON.stringify(defaults.tenues)).concat(L.filter(t => t.exclusive));
+        return L; })(),
       passives:     saved.passives     || defaults.passives,
       characters:   saved.characters   || defaults.characters,
       equipment:    saved.equipment    || defaults.equipment,

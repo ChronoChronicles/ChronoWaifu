@@ -288,7 +288,7 @@ const CWAgenceUI = (() => {
     (m => ({ name: m.name, fam: m.repas ? 'repas' : m.famille, stats: m.stats, m }))(A().METIER_BY_ID[o.metier]);
   const heure = h => h + 'h';
   // noms courts pour les cartes de l'agenda (le nom complet est dans le panneau et l'infobulle)
-  const COURT = { defile: 'Défilé', shooting: 'Shooting', pinup: 'Pin-up', maillot: 'Maillot', boudoir: 'Boudoir', clip: 'Clip', parfum: 'Parfum', court: 'Romance', suspense: 'Suspense', burlesque: 'Burlesque', cabaret: 'Cabaret', vip: 'Soirée VIP', live: 'Live', interview: 'Interview', egerie: 'Égérie', repas: 'Déjeuner' };
+  const COURT = { defile: 'Défilé', shooting: 'Shooting', pinup: 'Pin-up', maillot: 'Maillot', boudoir: 'Boudoir', clip: 'Clip', parfum: 'Parfum', court: 'Romance', suspense: 'Suspense', burlesque: 'Burlesque', cabaret: 'Cabaret', vip: 'Soirée VIP', live: 'Live', interview: 'Interview', egerie: 'Égérie', repas: 'Déjeuner', fitness: 'Fitness', defi: 'Défi live', marathon: 'Marathon', cascade: 'Action' };
   const tagName = id => ((CWGameState.get().tags || []).find(t => t.id === id) || {}).name || id;
   const tenueImg = (id, o) => { const t = o && A().tenuePortee(id, o); return t && t.image ? t.image : null; };
 

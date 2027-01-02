@@ -88,46 +88,71 @@ window.CWCaracteres = window.CWCaracteres || (() => {
   // Condition : { type:'metier', cible:'maillot' | 'fam:photo', n } · { type:'stat', stat, valeur, unite:'pct'|'pts' } · { type:'niveau'|'affinite'|'agence', valeur }
   const RAR_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
   const RAR_LABEL = { common: 'Commune', uncommon: 'Peu commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique' };
+  // Système de tenues (v2) : une tenue par stat + Lingerie (stat aimée, pour toutes) + Sublimation (niveau 12).
+  //  · cibles : 'stat:X' = tous les métiers qui font intervenir la stat X · 'stat:@aimee' = celle de la mannequin · '*' = tous les métiers
+  //  · statBonus.stat : une stat, ou '@aimee' / '@detestee' (selon le caractère de la mannequin) · statBonus2 : second bonus éventuel
+  //  · theme : métiers de la 3ᵉ condition de déblocage (objectifs générés par mannequin : stat de la tenue, caractère, thème)
+  //  · base : donnée à toutes les mannequins · toujours : toujours disponible (hors quota de rareté) · diff : difficulté des objectifs (0-3)
   const TENUES_DEFAUT = [
-    { id: 'lingerie', name: 'Lingerie',        icon: '🎀', color: '#E58BB3', minRarity: 'common',    cibles: ['pinup', 'boudoir'],          gainPct: 12, statBonus: { stat: 'sensualite', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'fam:photo', n: 15 }, { type: 'stat', stat: 'sensualite', valeur: 50, unite: 'pct' }] },
-    { id: 'maillot',  name: 'Maillot de bain', icon: '🏖️', color: '#5BB5C9', minRarity: 'common',    cibles: ['maillot', 'pinup'],          gainPct: 15, statBonus: { stat: 'charme', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'maillot', n: 50 }, { type: 'stat', stat: 'charme', valeur: 60, unite: 'pct' }, { type: 'affinite', valeur: 2 }] },
-    { id: 'sport',    name: 'Tenue de sport',  icon: '🏃', color: '#8FD0B0', minRarity: 'uncommon',  cibles: ['clip', 'live'],              gainPct: 10, statBonus: { stat: 'endurance', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'clip', n: 20 }, { type: 'stat', stat: 'endurance', valeur: 50, unite: 'pct' }] },
-    { id: 'business', name: 'Tailleur chic',   icon: '💼', color: '#A9BCC6', minRarity: 'rare',      cibles: ['repas', 'parfum', 'interview', 'egerie'], gainPct: 12, statBonus: { stat: 'malice', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'repas', n: 10 }, { type: 'agence', valeur: 3 }] },
-    { id: 'soiree',   name: 'Robe de soirée',  icon: '👗', color: '#D2564F', minRarity: 'epic',      cibles: ['fam:spectacle'],             gainPct: 12, statBonus: { stat: 'charme', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'fam:spectacle', n: 25 }, { type: 'stat', stat: 'charme', valeur: 70, unite: 'pct' }, { type: 'affinite', valeur: 3 }] },
-    { id: 'fantasy',  name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'legendary', cibles: ['fam:video', 'live'],         gainPct: 15, statBonus: { stat: 'audace', pct: 5 },
-      conditions: [{ type: 'metier', cible: 'fam:video', n: 30 }, { type: 'stat', stat: 'audace', valeur: 70, unite: 'pct' }, { type: 'agence', valeur: 6 }] },
-    { id: 'sublimation', name: 'Sublimation', icon: '✦', color: '#F2D58A', minRarity: 'common', noTirage: true, cibles: ['fam:photo', 'fam:video', 'fam:spectacle', 'fam:digital'], gainPct: 20, statBonus: { stat: 'charme', pct: 8 },
+    { id: 'lingerie', gen: 2, name: 'Lingerie',        icon: '🎀', color: '#E58BB3', minRarity: 'common', base: true, diff: 1, cibles: ['stat:@aimee'], gainPct: 15, statBonus: { stat: '@aimee', pct: 12 },
+      theme: ['pinup', 'boudoir'], conditions: [] },
+    { id: 'robe-ete', gen: 2, name: "Robe d'été",      icon: '🌸', color: '#F3A6C8', minRarity: 'common', diff: 0, cibles: ['stat:charme'],     gainPct: 15, statBonus: { stat: 'charme', pct: 10 },
+      theme: ['shooting', 'court'], conditions: [] },
+    { id: 'maillot',  gen: 2, name: 'Maillot de bain', icon: '🏖️', color: '#5BB5C9', minRarity: 'common', diff: 1, cibles: ['stat:sensualite'], gainPct: 15, statBonus: { stat: 'sensualite', pct: 10 },
+      theme: ['maillot', 'pinup'], conditions: [] },
+    { id: 'etudiante', gen: 2, name: "Tenue d'étudiante", icon: '🎒', color: '#9CC7F2', minRarity: 'common', diff: 0, cibles: ['stat:candeur'], gainPct: 15, statBonus: { stat: 'candeur', pct: 10 },
+      theme: ['defile', 'parfum'], conditions: [] },
+    { id: 'fantasy',  gen: 2, name: 'Costume fantasy', icon: '🧚', color: '#8F7BE0', minRarity: 'common', diff: 2, cibles: ['stat:audace'],     gainPct: 15, statBonus: { stat: 'audace', pct: 10 },
+      theme: ['suspense', 'burlesque', 'cascade'], conditions: [] },
+    { id: 'business', gen: 2, name: 'Tailleur chic',   icon: '💼', color: '#A9BCC6', minRarity: 'common', diff: 2, cibles: ['stat:malice'],     gainPct: 15, statBonus: { stat: 'malice', pct: 10 },
+      theme: ['repas', 'interview', 'vip'], conditions: [] },
+    { id: 'sport',    gen: 2, name: 'Tenue de sport',  icon: '🏃', color: '#8FD0B0', minRarity: 'common', diff: 1, cibles: ['stat:endurance'],  gainPct: 15, statBonus: { stat: 'endurance', pct: 10 },
+      theme: ['fitness', 'clip', 'cabaret'], conditions: [] },
+    { id: 'sublimation', gen: 2, name: 'Sublimation', icon: '✦', color: '#F2D58A', minRarity: 'common', noTirage: true, toujours: true, cibles: ['*'], gainPct: 20,
+      statBonus: { stat: '@aimee', pct: 15 }, statBonus2: { stat: '@detestee', pct: 15 },
       conditions: [{ type: 'subl', valeur: 12 }] },
   ];
+  /** Nombre maximum de tenues « tirées » (hors Sublimation) selon la rareté de la mannequin. Ajustable mannequin par mannequin (fiche admin). */
+  const TENUES_MAX = { common: 2, uncommon: 3, rare: 4, epic: 5, legendary: 6, mythic: 7 };
   const _clone = o => JSON.parse(JSON.stringify(o));
   const rarIdx = r => Math.max(0, RAR_ORDER.indexOf(r));
   /** Disponibilité de base d'une tenue selon la rareté */
   const tenueAuto = (rarity, t) => rarIdx(rarity) >= rarIdx(t.minRarity);
-  /** Configuration effective d'une tenue pour un personnage (rareté + surcharges de la fiche). */
-  function tenueEff(char, t) {
+  /** Configuration effective d'une tenue pour un personnage (quota de rareté + surcharges de la fiche). */
+  function tenueEff(char, t, auto) {
     const o = (char && char.tenues && char.tenues[t.id]) || {};
     const mode = t.exclusive ? 'on' : (o.mode || 'auto');
+    const dAuto = t.toujours ? true : (auto ? auto.has(t.id) : tenueAuto(char && char.rarity, t));
     return {
       def: t, mode,
-      dispo: mode === 'on' || (mode === 'auto' && tenueAuto(char && char.rarity, t)),
+      dispo: mode === 'on' || (mode === 'auto' && dAuto),
       image: (t.exclusive ? t.image : o.image) || '',
       gainPct: o.gainPct != null ? o.gainPct : t.gainPct,
       statBonus: o.statBonus !== undefined ? o.statBonus : (t.statBonus || null),
+      statBonus2: t.statBonus2 || null,
       conditions: o.conditions || t.conditions || [],
       cibles: t.cibles || [],
       surcharge: { gain: o.gainPct != null, stat: o.statBonus !== undefined, cond: !!o.conditions },
     };
   }
-  /** Toutes les tenues (globales + exclusives) d'un personnage, avec leur config effective */
+  const _hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const _statDe = (s, k) => s === '@aimee' ? (k ? k.aimee : 'charme') : s === '@detestee' ? (k ? k.detestee : 'charme') : s;
+  /** Tenues « de base » d'une mannequin : Lingerie + la tenue de sa stat aimée, puis au hasard (stable) jusqu'au quota de sa rareté. */
+  function tenuesAuto(char, globales) {
+    const set = new Set(); const max = TENUES_MAX[char && char.rarity] || 2; const k = char ? of(char) : null;
+    const pool = (globales || []).filter(t => !t.exclusive && !t.toujours && tenueAuto(char && char.rarity, t));
+    pool.filter(t => t.base).forEach(t => { if (set.size < max) set.add(t.id); });
+    const aim = k && pool.find(t => !t.base && t.statBonus && t.statBonus.stat === k.aimee); if (aim && set.size < max) set.add(aim.id);
+    pool.filter(t => !set.has(t.id)).sort((x, y) => _hash((char && char.id) + ':' + x.id) - _hash((char && char.id) + ':' + y.id)).forEach(t => { if (set.size < max) set.add(t.id); });
+    return set;
+  }
   function tenuesDe(char, globales) {
-    return (globales || []).concat((char && char.tenuesExclusives) || []).map(t => tenueEff(char, t));
+    const auto = tenuesAuto(char, globales);
+    return (globales || []).concat((char && char.tenuesExclusives) || []).map(t => tenueEff(char, t, auto));
   }
   const _cibleLabel = (cb) => {
+    if (cb === '*') return 'Tous les métiers';
+    if (String(cb).startsWith('stat:')) { const x = cb.slice(5); return x === '@aimee' ? 'Métiers de sa stat aimée' : 'Métiers de ' + (STAT_LABEL[x] || x); }
     const A = window.CWAgence;
     if (String(cb).startsWith('fam:')) { const f = A && A.FAMILLES[cb.slice(4)]; return f ? `${f.icon} ${f.name}` : cb; }
     const m = A && A.METIER_BY_ID && A.METIER_BY_ID[cb]; return m ? m.name : cb;
@@ -192,5 +217,5 @@ window.CWCaracteres = window.CWCaracteres || (() => {
 </svg>`;
   }
 
-  return { TENUES_DEFAUT, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
+  return { TENUES_DEFAUT, TENUES_MAX, tenuesAuto, statDe: _statDe, RAR_ORDER, RAR_LABEL, tenueAuto, tenueEff, tenuesDe, condLabel, cibleLabel: _cibleLabel, RARETES, stats, STATS, STAT_LABEL, STAT_COLOR, STAT_ICON, PASSIFS, BONUS, LIST, BY_ID, of, tagEffet, tagEffetDefaut, TAG_STATS, emblem };
 })();

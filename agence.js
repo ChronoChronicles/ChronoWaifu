@@ -49,6 +49,10 @@ const CWAgence = (() => {
     { id: 'live',        n: 13, name: 'Live privé en streaming',  famille: 'digital',   stats: ['audace', 'charme'],               rep: 0, energie: 10, gain: 250,  risque: 'moyen',  mini: 'idle' },
     { id: 'interview',   n: 14, name: 'Interview piquante',       famille: 'digital',   stats: ['malice', 'charme'],               rep: 3, energie: 8,  gain: 350,  risque: 'moyen',  mini: 'dialogues' },
     { id: 'egerie',      n: 15, name: 'Égérie de luxe',           famille: 'digital',   stats: ['candeur', 'malice', 'charme'],    rep: 8, energie: 15, gain: 1500, risque: 'faible', mini: null, longTerme: 4 },
+    { id: 'fitness',     n: 16, name: 'Shooting fitness',         famille: 'photo',     stats: ['endurance', 'charme'],            rep: 1, energie: 18, gain: 320,  risque: 'faible', mini: 'timing' },
+    { id: 'defi',        n: 17, name: 'Défi extrême en live',     famille: 'digital',   stats: ['audace', 'malice'],               rep: 2, energie: 12, gain: 300,  risque: 'eleve',  mini: 'idle' },
+    { id: 'marathon',    n: 18, name: 'Marathon de danse',        famille: 'spectacle', stats: ['endurance', 'audace'],            rep: 5, energie: 26, gain: 780,  risque: 'moyen',  mini: 'rythme' },
+    { id: 'cascade',     n: 19, name: "Film d'action",            famille: 'video',     stats: ['audace', 'endurance'],            rep: 6, energie: 24, gain: 850,  risque: 'eleve',  mini: 'timing' },
   ];
   // Activité spéciale : repas d'affaires (seule activité possible pendant la pause de 12h à 14h)
   const REPAS = { id: 'repas', n: 99, name: "Déjeuner d'affaires", famille: 'digital', stats: ['charme', 'malice'], rep: 2, energie: 4, gain: 260, risque: 'faible', mini: null, repas: true };
@@ -79,8 +83,6 @@ const CWAgence = (() => {
     // Faillite : un loyer ou des salaires impayés deviennent une dette (avec intérêts). Perdu si la dette dépasse la limite, ou si elle dure trop longtemps.
     faillite: { detteBase: 800, detteParNiveau: 500, interet: 0.05, semainesMax: 6 },
     // Tenues alternatives : longues à obtenir, mais puissantes. Profil « metier » : gros bonus de gain sur ses métiers ; « stat » : gros bonus sur une seule stat.
-    tenueProfil: { lingerie: 'stat', maillot: 'metier', sport: 'stat', business: 'metier', soiree: 'metier', fantasy: 'stat' },
-    tenueMult: { metier: { gain: 4, stat: 1.5 }, stat: { gain: 1.2, stat: 7 }, mixte: { gain: 2.5, stat: 4 } },
     tenueSemaines: [20, 25, 30, 35, 40, 45],               // semaines de travail avec la mannequin
     // Salaire hebdomadaire par mannequin de l'équipe active : base selon la rareté × (1 + 2,5 % par niveau au-delà du 1er)
     salaireBase: { common: 30, uncommon: 55, rare: 100, epic: 190, legendary: 350, mythic: 650 }, salaireParNiveau: 0.025,
@@ -462,6 +464,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     { const tp = tenuePerm(instanceId); if (tp) Object.keys(tp.stats).forEach(s => { if (out[s] != null) out[s] = Math.round(out[s] * (1 + tp.stats[s] / 100)); }); }
     const sb = opts.tenue && opts.tenue.statBonus;
     if (sb && out[sb.stat] != null) out[sb.stat] = Math.round(out[sb.stat] * (1 + sb.pct / 100));
+    const sb2 = opts.tenue && opts.tenue.statBonus2;
+    if (sb2 && out[sb2.stat] != null) out[sb2.stat] = Math.round(out[sb2.stat] * (1 + sb2.pct / 100));
     return out;
   }
   /** Stats à leur cap (niveau maximal de la rareté) : sert aux conditions « % du cap ». */
@@ -492,7 +496,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const inst = CWGameState.getPlayerChar(id); const mq = P().agence && P().agence.mannequins && P().agence.mannequins[id]; if (!inst || !mq || !mq.tenues) return null;
     const def = _def(inst); const k = CC().of(def); const st = {}; let n = 0;
     CC().tenuesDe(def, tenuesGlobales()).forEach(v => { if (!v.dispo || !mq.tenues[v.def.id]) return;
-      const s = v.def.id === 'sublimation' ? (k ? k.aimee : 'charme') : (v.statBonus && v.statBonus.stat); n++; if (s) st[s] = (st[s] || 0) + 1; });
+      const s = v.statBonus && CC().statDe(v.statBonus.stat, k); n++; if (s) st[s] = (st[s] || 0) + 1; });
     return n ? { stats: st, gain: n, n } : null;
   }
   function sublInfo(id) {
@@ -581,19 +585,19 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     else if (k.type === 'superbes') label = `${esprit}décrocher ${req} résultats Superbes`;
     else if (k.type === 'sansscandale') label = `${esprit}${req} semaines de travail sans scandale`;
     else if (k.type === 'humeur') label = `${esprit}${req} semaines avec une humeur ≥ 80`;
-    else if (k.type === 'formation') label = `Stat préférée : +${req} points de formation en ${SL[k.stat]}`;
-    else if (k.type === 'parstat') label = `Stat préférée : réussir ${req} activités qui misent sur ${SL[k.stat]}`;
-    else if (k.type === 'cibles') label = `Tenue : réussir ${req} activités qu'elle vise (${(k.cibles || []).map(c => _cibleLbl(c)).join(', ')})`;
+    else if (k.type === 'formation') label = `Stat de la tenue : +${req} points de formation en ${SL[k.stat]}`;
+    else if (k.type === 'parstat') label = `Stat de la tenue : réussir ${req} activités qui misent sur ${SL[k.stat]}`;
+    else if (k.type === 'cibles') label = `Thème de la tenue : réussir ${req} activités (${(k.cibles || []).map(c => _cibleLbl(c)).join(', ')})`;
     // Présentation (jauges du book) : catégorie, intitulé court et sous-titre
     const nbh = x => (x * 4.5 / 60).toFixed(1).replace('.0', '');
     let cat = 'autre', sub = '', short = label;
     if (k.type === 'superbes') { cat = 'car'; sub = k.car ? `Esprit « ${k.car} »` : 'Caractère'; short = `${req} résultats Superbes`; }
     else if (k.type === 'sansscandale') { cat = 'car'; sub = k.car ? `Esprit « ${k.car} »` : 'Caractère'; short = `${req} semaines sans scandale`; }
     else if (k.type === 'humeur') { cat = 'car'; sub = k.car ? `Esprit « ${k.car} »` : 'Caractère'; short = `${req} semaines d'humeur ≥ 80`; }
-    else if (k.type === 'stat') { cat = 'stat'; sub = 'Stat préférée'; const cp = statsCap(instanceId)[k.stat] || 0; short = `${SL[k.stat]} ≥ ${req}`; }
-    else if (k.type === 'formation') { cat = 'stat'; sub = 'Stat préférée'; short = `+${req} pts de formation en ${SL[k.stat]}`; }
-    else if (k.type === 'parstat') { cat = 'stat'; sub = 'Stat préférée'; short = `${req} activités qui misent sur ${SL[k.stat]}`; }
-    else if (k.type === 'cibles') { cat = 'tenue'; sub = 'Spécialité de la tenue'; short = `${req} activités visées (${(k.cibles || []).slice(0, 2).map(c => _cibleLbl(c)).join(', ')}${(k.cibles || []).length > 2 ? '…' : ''})`; }
+    else if (k.type === 'stat') { cat = 'stat'; sub = 'Stat de la tenue'; const cp = statsCap(instanceId)[k.stat] || 0; short = `${SL[k.stat]} ≥ ${req}`; }
+    else if (k.type === 'formation') { cat = 'stat'; sub = 'Stat de la tenue'; short = `+${req} pts de formation en ${SL[k.stat]}`; }
+    else if (k.type === 'parstat') { cat = 'stat'; sub = 'Stat de la tenue'; short = `${req} activités qui misent sur ${SL[k.stat]}`; }
+    else if (k.type === 'cibles') { cat = 'tenue'; sub = 'Thème de la tenue'; short = `${req} activités (${(k.cibles || []).slice(0, 2).map(c => _cibleLbl(c)).join(', ')}${(k.cibles || []).length > 2 ? '…' : ''})`; }
     else if (k.type === 'metier') { cat = 'tenue'; sub = 'Spécialité de la tenue'; short = `« ${_cibleLbl(k.cible)} » réussi ${req} fois`; }
     else if (k.type === 'subl') { cat = 'autre'; sub = 'Sublimation'; short = `Sublimation niveau ${req} (doublons au Grand Casting)`; }
     else if (k.type === 'semaines') { cat = 'temps'; sub = 'Persévérance'; short = `${req} semaines de travail`; }
@@ -603,27 +607,28 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   const _cibleLbl = c => { if (String(c).startsWith('fam:')) { const f = FAMILLES[c.slice(4)]; return f ? f.name : c; } const m = METIER_BY_ID[c]; return m ? m.name : c; };
   /** Objectifs personnels d'une tenue pour une mannequin : 1 du caractère + 1 de la stat préférée + 1 de la tenue (2-3 variantes chacun, tirées selon la mannequin) + durée de travail. */
   function objectifsTenue(def, v) {
-    const T = Math.max(0, CC().RAR_ORDER.indexOf(v.def.minRarity)); const tt = v.def.exclusive ? 3 : T; const wk = CONFIG.tenueSemaines[tt] || 60;
-    const k = CC().of(def); const car = k ? k.name : null; const st = k ? k.aimee : 'charme'; const seed = _h((def.id || '') + ':' + v.def.id);
+    const tt = [1, 2, 3, 4][Math.max(0, Math.min(3, v.def.diff != null ? v.def.diff : 2))];
+    const k = CC().of(def); const car = k ? k.name : null; const st = (v.statBonus && v.statBonus.stat) || (k ? k.aimee : 'charme'); const seed = _h((def.id || '') + ':' + v.def.id);
     const pick = (n, salt) => _h(seed + ':' + salt) % n;
+    // 1. Caractère de la mannequin
     const K = [{ type: 'superbes', n: 10 + 4 * tt, car }, { type: 'sansscandale', n: 20 + 6 * tt, car }, { type: 'humeur', n: 15 + 5 * tt, car }][pick(3, 'k')];
-    const S = [{ type: 'stat', stat: st, valeur: 75 + 4 * tt, unite: 'pct' }, { type: 'formation', stat: st, valeur: 40 + 16 * tt }, { type: 'parstat', stat: st, n: 25 + 10 * tt }][pick(3, 's')];
-    const cb = v.cibles || []; const i1 = cb.length ? pick(cb.length, 't1') : 0; const c1 = cb[i1];
-    const nm = c => String(c).startsWith('fam:') ? 20 + 6 * tt : 6 + 2 * tt;
-    const Tv = [{ type: 'cibles', cibles: cb, n: 30 + 10 * tt }, c1 ? { type: 'metier', cible: c1, n: nm(c1) } : { type: 'cibles', cibles: cb, n: 30 + 10 * tt },
-      cb.length > 1 ? { type: 'metier', cible: cb[(i1 + 1) % cb.length], n: nm(cb[(i1 + 1) % cb.length]) } : { type: 'cibles', cibles: cb, n: 30 + 10 * tt }][pick(3, 't')];
-    return [K, S, Tv, { type: 'semaines', valeur: wk }];
+    // 2. Stat de la tenue
+    const S = [{ type: 'stat', stat: st, valeur: 70 + 4 * tt, unite: 'pct' }, { type: 'formation', stat: st, valeur: 40 + 16 * tt }, { type: 'parstat', stat: st, n: 25 + 10 * tt }][pick(3, 's')];
+    // 3. Thème de la tenue
+    let th = (v.def.theme || []).slice(); if (!th.length) th = (v.cibles || []).filter(c => !String(c).startsWith('stat:') && c !== '*'); if (!th.length) th = ['fam:photo'];
+    const Tv = { type: 'cibles', cibles: th, n: 12 + 6 * tt };
+    return [K, S, Tv];
   }
   /** Tenues disponibles (selon la rareté / la fiche) d'une mannequin, avec l'avancement de leurs conditions. */
   function tenuesInfo(instanceId) {
     const inst = CWGameState.getPlayerChar(instanceId); if (!inst) return [];
     const def = _def(inst); const mq = ensure().mannequins[instanceId] || {};
-    return CC().tenuesDe(def, tenuesGlobales()).filter(v => v.dispo).map(v0 => {
-      // Bonus renforcés selon le profil de la tenue (spécialiste d'un métier, ou gros bonus sur une seule stat)
-      const profil = v0.def.profil || CONFIG.tenueProfil[v0.def.id] || 'mixte'; const M = CONFIG.tenueMult[profil] || CONFIG.tenueMult.mixte;
-      const conds = v0.surcharge && v0.surcharge.cond ? v0.conditions.concat(v0.conditions.some(k => k.type === 'semaines') ? [] : [{ type: 'semaines', valeur: CONFIG.tenueSemaines[Math.max(0, CC().RAR_ORDER.indexOf(v0.def.minRarity))] || 60 }]) : objectifsTenue(def, v0);
-      let v = { ...v0, profil, gainPct: Math.round((v0.gainPct || 0) * M.gain), statBonus: v0.statBonus ? { stat: v0.statBonus.stat, pct: Math.round(v0.statBonus.pct * M.stat) } : null, conditions: conds };
-      if (v0.def.id === 'sublimation') { const kk = CC().of(def); v = { ...v0, profil: 'mixte', gainPct: v0.gainPct, conditions: v0.conditions.length ? v0.conditions : [{ type: 'subl', valeur: 12 }], statBonus: v0.statBonus ? { stat: kk ? kk.aimee : v0.statBonus.stat, pct: v0.statBonus.pct } : null }; }
+    const k0 = CC().of(def); const rs = sb => sb ? { stat: CC().statDe(sb.stat, k0), pct: sb.pct } : null;
+    return CC().tenuesDe(def, tenuesGlobales()).filter(v => v.dispo).map(v1 => {
+      // Jetons résolus selon le caractère : '@aimee' / '@detestee' (stats), 'stat:@aimee' (métiers visés)
+      const v0 = { ...v1, statBonus: rs(v1.statBonus), statBonus2: rs(v1.statBonus2), cibles: (v1.cibles || []).map(c => c === 'stat:@aimee' ? 'stat:' + (k0 ? k0.aimee : 'charme') : c) };
+      const conds = v0.def.id === 'sublimation' ? (v0.conditions.length ? v0.conditions : [{ type: 'subl', valeur: 12 }]) : (v0.surcharge && v0.surcharge.cond ? v0.conditions : objectifsTenue(def, v0));
+      const v = { ...v0, conditions: conds };
       const prog = v.conditions.map(k => _condEval(instanceId, k));
       return { id: v.def.id, def: v.def, eff: v, prog, debloquee: !!(mq.tenues && mq.tenues[v.def.id]) || prog.every(p => p.ok), image: v.image };
     });
@@ -632,7 +637,7 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   /** Détail d'une tenue pour l'annonce de déblocage : effets chiffrés + précision si un niveau d'agence est requis pour en profiter. */
   function detailTenue(instanceId, tid) {
     const t = tenuesInfo(instanceId).find(x => x.id === tid); if (!t) return null; const a = ensure(); const niv = niveauAgence(a.renommee);
-    const cibles = t.eff.cibles || []; const T = METIERS.filter(m => !m.longTerme && cibles.some(c => String(c).startsWith('fam:') ? c.slice(4) === m.famille : c === m.id));
+    const cibles = t.eff.cibles || []; const T = METIERS.filter(m => !m.longTerme && cibles.some(c => _matchCible(c, m)));
     const ouverts = T.filter(m => m.rep + 1 <= niv); const fermes = T.filter(m => m.rep + 1 > niv);
     let note = null;
     if (T.length && !ouverts.length) note = `Aucun des métiers visés n'est encore ouvert : le bonus de gain servira à partir du niveau ${Math.min(...fermes.map(m => m.rep + 1))} de l'agence.`;
@@ -664,8 +669,9 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     (CWGameState.getPlayer().collection || []).filter(i => i.charId === charId).forEach(i => Object.assign(ok, (a.mannequins[i.instanceId] || {}).tenues || {}));
     // valeurs réelles du jeu (profil de tenue) quand la mannequin est dans l'agence
     const inst = (CWGameState.getPlayer().collection || []).find(i => i.charId === charId); const real = {}; if (inst) tenuesInfo(inst.instanceId).forEach(t => { real[t.id] = t.eff; });
-    const liste = lst.map(v => { const e = real[v.def.id] || v; return { id: v.def.id, name: v.def.name, icon: v.def.icon, color: v.def.color || '#E3C58F', image: v.image || '', exclusive: !!v.def.exclusive, ok: !!ok[v.def.id],
-      gainPct: e.gainPct, statBonus: e.statBonus || null, cibles: (e.cibles || v.cibles || []).slice() }; });
+    const k0 = CC().of(def); const rsb = sb => sb ? { stat: CC().statDe(sb.stat, k0), pct: sb.pct } : null;
+    const liste = lst.map(v => { const e = real[v.def.id] || { ...v, statBonus: rsb(v.statBonus), statBonus2: rsb(v.statBonus2), cibles: (v.cibles || []).map(c => c === 'stat:@aimee' ? 'stat:' + (k0 ? k0.aimee : 'charme') : c) }; return { id: v.def.id, name: v.def.name, icon: v.def.icon, color: v.def.color || '#E3C58F', image: v.image || '', exclusive: !!v.def.exclusive, ok: !!ok[v.def.id],
+      gainPct: e.gainPct, statBonus: e.statBonus || null, statBonus2: e.statBonus2 || null, cibles: (e.cibles || v.cibles || []).slice() }; });
     return { total: liste.length, got: liste.filter(t => t.ok).length, liste };
   }
   /** Fiches du catalogue (formes de base) + complétion globale : (mannequins possédées + tenues débloquées) / (mannequins + tenues). */
@@ -678,7 +684,8 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     const paliers = CONFIG.catalogueRecompenses.map(p => ({ ...p, atteint: pct >= p.pct }));
     return { liste, mannequins: mq, tenues: tn, pct, paliers, vues: liste.filter(x => x.etat === 'vue').length };
   }
-  const _vise = (eff, o) => o && o.kind === 'metier' && eff.cibles.some(c => String(c).startsWith('fam:') ? c.slice(4) === _famille(o.metier) : c === o.metier);
+  const _matchCible = (c, m) => c === '*' || (String(c).startsWith('stat:') ? (m.stats || []).includes(c.slice(5)) : String(c).startsWith('fam:') ? c.slice(4) === m.famille : c === m.id);
+  const _vise = (eff, o) => { const m = o && o.kind === 'metier' ? METIER_BY_ID[o.metier] : null; return !!m && eff.cibles.some(c => _matchCible(c, m)); };
   /** Tenue choisie ce jour-là : id, 'base' (tenue de base) ou null (non choisie → automatique). */
   function tenueChoisie(instanceId, jour) { const t = ensure().tenuesJour[jour]; return t ? (t[instanceId] || null) : null; }
   /** Tenue réellement portée pour une activité (choix du joueur, sinon la meilleure débloquée pour cette activité). */
@@ -710,12 +717,12 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
   const CLIENTS_DEF = [
     { id: 'valmont',  name: 'Maison Valmont',      icon: '🏛️', fam: 'photo',     tenue: 'business', aime: 'charme',     min: 1, contacts: 'Hélène Valmont|Directrice de collection;Étienne Marchais|Directeur artistique;Capucine Roy|Responsable casting;Ambroise Lenoir|Chef de presse' },
     { id: 'eclat',    name: 'Studio Éclat',        icon: '📷', fam: 'photo',     tenue: 'maillot',  aime: 'candeur',    min: 1, contacts: 'Margaux Delorme|Photographe;Lucas Ferrand|Directeur de studio;Inès Calvet|Styliste;Basile Morel|Retoucheur' },
-    { id: 'lumiere',  name: 'Revue Lumière',       icon: '📰', fam: 'photo',     tenue: 'soiree',   aime: 'sensualite', min: 1, contacts: 'Sylvie Aubry|Rédactrice en chef;Thomas Berthier|Éditeur photo;Clémence Roche|Directrice de la mode' },
+    { id: 'lumiere',  name: 'Revue Lumière',       icon: '📰', fam: 'photo',     tenue: 'robe-ete',   aime: 'sensualite', min: 1, contacts: 'Sylvie Aubry|Rédactrice en chef;Thomas Berthier|Éditeur photo;Clémence Roche|Directrice de la mode' },
     { id: 'perle',    name: 'Atelier Perle',       icon: '💎', fam: 'digital',   tenue: 'business', aime: 'malice',     min: 1, contacts: 'Ophélie Vasseur|Joaillière;Gaspard Lemoine|Directeur commercial;Agathe Fontaine|Responsable image;Victor Delcourt|Maître d\'atelier' },
-    { id: 'rivoli',   name: 'Café Concert Rivoli', icon: '🎷', fam: 'spectacle', tenue: 'soiree',   aime: 'endurance',  min: 1, contacts: 'Raphaël Girard|Programmateur;Colette Brunet|Directrice de salle;Joseph Marchetti|Chef d\'orchestre' },
+    { id: 'rivoli',   name: 'Café Concert Rivoli', icon: '🎷', fam: 'spectacle', tenue: 'robe-ete',   aime: 'endurance',  min: 1, contacts: 'Raphaël Girard|Programmateur;Colette Brunet|Directrice de salle;Joseph Marchetti|Chef d\'orchestre' },
     { id: 'camelia',  name: 'Boutique Camélia',    icon: '🌸', fam: 'photo',     tenue: 'lingerie', aime: 'candeur',    min: 1, contacts: 'Romane Pichon|Gérante;Mathis Colas|Directeur de collection;Eugénie Lacroix|Responsable boutique' },
     { id: 'neon',     name: 'Radio Néon',          icon: '📻', fam: 'digital',   tenue: 'sport',    aime: 'audace',     min: 1, contacts: 'Kévin Brossard|Animateur;Maëlys Giraud|Directrice des programmes;Axel Dumont|Réalisateur;Nina Costa|Community manager' },
-    { id: 'nocturne', name: 'Galerie Nocturne',    icon: '🌙', fam: 'video',     tenue: 'soiree',   aime: 'audace',     min: 2, contacts: 'Léonore Blanchard|Commissaire d\'exposition;Maxime Sauvage|Galeriste;Pauline Vidal|Directrice des expositions' },
+    { id: 'nocturne', name: 'Galerie Nocturne',    icon: '🌙', fam: 'video',     tenue: 'fantasy',   aime: 'audace',     min: 2, contacts: 'Léonore Blanchard|Commissaire d\'exposition;Maxime Sauvage|Galeriste;Pauline Vidal|Directrice des expositions' },
     { id: 'mirage',   name: 'Agence Mirage',       icon: '🪞', fam: 'video',     tenue: 'fantasy',  aime: 'charme',     min: 2, contacts: 'Damien Orsini|Réalisateur;Salomé Keller|Productrice;Romain Duval|Directeur de la photographie;Alix Perrot|Directrice de casting' },
     { id: 'opale',    name: 'Parfums Opale',       icon: '🧴', fam: 'video',     tenue: 'business', aime: 'candeur',    min: 2, contacts: 'Constance Leroy|Directrice marketing;Aurélien Fabre|Parfumeur;Diane Mercier|Directrice de campagne' },
     { id: 'soie',     name: 'Label Soie',          icon: '🎵', fam: 'digital',   tenue: 'sport',    aime: 'endurance',  min: 2, contacts: 'Nolan Faure|Producteur;Jade Colin|Directrice artistique;Théo Barbier|Manager;Lola Gauthier|Chorégraphe' },
@@ -723,11 +730,11 @@ const has = id => (typeof CWProg !== 'undefined' ? CWProg.has(id) : true);
     { id: 'glaces',   name: 'Théâtre des Glaces',  icon: '🎪', fam: 'spectacle', tenue: 'fantasy',  aime: 'charme',     min: 2, contacts: 'Cécile Vaugeois|Directrice;Armand Lefèvre|Metteur en scène;Marion Tessier|Chorégraphe;Gustave Poirier|Régisseur' },
     { id: 'orchidee', name: 'Magazine Orchidée',   icon: '🌺', fam: 'photo',     tenue: 'lingerie', aime: 'sensualite', min: 3, contacts: 'Mathilde Renard|Rédactrice en chef;Jules Carpentier|Directeur de la photo;Rose Aubert|Journaliste mode' },
     { id: 'aurore',   name: 'Maison Aurore',       icon: '🌅', fam: 'spectacle', tenue: 'fantasy',  aime: 'audace',     min: 3, contacts: 'Isabelle Moreau|Directrice de production;Anselme Dupin|Metteur en scène;Léa Chevalier|Costumière' },
-    { id: 'imperial', name: 'Hôtel Impérial',      icon: '🏨', fam: 'spectacle', tenue: 'soiree',   aime: 'endurance',  min: 3, contacts: 'Henri de Lancry|Directeur;Adèle Fournier|Responsable des soirées;Lucien Marchand|Maître d\'hôtel' },
-    { id: 'boree',    name: 'Studio Borée',        icon: '🎞️', fam: 'video',     tenue: 'soiree',   aime: 'audace',     min: 3, contacts: 'Camille Sorel|Réalisatrice;Édouard Vaillant|Producteur exécutif;Noémie Lacombe|Scripte;Sacha Berger|Directeur de casting' },
+    { id: 'imperial', name: 'Hôtel Impérial',      icon: '🏨', fam: 'spectacle', tenue: 'robe-ete',   aime: 'endurance',  min: 3, contacts: 'Henri de Lancry|Directeur;Adèle Fournier|Responsable des soirées;Lucien Marchand|Maître d\'hôtel' },
+    { id: 'boree',    name: 'Studio Borée',        icon: '🎞️', fam: 'video',     tenue: 'fantasy',   aime: 'audace',     min: 3, contacts: 'Camille Sorel|Réalisatrice;Édouard Vaillant|Producteur exécutif;Noémie Lacombe|Scripte;Sacha Berger|Directeur de casting' },
     { id: 'velours',  name: 'Club Velours',        icon: '🎭', fam: 'spectacle', tenue: 'lingerie', aime: 'sensualite', min: 4, contacts: 'Vincent Marchal|Propriétaire;Madeleine Roux|Maîtresse de cérémonie;Olivier Navarre|Directeur artistique;Zoé Lambert|Responsable des événements' },
     { id: 'vermeil',  name: 'Galeries Vermeil',    icon: '🛍️', fam: 'photo',     tenue: 'maillot',  aime: 'sensualite', min: 4, contacts: 'Béatrice Lemaire|Directrice de l\'image;Fabien Joly|Directeur de la communication;Marguerite Blin|Responsable des visuels' },
-    { id: 'arcadia',  name: 'Casino Arcadia',      icon: '🎰', fam: 'spectacle', tenue: 'soiree',   aime: 'malice',     min: 4, contacts: 'Auguste Delavigne|Directeur;Charlotte Meyer|Responsable des spectacles;Rodolphe Vidal|Directeur de salle;Yvonne Carré|Maîtresse de cérémonie' },
+    { id: 'arcadia',  name: 'Casino Arcadia',      icon: '🎰', fam: 'spectacle', tenue: 'robe-ete',   aime: 'malice',     min: 4, contacts: 'Auguste Delavigne|Directeur;Charlotte Meyer|Responsable des spectacles;Rodolphe Vidal|Directeur de salle;Yvonne Carré|Maîtresse de cérémonie' },
     { id: 'lysandre', name: 'Fondation Lysandre',  icon: '🏺', fam: 'digital',   tenue: 'business', aime: 'candeur',    min: 5, contacts: 'Cléophée Marquet|Présidente;Étienne Rochefort|Mécène;Anaïs Villard|Chargée de mission' }
   ];
   // Chaque maison reçoit 3 contacts ou plus : des personnes précises, avec leurs propres goûts
